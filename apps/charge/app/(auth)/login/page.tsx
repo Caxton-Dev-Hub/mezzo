@@ -1,5 +1,4 @@
 'use client';
-
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -9,12 +8,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { login, ApiError } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
-
 type LoginForm = z.infer<typeof loginSchema>;
 
 function LoginPageContent() {
@@ -54,15 +53,12 @@ function LoginPageContent() {
     } catch (err) {
       const email = getValues('email');
       const errorMessage = err instanceof Error ? err.message : 'Login failed';
-      
       console.log('[Login Error]', { err, isApiError: err instanceof ApiError, code: (err as ApiError)?.code }); // Debug log
-      
       // Check for unverified email error using the error code from backend
       // Also check message as fallback in case error code isn't available
       const isEmailNotVerified = 
         (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') ||
         (errorMessage.toLowerCase().includes('verify') && errorMessage.toLowerCase().includes('email'));
-      
       if (isEmailNotVerified) {
         setError(
           <>
@@ -91,7 +87,6 @@ function LoginPageContent() {
           <h1 className="text-2xl font-medium mt-4">Welcome back</h1>
           <p className="text-fog mt-2">Log in to your account</p>
         </div>
-
         <div className="bg-surface rounded-2xl shadow-card p-8">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {successMessage && (
@@ -99,13 +94,11 @@ function LoginPageContent() {
                 {successMessage}
               </div>
             )}
-
             {error && (
               <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
                 {error}
               </div>
             )}
-
             <div>
               <label htmlFor="email" className="block text-sm font-medium mb-2">
                 Email
@@ -121,7 +114,6 @@ function LoginPageContent() {
                 <p className="mt-2 text-sm text-danger">{errors.email.message}</p>
               )}
             </div>
-
             <div>
               <label htmlFor="password" className="block text-sm font-medium mb-2">
                 Password
@@ -137,7 +129,6 @@ function LoginPageContent() {
                 <p className="mt-2 text-sm text-danger">{errors.password.message}</p>
               )}
             </div>
-
             <button
               type="submit"
               disabled={isSubmitting}
@@ -146,7 +137,7 @@ function LoginPageContent() {
               {isSubmitting ? 'Logging in...' : 'Log in'}
             </button>
           </form>
-
+          <GoogleSignInButton />
           <div className="mt-6 text-center text-sm">
             <span className="text-fog">Don&apos;t have an account? </span>
             <Link href="/register" className="text-mint hover:text-mint-deep font-medium">

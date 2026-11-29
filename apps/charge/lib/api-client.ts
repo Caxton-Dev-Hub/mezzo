@@ -60,12 +60,20 @@ import type {
   RegisterResponse,
   VerifyEmailDto,
   ResendVerificationDto,
+  GoogleLoginDto,
 } from '@mezzo/shared-types';
 
 export async function login(data: LoginDto): Promise<LoginResponse> {
   return fetchApi<LoginResponse>('/auth/login', {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+}
+
+export async function googleLoginRequest(dto: GoogleLoginDto): Promise<LoginResponse> {
+  return fetchApi<LoginResponse>('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify(dto),
   });
 }
 
