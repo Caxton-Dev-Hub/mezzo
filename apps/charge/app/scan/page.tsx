@@ -12,7 +12,11 @@ function ScanContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isAuthenticated } = useAuth();
+  
+  // Support both ?pb={number} and ?powerbank={id} for backwards compatibility
+  const powerbankNumber = searchParams.get('pb');
   const powerbankId = searchParams.get('powerbank');
+  const scanParam = powerbankNumber || powerbankId;
 
   const [powerbank, setPowerbank] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -20,26 +24,30 @@ function ScanContent() {
   const [renting, setRenting] = useState(false);
 
   useEffect(() => {
-    if (!powerbankId) {
-      setError('Invalid QR code - no powerbank ID found');
+    if (!scanParam) {
+      setError('Invalid QR code - no powerbank identifier found');
       setLoading(false);
       return;
     }
 
-    // For now, just store the powerbank ID and show rental UI
-    // The actual powerbank validation will happen during checkout
-    setPowerbank({ id: powerbankId });
+    // Store the scan parameter (could be number or ID)
+    setPowerbank({ 
+      id: powerbankId, 
+      number: powerbankNumber,
+      scanParam 
+    });
     setLoading(false);
-  }, [powerbankId]);
+  }, [scanParam, powerbankId, powerbankNumber]);
 
   const handleRent = async () => {
     if (!isAuthenticated) {
-      router.push(`/login?redirectTo=/scan?powerbank=${powerbankId}`);
+      const redirectParam = powerbankNumber ? `pb=${powerbankNumber}` : `powerbank=${powerbankId}`;
+      router.push(`/login?redirectTo=/scan?${redirectParam}`);
       return;
     }
 
-    if (!powerbankId) {
-      setError('Cannot start rental - powerbank ID missing');
+    if (!scanParam) {
+      setError('Cannot start rental - powerbank identifier missing');
       return;
     }
 
@@ -47,8 +55,32 @@ function ScanContent() {
     setError(null);
 
     try {
-      // Fetch powerbank details when user is authenticated
-      const powerbankData = await getPowerbank(powerbankId);
+      let powerbankData;
+      
+      // If we have an ID, fetch by ID
+      if (powerbankId) {
+        powerbankData = await getPowerbank(powerbankId);
+      } 
+      // If we have a number, fetch all powerbanks and find by number
+      // This requires the user to be authenticated (staff/admin endpoint)
+      // For customer flow, we'll need to pass the number to checkout and let backend handle it
+      else if (powerbankNumber) {
+        // For now, we'll pass the number directly and handle validation on backend
+        // The checkout endpoint should be updated to accept powerbank number
+        const availablePowerbanks = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/powerbanks/available`
+        ).then(r => r.json());
+        
+        powerbankData = availablePowerbanks.items?.find((pb: any) => pb.number === powerbankNumber);
+        
+        if (!powerbankData) {
+          throw new Error('Powerbank not found or not available');
+        }
+      }
+
+      if (!powerbankData) {
+        throw new Error('Could not find powerbank');
+      }
       
       await checkout({
         powerbankId: powerbankData.id,

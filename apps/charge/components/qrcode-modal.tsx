@@ -23,7 +23,8 @@ export function PowerbankQRModal({ powerbank, onClose }: PowerbankQRModalProps) 
   const shop = shops?.find((s) => s.id === powerbank.shopId);
   const shopName = shop ? `${shop.name} - ${shop.location}` : 'Loading...';
   
-  const qrUrl = `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/scan?powerbank=${powerbank.id}`;
+  // Use powerbank number in URL for shorter, cleaner QR codes
+  const qrUrl = `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/scan?pb=${powerbank.number}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
