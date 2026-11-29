@@ -433,6 +433,78 @@ A Google identity is matched first on its subject, then on its verified email, s
 
 All configuration is validated against a schema at startup; neither application will boot with missing or malformed required variables. No secret keys (Paystack, KYC provider, AI providers, storage credentials) are ever exposed to the frontend — only the API holds them.
 
+### Troubleshooting S3/Storage Configuration
+
+If photo uploads (profile avatars, verification photos, escrow evidence) are failing, the root cause is usually S3/MinIO configuration:
+
+#### 1. Is MinIO/S3 running?
+
+```bash
+# Check MinIO health
+curl http://localhost:9000/minio/health/live
+
+# Or if using Docker:
+docker compose ps minio
+```
+
+**Fix:** `docker compose up -d minio`
+
+#### 2. Can the API reach S3?
+
+```bash
+# From inside API container:
+docker exec mezzo-api-1 curl http://minio:9000/minio/health/live
+
+# Should return: OK
+```
+
+**Fix:** Verify `S3_ENDPOINT` in `.env` matches the actual endpoint
+
+#### 3. Does the bucket exist?
+
+The API creates the bucket automatically on boot (`S3_BUCKET=mezzo-evidence`), but if that failed:
+
+```bash
+# Via MinIO console (browser):
+open http://localhost:9001
+# Login with S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY
+# Create bucket "mezzo-evidence"
+
+# Or via AWS CLI:
+aws --endpoint-url=http://localhost:9000 s3 mb s3://mezzo-evidence
+```
+
+#### 4. Presigned URL endpoint mismatch (Docker only)
+
+**Problem:** Upload works from API but fails from browser with CORS/network error.
+
+**Root cause:** API reaches S3 at `http://minio:9000` (Docker network), but presigned URLs are signed for that address, unreachable from browser.
+
+**Fix:** Set `S3_PUBLIC_ENDPOINT=http://localhost:9000` in `apps/api/.env`
+
+#### 5. CORS not configured (MinIO)
+
+If browser blocks the PUT request to MinIO:
+
+```bash
+# Configure CORS to allow uploads from charge app origin
+mc alias set local http://localhost:9000 mezzo mezzo-minio-secret
+mc admin config set local api cors_allow_origin=http://localhost:3002
+mc admin service restart local
+```
+
+#### 6. Check presigned URL generation
+
+```bash
+# As authenticated user:
+curl -X POST http://localhost:3000/profiles/me/avatar/presign \
+  -H "Authorization: Bearer YOUR_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"mimeType": "image/jpeg"}'
+
+# Should return uploadUrl starting with S3_PUBLIC_ENDPOINT (or S3_ENDPOINT)
+```
+
 ## Testing
 
 ```bash
