@@ -13,8 +13,10 @@ export interface User {
 interface AuthState {
   token: string | null;
   user: User | null;
+  hasHydrated: boolean;
   setAuth: (token: string, user: User) => void;
   clearAuth: () => void;
+  setHasHydrated: (hasHydrated: boolean) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -22,11 +24,16 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       token: null,
       user: null,
+      hasHydrated: false,
       setAuth: (token, user) => set({ token, user }),
       clearAuth: () => set({ token: null, user: null }),
+      setHasHydrated: (hasHydrated) => set({ hasHydrated }),
     }),
     {
       name: 'charge-auth',
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
       // Migration: convert old 'CUSTOMER' role to 'USER'
       migrate: (persistedState: any) => {
         if (persistedState?.user?.role === 'CUSTOMER') {
@@ -45,7 +52,7 @@ export const useAuthStore = create<AuthState>()(
 );
 
 export function useAuth() {
-  const { token, user, setAuth, clearAuth } = useAuthStore();
+  const { token, user, hasHydrated, setAuth, clearAuth } = useAuthStore();
 
   const isAuthenticated = !!token && !!user;
   const isAdmin = user?.role === 'ADMIN';
@@ -57,6 +64,7 @@ export function useAuth() {
     isAuthenticated,
     isAdmin,
     isStaff,
+    hasHydrated,
     setAuth,
     logout: clearAuth,
   };
