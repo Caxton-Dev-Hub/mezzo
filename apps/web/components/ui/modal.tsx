@@ -33,12 +33,13 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center px-4 py-8"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:py-8"
     >
       <div className="absolute inset-0 bg-ink/80 backdrop-blur-sm" onClick={onClose} />
       <div
         className={cn(
-          'relative max-h-full w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-float',
+          'relative w-full rounded-2xl border border-line bg-surface p-6 shadow-float',
+          'max-h-[90vh] overflow-y-auto sm:max-h-full sm:max-w-lg',
           className,
         )}
       >

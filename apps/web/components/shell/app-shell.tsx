@@ -9,6 +9,7 @@ import { Button } from '../ui/button';
 import { NotificationCenter } from '../notifications/notification-center';
 import { ConnectWalletButton } from '../stellar/connect-wallet-button';
 import { PoweredBy } from './powered-by';
+import { MobileNav } from './mobile-nav';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((state) => state.status);
@@ -28,13 +29,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/wallet"
                 aria-label="Wallet"
-                className="rounded-full p-2 text-fog hover:text-vellum"
+                className="hidden rounded-full p-2 text-fog hover:text-vellum md:block"
               >
                 <WalletIcon className="h-5 w-5" />
               </Link>
             ) : null}
             {user?.role === 'ARBITER' || user?.role === 'ADMIN' ? (
-              <Link href="/admin" className="text-sm text-fog hover:text-vellum">
+              <Link href="/admin" className="hidden text-sm text-fog hover:text-vellum md:block">
                 Arbiter
               </Link>
             ) : null}
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/profile"
                 aria-label="Profile"
-                className="rounded-full p-2 text-fog hover:text-vellum"
+                className="hidden rounded-full p-2 text-fog hover:text-vellum md:block"
               >
                 <User className="h-5 w-5" />
               </Link>
@@ -55,9 +56,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               size="sm"
               onClick={() => logout.mutate()}
               loading={logout.isPending}
+              className="hidden md:flex"
             >
               Sign out
             </Button>
+            <MobileNav />
           </div>
         </div>
       </header>

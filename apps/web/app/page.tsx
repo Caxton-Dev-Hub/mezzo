@@ -9,6 +9,7 @@ import { buttonVariants } from '../components/ui/button';
 import { EscrowOrb } from '../components/landing/escrow-orb';
 import { WaitlistForm } from '../components/landing/waitlist-form';
 import { faqSchema, jsonLdGraph, serviceSchema } from '../lib/site';
+import { LandingMobileNav } from '../components/landing/landing-mobile-nav';
 
 const NAV_LINKS = [
   { href: '#how', label: 'How it works' },
@@ -170,14 +171,15 @@ export default async function LandingPage() {
               </Link>
             ) : (
               <>
-                <Link href="/login" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                <Link href="/login" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'hidden sm:flex' })}>
                   Log in
                 </Link>
-                <a href="#waitlist" className={buttonVariants({ size: 'sm' })}>
+                <a href="#waitlist" className={buttonVariants({ size: 'sm', className: 'hidden sm:flex' })}>
                   Join the waitlist
                 </a>
               </>
             )}
+            <LandingMobileNav navLinks={NAV_LINKS} signedIn={signedIn} />
           </div>
         </div>
       </header>

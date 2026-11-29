@@ -27,7 +27,7 @@ export function AdminNav({ isAdmin }: AdminNavProps) {
   const links = isAdmin ? [...ARBITER_LINKS, ...ADMIN_LINKS] : ARBITER_LINKS;
 
   return (
-    <nav className="mb-8 flex flex-wrap gap-1 border-b border-line-soft pb-3">
+    <nav className="mb-8 flex flex-col gap-1 border-b border-line-soft pb-3 sm:flex-row sm:flex-wrap">
       {links.map((link) => {
         const active = link.href === '/admin' ? pathname === '/admin' : pathname.startsWith(link.href);
 
