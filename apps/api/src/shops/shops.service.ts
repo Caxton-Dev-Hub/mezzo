@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, Repository } from 'typeorm';
 import { Shop } from '../database/entities/shop.entity';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
@@ -34,6 +35,7 @@ export class ShopsService {
     @InjectRepository(VerificationSubmission)
     private readonly verificationSubmissions: Repository<VerificationSubmission>,
     private readonly auditService: AuditService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async createShop(dto: CreateShopDto): Promise<Shop> {
@@ -199,6 +201,13 @@ export class ShopsService {
       after: { status: VerificationSubmissionStatus.APPROVED },
     });
 
+    // Emit event for notification
+    this.eventEmitter.emit('verification.approved', {
+      verificationId: verification.id,
+      userId: verification.userId,
+      reviewNotes: verification.reviewNotes,
+    });
+
     return saved;
   }
 
@@ -228,6 +237,13 @@ export class ShopsService {
       reason: dto?.notes,
       before: { status: VerificationSubmissionStatus.PENDING },
       after: { status: VerificationSubmissionStatus.REJECTED },
+    });
+
+    // Emit event for notification
+    this.eventEmitter.emit('verification.rejected', {
+      verificationId: verification.id,
+      userId: verification.userId,
+      reviewNotes: verification.reviewNotes,
     });
 
     return saved;

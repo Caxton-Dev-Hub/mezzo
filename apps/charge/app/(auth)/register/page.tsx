@@ -1,5 +1,4 @@
 'use client';
-
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -8,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { register as registerUser } from '@/lib/api-client';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
 
 const registerSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -17,13 +17,11 @@ const registerSchema = z.object({
   message: "Passwords don't match",
   path: ['confirmPassword'],
 });
-
 type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-
   const {
     register,
     handleSubmit,
@@ -55,7 +53,6 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-medium mt-4">Create your account</h1>
           <p className="text-fog mt-2">Start renting powerbanks today</p>
         </div>
-
         <div className="bg-surface rounded-2xl shadow-card p-8">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {error && (
@@ -63,7 +60,6 @@ export default function RegisterPage() {
                 {error}
               </div>
             )}
-
             <div>
               <label htmlFor="email" className="block text-sm font-medium mb-2">
                 Email
@@ -79,7 +75,6 @@ export default function RegisterPage() {
                 <p className="mt-2 text-sm text-danger">{errors.email.message}</p>
               )}
             </div>
-
             <div>
               <label htmlFor="password" className="block text-sm font-medium mb-2">
                 Password
@@ -95,7 +90,6 @@ export default function RegisterPage() {
                 <p className="mt-2 text-sm text-danger">{errors.password.message}</p>
               )}
             </div>
-
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium mb-2">
                 Confirm Password
@@ -111,7 +105,6 @@ export default function RegisterPage() {
                 <p className="mt-2 text-sm text-danger">{errors.confirmPassword.message}</p>
               )}
             </div>
-
             <button
               type="submit"
               disabled={isSubmitting}
@@ -120,7 +113,7 @@ export default function RegisterPage() {
               {isSubmitting ? 'Creating account...' : 'Create account'}
             </button>
           </form>
-
+          <GoogleSignInButton />
           <div className="mt-6 text-center text-sm">
             <span className="text-fog">Already have an account? </span>
             <Link href="/login" className="text-mint hover:text-mint-deep font-medium">

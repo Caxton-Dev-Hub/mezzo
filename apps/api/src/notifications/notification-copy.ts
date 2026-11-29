@@ -11,6 +11,8 @@ const SUBJECTS: Record<NotificationEventType, string> = {
   [NotificationEventType.RELEASED]: 'Funds released',
   [NotificationEventType.DISPUTED]: 'A dispute was raised',
   [NotificationEventType.RESOLVED]: 'Your dispute was resolved',
+  [NotificationEventType.VERIFICATION_APPROVED]: 'Your verification has been approved',
+  [NotificationEventType.VERIFICATION_REJECTED]: 'Your verification needs attention',
 };
 
 export function notificationSubject(eventType: NotificationEventType): string {
