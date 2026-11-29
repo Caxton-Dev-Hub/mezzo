@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { UuidValidationPipe } from '../common/pipes/uuid-validation.pipe';
+import { OperationRateLimitGuard, RateLimit } from '../common/guards/operation-rate-limit.guard';
 import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { UserRole } from '../users/entities/user-role.enum';
 import { RentalsService } from './rentals.service';
@@ -32,6 +34,13 @@ export class RentalsController {
   constructor(private readonly rentalsService: RentalsService) {}
 
   @Post('checkout')
+  @UseGuards(OperationRateLimitGuard)
+  @RateLimit({
+    points: 5,
+    duration: 60,
+    keyPrefix: 'checkout',
+    blockDuration: 300,
+  })
   @HttpCode(HttpStatus.CREATED)
   async checkout(
     @CurrentUser() user: AuthenticatedUser,
@@ -43,10 +52,16 @@ export class RentalsController {
 
   @Post(':id/checkin')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @UseGuards(OperationRateLimitGuard)
+  @RateLimit({
+    points: 10,
+    duration: 60,
+    keyPrefix: 'checkin',
+  })
   @HttpCode(HttpStatus.OK)
   async checkin(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') rentalId: string,
+    @Param('id', UuidValidationPipe) rentalId: string,
   ): Promise<RentalDetailResponse> {
     const rental = await this.rentalsService.checkin(rentalId, user.id);
     return toRentalDetailResponse(rental);
@@ -65,7 +80,7 @@ export class RentalsController {
   @Get(':id')
   async getRental(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', UuidValidationPipe) id: string,
   ): Promise<RentalDetailResponse> {
     const rental = await this.rentalsService.getRental(id, user.id, user.role);
     return toRentalDetailResponse(rental);
@@ -76,7 +91,7 @@ export class RentalsController {
   @HttpCode(HttpStatus.OK)
   async markUnreturned(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') rentalId: string,
+    @Param('id', UuidValidationPipe) rentalId: string,
     @Body(new ZodValidationPipe(markUnreturnedSchema)) dto: MarkUnreturnedDto,
   ): Promise<RentalDetailResponse> {
     const rental = await this.rentalsService.markUnreturned(rentalId, user.id, dto.reason);
@@ -88,7 +103,7 @@ export class RentalsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async chargeReplacement(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') rentalId: string,
+    @Param('id', UuidValidationPipe) rentalId: string,
     @Body(new ZodValidationPipe(chargeReplacementSchema)) dto: ChargeReplacementDto,
   ): Promise<void> {
     await this.rentalsService.chargeReplacement(rentalId, user.id, dto.reason);

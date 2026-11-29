@@ -15,21 +15,21 @@ export type CheckinDto = z.infer<typeof checkinSchema>;
 
 export const markUnreturnedSchema = z.object({
   rentalId: z.string().uuid(),
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional(),
 });
 
 export type MarkUnreturnedDto = z.infer<typeof markUnreturnedSchema>;
 
 export const chargeReplacementSchema = z.object({
   rentalId: z.string().uuid(),
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional(),
 });
 
 export type ChargeReplacementDto = z.infer<typeof chargeReplacementSchema>;
 
 export const reverseReplacementSchema = z.object({
   rentalId: z.string().uuid(),
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional(),
 });
 
 export type ReverseReplacementDto = z.infer<typeof reverseReplacementSchema>;

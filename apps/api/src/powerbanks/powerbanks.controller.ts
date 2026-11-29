@@ -8,11 +8,14 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { PowerbanksService } from './powerbanks.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { UuidValidationPipe } from '../common/pipes/uuid-validation.pipe';
+import { ShopAccessGuard, RequireShopAccess } from '../common/guards/shop-access.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { UserRole } from '../users/entities/user-role.enum';
@@ -56,8 +59,10 @@ export class PowerbanksController {
 
   @Patch(':id/mark-available')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @UseGuards(ShopAccessGuard)
+  @RequireShopAccess({ source: 'param', field: 'id', resourceType: 'powerbank' })
   async markAvailable(
-    @Param('id') id: string,
+    @Param('id', UuidValidationPipe) id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<PowerbankDetailResponse> {
     const powerbank = await this.powerbanksService.markAvailable(id, currentUser.id);
@@ -66,8 +71,10 @@ export class PowerbanksController {
 
   @Patch(':id/mark-maintenance')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @UseGuards(ShopAccessGuard)
+  @RequireShopAccess({ source: 'param', field: 'id', resourceType: 'powerbank' })
   async markMaintenance(
-    @Param('id') id: string,
+    @Param('id', UuidValidationPipe) id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<PowerbankDetailResponse> {
     const powerbank = await this.powerbanksService.markMaintenance(id, currentUser.id);
@@ -76,15 +83,17 @@ export class PowerbanksController {
 
   @Get(':id')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
-  async getPowerbank(@Param('id') id: string): Promise<PowerbankDetailResponse> {
+  async getPowerbank(@Param('id', UuidValidationPipe) id: string): Promise<PowerbankDetailResponse> {
     const powerbank = await this.powerbanksService.getPowerbank(id);
     return toPowerbankDetailResponse(powerbank);
   }
 
   @Patch(':id/mark-lost')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @UseGuards(ShopAccessGuard)
+  @RequireShopAccess({ source: 'param', field: 'id', resourceType: 'powerbank' })
   async markLost(
-    @Param('id') id: string,
+    @Param('id', UuidValidationPipe) id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<PowerbankDetailResponse> {
     const powerbank = await this.powerbanksService.markLost(id, currentUser.id);
@@ -93,8 +102,10 @@ export class PowerbanksController {
 
   @Patch(':id/mark-unreturned')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @UseGuards(ShopAccessGuard)
+  @RequireShopAccess({ source: 'param', field: 'id', resourceType: 'powerbank' })
   async markUnreturned(
-    @Param('id') id: string,
+    @Param('id', UuidValidationPipe) id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<PowerbankDetailResponse> {
     const powerbank = await this.powerbanksService.markUnreturned(id, currentUser.id);
