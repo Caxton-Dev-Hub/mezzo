@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { PowerbankStatusBadge } from '@/components/powerbank-status-badge';
+import { PowerbankQRModal } from '@/components/qrcode-modal';
 import {
   getPowerbanks,
   createPowerbank,
@@ -30,6 +31,11 @@ function PowerbanksContent() {
   const { isAdmin, isStaff } = useAuth();
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedPowerbankForQR, setSelectedPowerbankForQR] = useState<{
+    id: string;
+    number: string;
+    shopId: string;
+  } | null>(null);
 
   const { data: powerbanksData } = useQuery({
     queryKey: ['powerbanks'],
@@ -191,15 +197,13 @@ function PowerbanksContent() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-fog uppercase tracking-wider">
                     Status
                   </th>
-                  {canMarkStatus && (
-                    <th className="px-6 py-3 text-left text-xs font-medium text-fog uppercase tracking-wider">
-                      Actions
-                    </th>
-                  )}
+                  <th className="px-6 py-3 text-left text-xs font-medium text-fog uppercase tracking-wider">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {powerbanksData?.items.map((powerbank) => (
+                {powerbanksData?.items.map((powerbank: any) => (
                   <tr key={powerbank.id} className="hover:bg-ink/20">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       #{powerbank.number}
@@ -210,33 +214,45 @@ function PowerbanksContent() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <PowerbankStatusBadge status={powerbank.status} />
                     </td>
-                    {canMarkStatus && (
-                      <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
-                        {powerbank.status !== PowerbankStatus.AVAILABLE && (
-                          <button
-                            onClick={() => markAvailableMutation.mutate(powerbank.id)}
-                            disabled={markAvailableMutation.isPending}
-                            className="px-3 py-1.5 bg-mint/10 text-mint border border-mint/20 rounded-md hover:bg-mint/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs font-medium"
-                          >
-                            Mark Available
-                          </button>
-                        )}
-                        {powerbank.status !== PowerbankStatus.MAINTENANCE && (
-                          <button
-                            onClick={() => markMaintenanceMutation.mutate(powerbank.id)}
-                            disabled={markMaintenanceMutation.isPending}
-                            className="px-3 py-1.5 bg-fog/10 text-fog border border-fog/20 rounded-md hover:bg-fog/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs font-medium"
-                          >
-                            Mark Maintenance
-                          </button>
-                        )}
-                      </td>
-                    )}
+                    <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
+                      <button
+                        onClick={() => setSelectedPowerbankForQR({
+                          id: powerbank.id,
+                          number: powerbank.number,
+                          shopId: powerbank.shopId,
+                        })}
+                        className="px-3 py-1.5 bg-mint/10 text-mint border border-mint/20 rounded-md hover:bg-mint/20 transition-colors text-xs font-medium"
+                      >
+                        QR Code
+                      </button>
+                      {canMarkStatus && (
+                        <>
+                          {powerbank.status !== PowerbankStatus.AVAILABLE && (
+                            <button
+                              onClick={() => markAvailableMutation.mutate(powerbank.id)}
+                              disabled={markAvailableMutation.isPending}
+                              className="px-3 py-1.5 bg-mint/10 text-mint border border-mint/20 rounded-md hover:bg-mint/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs font-medium"
+                            >
+                              Mark Available
+                            </button>
+                          )}
+                          {powerbank.status !== PowerbankStatus.MAINTENANCE && (
+                            <button
+                              onClick={() => markMaintenanceMutation.mutate(powerbank.id)}
+                              disabled={markMaintenanceMutation.isPending}
+                              className="px-3 py-1.5 bg-fog/10 text-fog border border-fog/20 rounded-md hover:bg-fog/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs font-medium"
+                            >
+                              Mark Maintenance
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {(!powerbanksData?.items || powerbanksData.items.length === 0) && (
                   <tr>
-                    <td colSpan={canMarkStatus ? 4 : 3} className="px-6 py-12 text-center text-fog">
+                    <td colSpan={4} className="px-6 py-12 text-center text-fog">
                       No powerbanks found
                     </td>
                   </tr>
@@ -245,6 +261,14 @@ function PowerbanksContent() {
             </table>
           </div>
         </div>
+
+        {/* QR Code Modal */}
+        {selectedPowerbankForQR && (
+          <PowerbankQRModal
+            powerbank={selectedPowerbankForQR}
+            onClose={() => setSelectedPowerbankForQR(null)}
+          />
+        )}
       </main>
     </div>
   );
