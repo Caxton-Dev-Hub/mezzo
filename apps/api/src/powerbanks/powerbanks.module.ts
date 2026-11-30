@@ -1,18 +1,20 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Powerbank } from '../database/entities/powerbank.entity';
+import { StaffAssignment } from '../database/entities/staff-assignment.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ShopsModule } from '../shops/shops.module';
+import { ShopAccessGuard } from '../common/guards/shop-access.guard';
 import { PowerbanksService } from './powerbanks.service';
 import { PowerbanksController } from './powerbanks.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Powerbank]),
+    TypeOrmModule.forFeature([Powerbank, StaffAssignment]),
     AuditModule,
     ShopsModule,
   ],
-  providers: [PowerbanksService],
+  providers: [PowerbanksService, ShopAccessGuard],
   controllers: [PowerbanksController],
   exports: [PowerbanksService],
 })

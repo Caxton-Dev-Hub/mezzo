@@ -111,6 +111,34 @@ services:
       retries: 10
       start_period: 20s
 
+  charge:
+    build:
+      context: .
+      dockerfile: apps/charge/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-3000}
+        NEXT_PUBLIC_SITE_URL: http://localhost:${CHARGE_PORT:-3002}
+        NEXT_PUBLIC_MAX_UPLOAD_MB: "25"
+    environment:
+      API_INTERNAL_URL: http://api:3000
+    ports:
+      - "${CHARGE_PORT:-3002}:3002"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
 volumes:
   postgres_data:
   minio_data:
