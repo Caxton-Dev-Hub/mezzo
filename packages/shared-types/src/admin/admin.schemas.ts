@@ -140,6 +140,7 @@ export const adminUserListItemResponseSchema = z.object({
   role: userRoleSchema,
   status: userStatusSchema,
   kycTier: kycTierSchema,
+  isPremium: z.boolean(),
   createdAt: z.coerce.date(),
 });
 
@@ -202,6 +203,7 @@ export const adminUserDetailResponseSchema = z.object({
   phone: z.string().nullable(),
   businessName: z.string().nullable(),
   emailVerifiedAt: z.coerce.date().nullable(),
+  isPremium: z.boolean(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
   escrows: z.array(adminUserDetailEscrowSchema),
@@ -253,3 +255,15 @@ export const hideChatMessageResponseSchema = z.object({
 });
 
 export type HideChatMessageResponse = z.infer<typeof hideChatMessageResponseSchema>;
+
+export const togglePremiumSchema = z.object({
+  isPremium: z.boolean(),
+});
+
+export type TogglePremiumDto = z.infer<typeof togglePremiumSchema>;
+
+export const deleteUserSchema = z.object({
+  reason: z.string().trim().min(1).max(2000).optional(),
+});
+
+export type DeleteUserDto = z.infer<typeof deleteUserSchema>;

@@ -551,6 +551,145 @@ describe('AdminService.updateUserStatus', () => {
   });
 });
 
+describe('AdminService.verifyUserEmail', () => {
+  it('sets emailVerifiedAt to current timestamp', async () => {
+    const getById = jest.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      emailVerifiedAt: null,
+      isPremium: false,
+    });
+    const updateEmailVerifiedAt = jest.fn().mockResolvedValue(undefined);
+    
+    const harness = buildHarness();
+    const usersService = {
+      getById,
+      updateEmailVerifiedAt,
+    } as unknown as UsersService;
+    Object.defineProperty(harness.service, 'usersService', {
+      value: usersService,
+      writable: false,
+    });
+
+    const result = await harness.service.verifyUserEmail(ADMIN_ID, 'user-1');
+
+    expect(getById).toHaveBeenCalledWith('user-1');
+    expect(updateEmailVerifiedAt).toHaveBeenCalledWith('user-1', expect.any(Date));
+    expect(result.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'USER_EMAIL_VERIFIED',
+        entityType: 'user',
+        entityId: 'user-1',
+        before: { emailVerifiedAt: null },
+        after: { emailVerifiedAt: expect.any(Date) },
+      }),
+    );
+  });
+});
+
+describe('AdminService.toggleUserPremium', () => {
+  it('changes isPremium and creates audit event', async () => {
+    const getById = jest.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      isPremium: false,
+    });
+    const updatePremiumStatus = jest.fn().mockResolvedValue(undefined);
+    
+    const harness = buildHarness();
+    const usersService = {
+      getById,
+      updatePremiumStatus,
+    } as unknown as UsersService;
+    Object.defineProperty(harness.service, 'usersService', {
+      value: usersService,
+      writable: false,
+    });
+
+    const result = await harness.service.toggleUserPremium(ADMIN_ID, 'user-1', true);
+
+    expect(getById).toHaveBeenCalledWith('user-1');
+    expect(updatePremiumStatus).toHaveBeenCalledWith('user-1', true);
+    expect(result.isPremium).toBe(true);
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'USER_PREMIUM_TOGGLED',
+        entityType: 'user',
+        entityId: 'user-1',
+        before: { isPremium: false },
+        after: { isPremium: true },
+      }),
+    );
+  });
+});
+
+describe('AdminService.deleteUser', () => {
+  it('sets status to SUSPENDED and creates audit event', async () => {
+    const getById = jest.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      status: UserStatus.ACTIVE,
+    });
+    
+    const harness = buildHarness();
+    const usersService = {
+      getById,
+      updateStatus: harness.updateStatus,
+    } as unknown as UsersService;
+    Object.defineProperty(harness.service, 'usersService', {
+      value: usersService,
+      writable: false,
+    });
+
+    const result = await harness.service.deleteUser(ADMIN_ID, 'user-1', 'Terms violation');
+
+    expect(getById).toHaveBeenCalledWith('user-1');
+    expect(harness.updateStatus).toHaveBeenCalledWith('user-1', UserStatus.SUSPENDED);
+    expect(harness.revokeAllForUser).toHaveBeenCalledWith('user-1');
+    expect(result.status).toBe(UserStatus.SUSPENDED);
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'USER_DELETED',
+        entityType: 'user',
+        entityId: 'user-1',
+        reason: 'Terms violation',
+        before: { status: UserStatus.ACTIVE },
+        after: { status: UserStatus.SUSPENDED },
+      }),
+    );
+  });
+
+  it('uses default reason when none provided', async () => {
+    const getById = jest.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      status: UserStatus.ACTIVE,
+    });
+    
+    const harness = buildHarness();
+    const usersService = {
+      getById,
+      updateStatus: harness.updateStatus,
+    } as unknown as UsersService;
+    Object.defineProperty(harness.service, 'usersService', {
+      value: usersService,
+      writable: false,
+    });
+
+    await harness.service.deleteUser(ADMIN_ID, 'user-1');
+
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'No reason provided',
+      }),
+    );
+  });
+});
+
 describe('AdminService.getProviderFloat', () => {
   it('hands back a row per provider so an admin sees both balances at once', async () => {
     const harness = buildHarness();

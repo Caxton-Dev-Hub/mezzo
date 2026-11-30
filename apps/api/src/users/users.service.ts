@@ -151,6 +151,26 @@ export class UsersService {
     return { before, after: status };
   }
 
+  async updateEmailVerifiedAt(id: string, emailVerifiedAt: Date): Promise<void> {
+    const user = await this.usersRepository.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    user.emailVerifiedAt = emailVerifiedAt;
+    await this.usersRepository.save(user);
+  }
+
+  async updatePremiumStatus(id: string, isPremium: boolean): Promise<void> {
+    const user = await this.usersRepository.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    user.isPremium = isPremium;
+    await this.usersRepository.save(user);
+  }
+
   async findEmailsByIds(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) {
       return new Map();

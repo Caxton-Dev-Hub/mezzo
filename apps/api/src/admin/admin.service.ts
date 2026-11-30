@@ -351,6 +351,74 @@ export class AdminService {
     return { before, after };
   }
 
+  async verifyUserEmail(actorId: string, userId: string): Promise<{ emailVerifiedAt: Date }> {
+    const correlationId = this.requestContext.correlationId();
+    const user = await this.usersService.getById(userId);
+
+    const emailVerifiedAt = new Date();
+    await this.usersService.updateEmailVerifiedAt(userId, emailVerifiedAt);
+
+    await this.auditService.record({
+      actorId,
+      action: 'USER_EMAIL_VERIFIED',
+      entityType: 'user',
+      entityId: userId,
+      before: { emailVerifiedAt: user.emailVerifiedAt },
+      after: { emailVerifiedAt },
+      correlationId,
+    });
+
+    return { emailVerifiedAt };
+  }
+
+  async toggleUserPremium(
+    actorId: string,
+    userId: string,
+    isPremium: boolean,
+  ): Promise<{ isPremium: boolean }> {
+    const correlationId = this.requestContext.correlationId();
+    const user = await this.usersService.getById(userId);
+
+    await this.usersService.updatePremiumStatus(userId, isPremium);
+
+    await this.auditService.record({
+      actorId,
+      action: 'USER_PREMIUM_TOGGLED',
+      entityType: 'user',
+      entityId: userId,
+      before: { isPremium: user.isPremium },
+      after: { isPremium },
+      correlationId,
+    });
+
+    return { isPremium };
+  }
+
+  async deleteUser(
+    actorId: string,
+    userId: string,
+    reason?: string,
+  ): Promise<{ status: string }> {
+    const correlationId = this.requestContext.correlationId();
+    const user = await this.usersService.getById(userId);
+
+    const { after } = await this.usersService.updateStatus(userId, UserStatus.SUSPENDED);
+    await this.tokenService.revokeAllForUser(userId);
+
+    await this.auditService.record({
+      actorId,
+      action: 'USER_DELETED',
+      entityType: 'user',
+      entityId: userId,
+      reason: reason ?? 'No reason provided',
+      before: { status: user.status },
+      after: { status: after },
+      correlationId,
+    });
+
+    return { status: after };
+  }
+
   async listWaitlist(query: AdminWaitlistListQuery): Promise<AdminWaitlistListResponse> {
     const { items, total } = await this.waitlistService.findAll({
       page: query.page,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import {
   AdminDisputePacketResponse,
@@ -23,6 +23,10 @@ import {
   UpdateVerificationEnabledDto,
   reviewKycVerificationSchema,
   ReviewKycVerificationDto,
+  togglePremiumSchema,
+  TogglePremiumDto,
+  deleteUserSchema,
+  DeleteUserDto,
 } from '@mezzo/shared-types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -185,6 +189,35 @@ export class AdminController {
     @Body(new ZodValidationPipe(updateUserStatusSchema)) dto: UpdateUserStatusDto,
   ): Promise<UpdateUserStatusResult> {
     return this.adminService.updateUserStatus(currentUser.id, id, dto);
+  }
+
+  @Patch('users/:id/verify-email')
+  @Roles(UserRole.ADMIN)
+  async verifyUserEmail(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<{ emailVerifiedAt: Date }> {
+    return this.adminService.verifyUserEmail(currentUser.id, id);
+  }
+
+  @Patch('users/:id/premium')
+  @Roles(UserRole.ADMIN)
+  async toggleUserPremium(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(togglePremiumSchema)) dto: TogglePremiumDto,
+  ): Promise<{ isPremium: boolean }> {
+    return this.adminService.toggleUserPremium(currentUser.id, id, dto.isPremium);
+  }
+
+  @Delete('users/:id')
+  @Roles(UserRole.ADMIN)
+  async deleteUser(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(deleteUserSchema)) dto: DeleteUserDto,
+  ): Promise<{ status: string }> {
+    return this.adminService.deleteUser(currentUser.id, id, dto.reason);
   }
 
   @Get('waitlist')

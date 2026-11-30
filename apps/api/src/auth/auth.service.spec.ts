@@ -27,6 +27,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     location: null,
     avatarKey: null,
     emailVerifiedAt: new Date(),
+    isPremium: false,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

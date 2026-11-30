@@ -217,6 +217,7 @@ export function toAdminUserListItemResponse(user: User): AdminUserListItemRespon
     role: user.role,
     status: user.status,
     kycTier: user.kycTier,
+    isPremium: user.isPremium,
     createdAt: user.createdAt,
   };
 }
@@ -241,6 +242,7 @@ export function toAdminUserDetailResponse(data: AdminUserDetailData): AdminUserD
     phone: user.phone,
     businessName: user.businessName,
     emailVerifiedAt: user.emailVerifiedAt,
+    isPremium: user.isPremium,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     escrows: data.escrows.map(({ escrow, terms, role }) => ({

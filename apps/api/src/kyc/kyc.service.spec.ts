@@ -104,6 +104,7 @@ function buildUser(tier: KycTier): User {
     location: null,
     avatarKey: null,
     emailVerifiedAt: null,
+    isPremium: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
