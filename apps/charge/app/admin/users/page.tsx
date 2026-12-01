@@ -282,11 +282,11 @@ function AdminUsersContent() {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       setChangeRoleModal({ isOpen: false, userId: '', userEmail: '', currentRole: 'USER' });
       setToast({ message: 'User role updated successfully', type: 'success' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to update role', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
   });
 
@@ -295,11 +295,11 @@ function AdminUsersContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       setToast({ message: 'Email verified successfully', type: 'success' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to verify email', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
   });
 
@@ -309,11 +309,11 @@ function AdminUsersContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       setToast({ message: 'Premium status updated successfully', type: 'success' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to update premium status', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
   });
 
@@ -324,11 +324,11 @@ function AdminUsersContent() {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       setDeleteModal({ isOpen: false, userId: '', userEmail: '' });
       setToast({ message: 'User deleted successfully', type: 'success' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to delete user', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
   });
 

@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RentalsController } from './rentals.controller';
 import { RentalsService } from './rentals.service';
+import { OperationRateLimitGuard } from '../common/guards/operation-rate-limit.guard';
 import { UserRole } from '../users/entities/user-role.enum';
 import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
@@ -32,7 +33,10 @@ describe('RentalsController', () => {
           },
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(OperationRateLimitGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<RentalsController>(RentalsController);
     service = module.get(RentalsService);

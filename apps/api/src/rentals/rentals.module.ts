@@ -4,6 +4,7 @@ import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Rental } from '../database/entities/rental.entity';
 import { RentalCharge } from '../database/entities/rental-charge.entity';
+import { RentalPricing } from '../database/entities/rental-pricing.entity';
 import { Powerbank } from '../database/entities/powerbank.entity';
 import { OutstandingBalance } from '../database/entities/outstanding-balance.entity';
 import { VerificationSubmission } from '../database/entities/verification-submission.entity';
@@ -15,12 +16,14 @@ import { UsersModule } from '../users/users.module';
 import { RentalsService } from './rentals.service';
 import { RentalsController } from './rentals.controller';
 import { OverdueAccrualProcessor } from './overdue-accrual.processor';
+import { PricingService } from './pricing.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       Rental,
       RentalCharge,
+      RentalPricing,
       Powerbank,
       OutstandingBalance,
       VerificationSubmission,
@@ -32,9 +35,9 @@ import { OverdueAccrualProcessor } from './overdue-accrual.processor';
     ShopsModule,
     UsersModule,
   ],
-  providers: [RentalsService, OverdueAccrualProcessor],
+  providers: [RentalsService, PricingService, OverdueAccrualProcessor],
   controllers: [RentalsController],
-  exports: [RentalsService],
+  exports: [RentalsService, PricingService],
 })
 export class RentalsModule implements OnModuleInit {
   constructor(

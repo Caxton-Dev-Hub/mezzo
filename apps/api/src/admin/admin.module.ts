@@ -16,6 +16,7 @@ import { ShopsModule } from '../shops/shops.module';
 import { RentalsModule } from '../rentals/rentals.module';
 import { AccessoriesModule } from '../accessories/accessories.module';
 import { Rental } from '../database/entities/rental.entity';
+import { RentalPricing } from '../database/entities/rental-pricing.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
 import { LedgerEntry } from '../database/entities/ledger-entry.entity';
 import { LedgerPosting } from '../database/entities/ledger-posting.entity';
@@ -28,6 +29,7 @@ import { AdminService } from './admin.service';
   imports: [
     TypeOrmModule.forFeature([
       Rental,
+      RentalPricing,
       AccessorySale,
       LedgerEntry,
       LedgerPosting,

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import {
   AdminDisputePacketResponse,
@@ -447,6 +447,43 @@ export class AdminController {
     @Body(new ZodValidationPipe(creditUserAccountSchema)) dto: CreditUserAccountDto,
   ) {
     return this.adminService.creditUserAccount(currentUser.id, id, dto.amount, dto.reason);
+  }
+
+  @Get('charge/pricing')
+  @Roles(UserRole.ADMIN)
+  async getChargePricing() {
+    const pricing = await this.adminService.getCurrentPricing();
+    return {
+      id: pricing.id,
+      base_rate_amount: Number(pricing.baseRateAmount),
+      base_rate_currency: pricing.baseRateCurrency,
+      hourly_overage_amount: Number(pricing.hourlyOverageAmount),
+      max_overage_amount: Number(pricing.maxOverageAmount),
+      rental_duration_ms: Number(pricing.rentalDurationMs),
+      effective_from: pricing.effectiveFrom.toISOString(),
+      created_by: pricing.createdBy,
+      created_at: pricing.createdAt.toISOString(),
+    };
+  }
+
+  @Put('charge/pricing')
+  @Roles(UserRole.ADMIN)
+  async updateChargePricing(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Body() dto: any,
+  ) {
+    const pricing = await this.adminService.updatePricing(currentUser.id, dto);
+    return {
+      id: pricing.id,
+      base_rate_amount: Number(pricing.baseRateAmount),
+      base_rate_currency: pricing.baseRateCurrency,
+      hourly_overage_amount: Number(pricing.hourlyOverageAmount),
+      max_overage_amount: Number(pricing.maxOverageAmount),
+      rental_duration_ms: Number(pricing.rentalDurationMs),
+      effective_from: pricing.effectiveFrom.toISOString(),
+      created_by: pricing.createdBy,
+      created_at: pricing.createdAt.toISOString(),
+    };
   }
 }
 

@@ -20,6 +20,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import type { LedgerPosting } from '../database/entities/ledger-posting.entity';
 import { AuditService } from '../audit/audit.service';
 import { UsersService } from '../users/users.service';
+import { PricingService } from './pricing.service';
 import { User } from '../database/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
 import { Money } from '../common/money/money';
@@ -113,6 +114,27 @@ describe('RentalsService', () => {
           provide: UsersService,
           useValue: {
             findByEmail: jest.fn(),
+          },
+        },
+        {
+          provide: PricingService,
+          useValue: {
+            getActivePricing: jest.fn().mockResolvedValue({
+              id: '00000000-0000-0000-0000-000000000000',
+              baseRateAmount: BASE_RATE_KOBO.toString(),
+              baseRateCurrency: 'NGN',
+              hourlyOverageAmount: HOURLY_OVERAGE_KOBO.toString(),
+              maxOverageAmount: MAX_OVERAGE_KOBO.toString(),
+              rentalDurationMs: '86400000',
+              effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+              createdBy: '00000000-0000-0000-0000-000000000000',
+              createdAt: new Date('2024-01-01T00:00:00Z'),
+            }),
+            calculateBaseCharge: jest.fn().mockResolvedValue(BASE_RATE_KOBO),
+            calculateOverageCharge: jest.fn().mockImplementation(async (hours: number) => 
+              Math.min(hours * HOURLY_OVERAGE_KOBO, MAX_OVERAGE_KOBO)
+            ),
+            clearCache: jest.fn(),
           },
         },
         {

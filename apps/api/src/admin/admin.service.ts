@@ -79,11 +79,13 @@ import {
 import { ReviewKycVerificationDto } from '@mezzo/shared-types';
 import { User } from '../database/entities/user.entity';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
+import { RentalPricing } from '../database/entities/rental-pricing.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
 import { LedgerEntry } from '../database/entities/ledger-entry.entity';
 import { LedgerPosting } from '../database/entities/ledger-posting.entity';
 import { Powerbank } from '../database/entities/powerbank.entity';
 import { ShopsService } from '../shops/shops.service';
+import { PricingService } from '../rentals/pricing.service';
 import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
 
 export type { AdminDisputePacketResponse };
@@ -110,8 +112,11 @@ export class AdminService {
     private readonly chatService: ChatService,
     private readonly tokenService: TokenService,
     private readonly shopsService: ShopsService,
+    private readonly pricingService: PricingService,
     @InjectRepository(Rental)
     private readonly rentals: Repository<Rental>,
+    @InjectRepository(RentalPricing)
+    private readonly pricingRepository: Repository<RentalPricing>,
     @InjectRepository(AccessorySale)
     private readonly accessorySales: Repository<AccessorySale>,
     @InjectRepository(LedgerEntry)
@@ -944,6 +949,65 @@ export class AdminService {
       },
       transactionId: posting.id,
     };
+  }
+
+  async getCurrentPricing() {
+    return this.pricingService.getActivePricing();
+  }
+
+  async getPricingHistory(limit = 10) {
+    return this.pricingRepository.find({
+      order: { effectiveFrom: 'DESC' },
+      take: limit,
+    });
+  }
+
+  async updatePricing(actorId: string, dto: any) {
+    const correlationId = this.requestContext.correlationId();
+
+    // Read current active pricing for before-state
+    const currentPricing = await this.pricingService.getActivePricing();
+
+    // Create new pricing row
+    const newPricing = this.pricingRepository.create({
+      baseRateAmount: dto.base_rate_amount.toString(),
+      baseRateCurrency: 'NGN',
+      hourlyOverageAmount: dto.hourly_overage_amount.toString(),
+      maxOverageAmount: dto.max_overage_amount.toString(),
+      rentalDurationMs: (dto.rental_duration_ms || Number(currentPricing.rentalDurationMs)).toString(),
+      effectiveFrom: new Date(dto.effective_from),
+      createdBy: actorId,
+    });
+
+    const savedPricing = await this.pricingRepository.save(newPricing);
+
+    // Clear pricing cache
+    this.pricingService.clearCache();
+
+    // Record audit event
+    await this.auditService.record({
+      actorId,
+      action: 'RENTAL_PRICING_UPDATED',
+      entityType: 'rental_pricing',
+      entityId: savedPricing.id,
+      reason: dto.reason,
+      before: {
+        base_rate_amount: Number(currentPricing.baseRateAmount),
+        hourly_overage_amount: Number(currentPricing.hourlyOverageAmount),
+        max_overage_amount: Number(currentPricing.maxOverageAmount),
+        rental_duration_ms: Number(currentPricing.rentalDurationMs),
+      },
+      after: {
+        base_rate_amount: Number(savedPricing.baseRateAmount),
+        hourly_overage_amount: Number(savedPricing.hourlyOverageAmount),
+        max_overage_amount: Number(savedPricing.maxOverageAmount),
+        rental_duration_ms: Number(savedPricing.rentalDurationMs),
+        effective_from: savedPricing.effectiveFrom,
+      },
+      correlationId,
+    });
+
+    return savedPricing;
   }
 }
 

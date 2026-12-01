@@ -242,6 +242,17 @@ function buildHarness(
     count: jest.fn().mockResolvedValue(0),
   } as unknown as Repository<any>;
 
+  const pricingService = {
+    getActivePricing: jest.fn(),
+    clearCache: jest.fn(),
+  } as any;
+
+  const pricingRepository = {
+    find: jest.fn().mockResolvedValue([]),
+    create: jest.fn((entity) => entity),
+    save: jest.fn((entity) => Promise.resolve(entity)),
+  } as unknown as Repository<any>;
+
   const service = new AdminService(
     disputeService,
     arbitrationService,
@@ -262,7 +273,9 @@ function buildHarness(
     chatService,
     tokenService,
     shopsService,
+    pricingService,
     rentals,
+    pricingRepository,
     accessorySales,
     ledgerEntries,
     ledgerPostings,

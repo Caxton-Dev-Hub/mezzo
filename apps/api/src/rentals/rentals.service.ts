@@ -15,6 +15,7 @@ import {
 import { LedgerService } from '../ledger/ledger.service';
 import { AuditService } from '../audit/audit.service';
 import { UsersService } from '../users/users.service';
+import { PricingService } from './pricing.service';
 import { Money } from '../common/money/money';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { userWalletRef, rentalHoldingRef, rentalRevenueRef } from '../ledger/account-refs';
@@ -28,12 +29,6 @@ import {
   CustomerNotFoundError,
 } from './rentals.errors';
 import { CheckoutDto } from './dto/rentals.schemas';
-import {
-  BASE_RATE_KOBO,
-  HOURLY_OVERAGE_KOBO,
-  MAX_OVERAGE_KOBO,
-  RENTAL_DURATION_MS,
-} from './entities/pricing.constants';
 
 @Injectable()
 export class RentalsService {
@@ -47,6 +42,7 @@ export class RentalsService {
     private readonly ledgerService: LedgerService,
     private readonly auditService: AuditService,
     private readonly usersService: UsersService,
+    private readonly pricingService: PricingService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -84,6 +80,10 @@ export class RentalsService {
       throw new OutstandingBalanceExistsError();
     }
 
+    const baseRateKobo = await this.pricingService.calculateBaseCharge();
+    const pricing = await this.pricingService.getActivePricing();
+    const rentalDurationMs = Number(pricing.rentalDurationMs);
+
     return this.dataSource.transaction(async (manager) => {
       const powerbank = await manager.findOne(Powerbank, {
         where: { id: dto.powerbankId },
@@ -95,7 +95,7 @@ export class RentalsService {
       }
 
       const now = new Date();
-      const dueAt = new Date(now.getTime() + RENTAL_DURATION_MS);
+      const dueAt = new Date(now.getTime() + rentalDurationMs);
 
       const rental = await manager.save(
         Rental,
@@ -107,9 +107,9 @@ export class RentalsService {
           dueAt,
           returnedAt: null,
           status: RentalStatus.ACTIVE,
-          baseChargeAmount: BASE_RATE_KOBO.toString(),
+          baseChargeAmount: baseRateKobo.toString(),
           baseChargeCurrency: 'NGN',
-          totalChargedAmount: BASE_RATE_KOBO.toString(),
+          totalChargedAmount: baseRateKobo.toString(),
           totalChargedCurrency: 'NGN',
         }),
       );
@@ -117,7 +117,7 @@ export class RentalsService {
       powerbank.status = PowerbankStatus.RENTED;
       await manager.save(Powerbank, powerbank);
 
-      const baseMoney = Money.of(BASE_RATE_KOBO, 'NGN');
+      const baseMoney = Money.of(baseRateKobo, 'NGN');
       const posting = await this.ledgerService.postTransaction(
         [
           {
@@ -143,7 +143,7 @@ export class RentalsService {
         manager.create(RentalCharge, {
           rentalId: rental.id,
           chargeType: RentalChargeType.BASE,
-          amount: BASE_RATE_KOBO.toString(),
+          amount: baseRateKobo.toString(),
           currency: 'NGN',
           chargedAt: now,
           ledgerPostingId: posting.id,
@@ -449,6 +449,9 @@ export class RentalsService {
     });
 
     const now = new Date();
+    const pricing = await this.pricingService.getActivePricing();
+    const hourlyOverageKobo = Number(pricing.hourlyOverageAmount);
+    const maxOverageKobo = Number(pricing.maxOverageAmount);
 
     for (const rental of overdueRentals) {
       if (now <= rental.dueAt) {
@@ -484,7 +487,7 @@ export class RentalsService {
           0,
         );
 
-        const shouldHaveCharged = Math.min(hoursOverdue * HOURLY_OVERAGE_KOBO, MAX_OVERAGE_KOBO);
+        const shouldHaveCharged = Math.min(hoursOverdue * hourlyOverageKobo, maxOverageKobo);
         const delta = shouldHaveCharged - alreadyCharged;
 
         if (delta <= 0) {

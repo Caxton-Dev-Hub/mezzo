@@ -585,8 +585,7 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    formatter={(value: any) => {
+                    formatter={(value: number | string | undefined) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
@@ -635,8 +634,7 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    formatter={(value: any) => {
+                    formatter={(value: number | string | undefined) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
