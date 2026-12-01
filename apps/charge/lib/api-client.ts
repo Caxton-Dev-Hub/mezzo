@@ -357,6 +357,10 @@ export interface StaffAssignment {
   assignedAt: string;
 }
 
+export async function getShopStaff(shopId: string): Promise<StaffAssignment[]> {
+  return fetchApi<StaffAssignment[]>(`/shops/${shopId}/staff`);
+}
+
 export async function assignStaffToShop(shopId: string, userId: string): Promise<StaffAssignment> {
   return fetchApi<StaffAssignment>(`/shops/${shopId}/staff`, {
     method: 'POST',

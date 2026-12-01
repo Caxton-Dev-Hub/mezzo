@@ -63,34 +63,7 @@ export class ShopsController {
     return shops.map(toShopResponse);
   }
 
-  @Get(':id')
-  @Roles(UserRole.ADMIN, UserRole.STAFF)
-  async getShop(@Param('id') id: string): Promise<ShopResponse> {
-    const shop = await this.shopsService.getShop(id);
-    return toShopResponse(shop);
-  }
-
-  @Post(':id/staff')
-  @Roles(UserRole.ADMIN)
-  @HttpCode(HttpStatus.CREATED)
-  async assignStaff(
-    @Param('id') shopId: string,
-    @Body(new ZodValidationPipe(assignStaffSchema)) dto: AssignStaffDto,
-  ): Promise<StaffAssignmentResponse> {
-    const assignment = await this.shopsService.assignStaff(shopId, dto.userId);
-    // Fetch user to get email - we need to inject UsersService for this
-    // For now, we can pass the userId and the service can be extended
-    const user = await this.shopsService.getUserForAssignment(dto.userId);
-    return toStaffAssignmentResponse(assignment, user.email);
-  }
-
-  @Delete(':shopId/staff/:userId')
-  @Roles(UserRole.ADMIN)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async removeStaff(@Param('shopId') shopId: string, @Param('userId') userId: string): Promise<void> {
-    await this.shopsService.removeStaff(shopId, userId);
-  }
-
+  // Verifications routes MUST come before :id route to avoid ambiguity
   @Post('verifications')
   @HttpCode(HttpStatus.CREATED)
   async submitVerification(
@@ -158,5 +131,40 @@ export class ShopsController {
     );
     const url = await this.storage.getPresignedDownloadUrl(photoStorageKey);
     return { url };
+  }
+
+  @Get(':id')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  async getShop(@Param('id') id: string): Promise<ShopResponse> {
+    const shop = await this.shopsService.getShop(id);
+    return toShopResponse(shop);
+  }
+
+  @Get(':id/staff')
+  @Roles(UserRole.ADMIN)
+  async getShopStaff(@Param('id') shopId: string): Promise<StaffAssignmentResponse[]> {
+    const staffData = await this.shopsService.getShopStaff(shopId);
+    return staffData.map(({ assignment, user }) => toStaffAssignmentResponse(assignment, user.email));
+  }
+
+  @Post(':id/staff')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async assignStaff(
+    @Param('id') shopId: string,
+    @Body(new ZodValidationPipe(assignStaffSchema)) dto: AssignStaffDto,
+  ): Promise<StaffAssignmentResponse> {
+    const assignment = await this.shopsService.assignStaff(shopId, dto.userId);
+    // Fetch user to get email - we need to inject UsersService for this
+    // For now, we can pass the userId and the service can be extended
+    const user = await this.shopsService.getUserForAssignment(dto.userId);
+    return toStaffAssignmentResponse(assignment, user.email);
+  }
+
+  @Delete(':shopId/staff/:userId')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeStaff(@Param('shopId') shopId: string, @Param('userId') userId: string): Promise<void> {
+    await this.shopsService.removeStaff(shopId, userId);
   }
 }

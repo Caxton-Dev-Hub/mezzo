@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { StaffAssignmentModal } from '@/components/staff-assignment-modal';
-import { getShopsForAdmin, createShop } from '@/lib/api-client';
+import { getShopsForAdmin, createShop, getShopStaff, removeStaffFromShop } from '@/lib/api-client';
 
 function ShopsContent() {
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -151,25 +151,11 @@ function ShopsContent() {
             <div className="text-center py-12 text-fog">Loading shops...</div>
           ) : shops && shops.length > 0 ? (
             shops.map((shop) => (
-              <div key={shop.id} className="bg-surface rounded-2xl shadow-card p-6">
-                <div className="mb-6">
-                  <h3 className="text-2xl font-display text-vellum">{shop.name}</h3>
-                  <p className="text-sm text-fog mt-1">{shop.location}</p>
-                  <p className="text-xs text-mute mt-2">
-                    Created: {new Date(shop.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => handleOpenStaffModal(shop.id)}
-                    className="px-4 py-2 bg-mint text-white rounded-lg hover:bg-mint-deep transition-colors font-medium text-sm"
-                  >
-                    <Plus className="w-4 h-4 inline mr-2" />
-                    Assign Staff
-                  </button>
-                </div>
-              </div>
+              <ShopCard
+                key={shop.id}
+                shop={shop}
+                onOpenStaffModal={handleOpenStaffModal}
+              />
             ))
           ) : (
             <div className="bg-surface rounded-2xl shadow-card p-12 text-center text-fog">
@@ -190,6 +176,101 @@ function ShopsContent() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+interface ShopCardProps {
+  shop: {
+    id: string;
+    name: string;
+    location: string;
+    createdAt: string;
+  };
+  onOpenStaffModal: (shopId: string) => void;
+}
+
+function ShopCard({ shop, onOpenStaffModal }: ShopCardProps) {
+  const queryClient = useQueryClient();
+  const [removeSuccess, setRemoveSuccess] = useState('');
+
+  const { data: staff, isLoading: staffLoading } = useQuery({
+    queryKey: ['shop-staff', shop.id],
+    queryFn: () => getShopStaff(shop.id),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (userId: string) => removeStaffFromShop(shop.id, userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['shop-staff', shop.id] });
+      setRemoveSuccess('Staff removed successfully');
+      setTimeout(() => setRemoveSuccess(''), 3000);
+    },
+  });
+
+  return (
+    <div className="bg-surface rounded-2xl shadow-card p-6">
+      <div className="mb-4">
+        <h3 className="text-2xl font-display text-vellum">{shop.name}</h3>
+        <p className="text-sm text-fog mt-1">{shop.location}</p>
+        <p className="text-xs text-mute mt-2">
+          Created: {new Date(shop.createdAt).toLocaleDateString()}
+        </p>
+      </div>
+
+      {removeSuccess && (
+        <div className="mb-4 p-3 bg-mint/10 border border-mint/20 rounded-lg text-sm text-mint">
+          ✓ {removeSuccess}
+        </div>
+      )}
+
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="text-sm font-medium text-vellum">Assigned Staff</h4>
+          <button
+            onClick={() => onOpenStaffModal(shop.id)}
+            className="px-3 py-1.5 bg-mint text-white rounded-lg hover:bg-mint-deep transition-colors font-medium text-sm flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Assign
+          </button>
+        </div>
+
+        {staffLoading ? (
+          <div className="text-sm text-fog">Loading staff...</div>
+        ) : staff && staff.length > 0 ? (
+          <div className="space-y-2">
+            {staff.map((assignment) => (
+              <div
+                key={assignment.id}
+                className="flex items-center justify-between p-3 bg-ink rounded-lg border border-line"
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-vellum truncate">
+                    {assignment.userEmail}
+                  </div>
+                  <div className="text-xs text-fog mt-0.5">
+                    Assigned: {new Date(assignment.assignedAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <button
+                  onClick={() => removeMutation.mutate(assignment.userId)}
+                  disabled={removeMutation.isPending}
+                  className="ml-3 p-2 text-seller hover:bg-seller/10 rounded-lg transition-colors disabled:opacity-50"
+                  aria-label="Remove staff"
+                  title="Remove staff"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-sm text-fog p-3 bg-ink rounded-lg border border-line">
+            No staff assigned yet
+          </div>
+        )}
+      </div>
     </div>
   );
 }

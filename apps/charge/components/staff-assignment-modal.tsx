@@ -27,6 +27,7 @@ export function StaffAssignmentModal({ isOpen, shopId, shopName, onClose }: Staf
     mutationFn: () => assignStaffToShop(shopId, selectedUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['shops'] });
+      queryClient.invalidateQueries({ queryKey: ['shop-staff', shopId] });
       setSelectedUserId('');
       setError('');
       onClose();
@@ -48,8 +49,9 @@ export function StaffAssignmentModal({ isOpen, shopId, shopName, onClose }: Staf
     assignMutation.mutate();
   };
 
-  // Filter for any non-admin users that can be assigned to shops
-  const availableUsers = users?.filter((u) => u.role !== 'ADMIN') || [];
+  // Filter for verified users (non-admin) that can be assigned to shops
+  // Backend may require emailVerified=true to prevent assignment of unverified users
+  const availableUsers = users?.filter((u) => u.role !== 'ADMIN' && u.emailVerified) || [];
 
   if (!isOpen) return null;
 

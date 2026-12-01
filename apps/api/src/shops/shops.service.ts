@@ -87,6 +87,33 @@ export class ShopsService {
     return user;
   }
 
+  async getShopStaff(shopId: string): Promise<Array<{ assignment: StaffAssignment; user: User }>> {
+    await this.getShop(shopId); // Verify shop exists
+
+    const assignments = await this.staffAssignments.find({
+      where: { shopId },
+      order: { createdAt: 'ASC' },
+    });
+
+    const userIds = assignments.map((a) => a.userId);
+    if (userIds.length === 0) {
+      return [];
+    }
+
+    const users = await this.users.find({
+      where: { id: In(userIds) },
+    });
+
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return assignments
+      .map((assignment) => {
+        const user = userMap.get(assignment.userId);
+        return user ? { assignment, user } : null;
+      })
+      .filter((item): item is { assignment: StaffAssignment; user: User } => item !== null);
+  }
+
   async removeStaff(shopId: string, userId: string): Promise<void> {
     const shop = await this.getShop(shopId);
 

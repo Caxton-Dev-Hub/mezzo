@@ -3,9 +3,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ForbiddenException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ShopsService } from './shops.service';
 import { Shop } from '../database/entities/shop.entity';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
+import { User } from '../database/entities/user.entity';
 import {
   VerificationSubmission,
   VerificationSubmissionStatus,
@@ -21,6 +23,7 @@ describe('ShopsService', () => {
   let service: ShopsService;
   let shopsRepo: jest.Mocked<Repository<Shop>>;
   let staffAssignmentsRepo: jest.Mocked<Repository<StaffAssignment>>;
+  let usersRepo: jest.Mocked<Repository<User>>;
   let verificationsRepo: jest.Mocked<Repository<VerificationSubmission>>;
   let auditService: jest.Mocked<AuditService>;
 
@@ -48,6 +51,13 @@ describe('ShopsService', () => {
           },
         },
         {
+          provide: getRepositoryToken(User),
+          useValue: {
+            find: jest.fn(),
+            findOne: jest.fn(),
+          },
+        },
+        {
           provide: getRepositoryToken(VerificationSubmission),
           useValue: {
             create: jest.fn(),
@@ -62,12 +72,19 @@ describe('ShopsService', () => {
             record: jest.fn(),
           },
         },
+        {
+          provide: EventEmitter2,
+          useValue: {
+            emit: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
     service = module.get<ShopsService>(ShopsService);
     shopsRepo = module.get(getRepositoryToken(Shop));
     staffAssignmentsRepo = module.get(getRepositoryToken(StaffAssignment));
+    usersRepo = module.get(getRepositoryToken(User));
     verificationsRepo = module.get(getRepositoryToken(VerificationSubmission));
     auditService = module.get(AuditService);
   });
@@ -291,6 +308,45 @@ describe('ShopsService', () => {
       await expect(
         service.getVerificationPhotoKey('v1', 'staff-id', UserRole.STAFF),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('getShopStaff', () => {
+    it('should return staff assignments with user details', async () => {
+      const shopId = 'shop-id';
+      const shop = { id: shopId, name: 'Test Shop', location: 'Test Location' } as Shop;
+      const assignments = [
+        { id: 'a1', userId: 'user-1', shopId, createdAt: new Date() },
+        { id: 'a2', userId: 'user-2', shopId, createdAt: new Date() },
+      ] as StaffAssignment[];
+      const users = [
+        { id: 'user-1', email: 'user1@test.com', role: UserRole.STAFF },
+        { id: 'user-2', email: 'user2@test.com', role: UserRole.USER },
+      ] as User[];
+
+      shopsRepo.findOne.mockResolvedValue(shop);
+      staffAssignmentsRepo.find.mockResolvedValue(assignments);
+      usersRepo.find.mockResolvedValue(users);
+
+      const result = await service.getShopStaff(shopId);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].assignment.id).toBe('a1');
+      expect(result[0].user.email).toBe('user1@test.com');
+      expect(result[1].assignment.id).toBe('a2');
+      expect(result[1].user.email).toBe('user2@test.com');
+    });
+
+    it('should return empty array when no staff assigned', async () => {
+      const shopId = 'shop-id';
+      const shop = { id: shopId, name: 'Test Shop', location: 'Test Location' } as Shop;
+
+      shopsRepo.findOne.mockResolvedValue(shop);
+      staffAssignmentsRepo.find.mockResolvedValue([]);
+
+      const result = await service.getShopStaff(shopId);
+
+      expect(result).toEqual([]);
     });
   });
 });
