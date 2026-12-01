@@ -33,7 +33,9 @@ import { ArbitrationService } from '../arbitration/arbitration.service';
 import { LedgerService, PostingLine } from '../ledger/ledger.service';
 import { ReconciliationService, ReconciliationReport } from '../ledger/reconciliation.service';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
+import { LedgerAccountType } from '../ledger/entities/ledger-account-type.enum';
 import { Money } from '../common/money/money';
+import { treasuryRef, userWalletRef } from '../ledger/account-refs';
 import { KycService } from '../kyc/kyc.service';
 import { KycTier } from '../kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
@@ -75,8 +77,12 @@ import {
   UpdateWhatsappTransactionalEnabledDto,
 } from './dto/admin.schemas';
 import { ReviewKycVerificationDto } from '@mezzo/shared-types';
+import { User } from '../database/entities/user.entity';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
+import { LedgerEntry } from '../database/entities/ledger-entry.entity';
+import { LedgerPosting } from '../database/entities/ledger-posting.entity';
+import { Powerbank } from '../database/entities/powerbank.entity';
 import { ShopsService } from '../shops/shops.service';
 import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
 
@@ -108,6 +114,14 @@ export class AdminService {
     private readonly rentals: Repository<Rental>,
     @InjectRepository(AccessorySale)
     private readonly accessorySales: Repository<AccessorySale>,
+    @InjectRepository(LedgerEntry)
+    private readonly ledgerEntries: Repository<LedgerEntry>,
+    @InjectRepository(LedgerPosting)
+    private readonly ledgerPostings: Repository<LedgerPosting>,
+    @InjectRepository(Powerbank)
+    private readonly powerbanks: Repository<Powerbank>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
   ) {}
 
   async listDisputes(state?: DisputeState): Promise<AdminDisputeSummaryResponse[]> {
@@ -711,6 +725,225 @@ export class AdminService {
 
   async rejectVerification(actorId: string, id: string, notes: string) {
     return this.shopsService.rejectVerification(actorId, id, { notes });
+  }
+
+  async getDashboardStatistics() {
+    const [
+      totalRevenueResult,
+      monthlyRevenueResult,
+      dailyRevenueResult,
+      activeRentalsCount,
+      totalUsersCount,
+      totalTransactionsCount,
+      totalPowerbanksCount,
+    ] = await Promise.all([
+      // Total revenue all time from rental revenue accounts
+      this.ledgerEntries
+        .createQueryBuilder('entry')
+        .innerJoin('entry.account', 'account')
+        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
+        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+        .getRawOne(),
+      
+      // Monthly revenue (current month)
+      this.ledgerEntries
+        .createQueryBuilder('entry')
+        .innerJoin('entry.account', 'account')
+        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
+        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+        .andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)')
+        .getRawOne(),
+      
+      // Daily revenue (today)
+      this.ledgerEntries
+        .createQueryBuilder('entry')
+        .innerJoin('entry.account', 'account')
+        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
+        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+        .andWhere('entry.created_at >= CURRENT_DATE')
+        .getRawOne(),
+      
+      // Active rentals count
+      this.rentals.count({ where: { status: RentalStatus.ACTIVE } }),
+      
+      // Total users count
+      this.users.count(),
+      
+      // Total transactions count (ledger postings)
+      this.ledgerPostings.count(),
+      
+      // Total powerbanks count
+      this.powerbanks.count(),
+    ]);
+
+    const totalRevenue = Number(totalRevenueResult.total);
+    const monthlyRevenue = Number(monthlyRevenueResult.total);
+    const dailyRevenue = Number(dailyRevenueResult.total);
+    const averageTransactionValue = totalTransactionsCount > 0 ? Math.round(totalRevenue / totalTransactionsCount) : 0;
+
+    return {
+      totalRevenueAllTime: totalRevenue,
+      monthlyRevenue,
+      dailyRevenue,
+      activeRentalsCount,
+      totalUsersCount,
+      totalTransactionsCount,
+      averageTransactionValue,
+      totalPowerbanksCount,
+    };
+  }
+
+  async getMonthlyRevenue(months = 12) {
+    const result = await this.ledgerEntries
+      .createQueryBuilder('entry')
+      .innerJoin('entry.account', 'account')
+      .select('TO_CHAR(entry.created_at, \'YYYY-MM\')', 'month')
+      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+      .addSelect('entry.currency', 'revenueCurrency')
+      .addSelect('COUNT(*)', 'transactionCount')
+      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+      .andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE - interval \':months months\')', { months })
+      .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM\')')
+      .addGroupBy('entry.currency')
+      .orderBy('month', 'DESC')
+      .getRawMany();
+
+    return result.map((row) => ({
+      month: row.month,
+      revenueAmount: Number(row.revenueAmount),
+      revenueCurrency: row.revenueCurrency,
+      transactionCount: Number(row.transactionCount),
+    }));
+  }
+
+  async getDailyRevenue(currentMonthOnly = true) {
+    const query = this.ledgerEntries
+      .createQueryBuilder('entry')
+      .innerJoin('entry.account', 'account')
+      .select('TO_CHAR(entry.created_at, \'YYYY-MM-DD\')', 'date')
+      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+      .addSelect('entry.currency', 'revenueCurrency')
+      .addSelect('COUNT(*)', 'transactionCount')
+      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT });
+
+    if (currentMonthOnly) {
+      query.andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)');
+    }
+
+    const result = await query
+      .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM-DD\')')
+      .addGroupBy('entry.currency')
+      .orderBy('date', 'DESC')
+      .getRawMany();
+
+    return result.map((row) => ({
+      date: row.date,
+      revenueAmount: Number(row.revenueAmount),
+      revenueCurrency: row.revenueCurrency,
+      transactionCount: Number(row.transactionCount),
+    }));
+  }
+
+  async getRecentTransactions(limit = 50) {
+    const entries = await this.ledgerEntries
+      .createQueryBuilder('entry')
+      .innerJoinAndSelect('entry.account', 'account')
+      .leftJoin(User, 'user', 'account.ref LIKE CONCAT(\'user:\', user.id, \':%\')')
+      .select([
+        'entry.id',
+        'entry.amount',
+        'entry.currency',
+        'entry.direction',
+        'entry.created_at',
+        'account.ref',
+        'account.type',
+        'user.id',
+        'user.email',
+      ])
+      .orderBy('entry.created_at', 'DESC')
+      .limit(limit)
+      .getRawMany();
+
+    return entries.map((row) => ({
+      id: row.entry_id,
+      userId: row.user_id || 'system',
+      userEmail: row.user_email || 'system',
+      type: row.account_type,
+      amount: Number(row.entry_amount),
+      currency: row.entry_currency,
+      createdAt: row.entry_created_at,
+      description: `${row.entry_direction} to ${row.account_type}`,
+    }));
+  }
+
+  async getRevenueByType() {
+    // Get total revenue for percentage calculation
+    const totalResult = await this.ledgerEntries
+      .createQueryBuilder('entry')
+      .innerJoin('entry.account', 'account')
+      .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
+      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
+      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+      .getRawOne();
+
+    const total = Number(totalResult.total);
+
+    // For now, return rental revenue as 100% (can be expanded to include base charges, overages, replacements)
+    return [
+      {
+        type: 'Rental Revenue',
+        amount: total,
+        currency: 'NGN',
+        percentage: 100,
+      },
+    ];
+  }
+
+  async creditUserAccount(adminId: string, userId: string, amountKobo: number, reason: string) {
+    if (amountKobo <= 0) {
+      throw new Error('Amount must be positive');
+    }
+
+    const correlationId = this.requestContext.correlationId();
+    
+    // Post double-entry transaction: debit treasury, credit user wallet
+    const money = Money.of(amountKobo, 'NGN');
+    const lines: PostingLine[] = [
+      { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
+      { accountRef: userWalletRef(userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+    ];
+
+    const idempotencyKey = `admin-credit:${adminId}:${userId}:${amountKobo}:${Date.now()}`;
+    const posting = await this.ledgerService.postTransaction(lines, { idempotencyKey, correlationId });
+
+    // Record audit event
+    await this.auditService.record({
+      actorId: adminId,
+      action: 'USER_ACCOUNT_CREDITED',
+      entityType: 'user',
+      entityId: userId,
+      reason,
+      after: { amount: amountKobo, currency: 'NGN', transactionId: posting.id },
+      correlationId,
+    });
+
+    // Get updated balance
+    const walletRef = userWalletRef(userId, 'NGN');
+    const balance = await this.ledgerService.getBalance(walletRef);
+
+    return {
+      success: true,
+      newBalance: {
+        amount: balance.amount,
+        currency: balance.currency,
+      },
+      transactionId: posting.id,
+    };
   }
 }
 

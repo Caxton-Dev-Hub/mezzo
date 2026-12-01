@@ -212,6 +212,36 @@ function buildHarness(
     }),
   } as unknown as Repository<AccessorySale>;
 
+  const ledgerEntries = {
+    createQueryBuilder: jest.fn().mockReturnValue({
+      innerJoin: jest.fn().mockReturnThis(),
+      innerJoinAndSelect: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      addGroupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ total: '0' }),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    }),
+  } as unknown as Repository<any>;
+
+  const ledgerPostings = {
+    count: jest.fn().mockResolvedValue(0),
+  } as unknown as Repository<any>;
+
+  const powerbanks = {
+    count: jest.fn().mockResolvedValue(0),
+  } as unknown as Repository<any>;
+
+  const users = {
+    count: jest.fn().mockResolvedValue(0),
+  } as unknown as Repository<any>;
+
   const service = new AdminService(
     disputeService,
     arbitrationService,
@@ -234,6 +264,10 @@ function buildHarness(
     shopsService,
     rentals,
     accessorySales,
+    ledgerEntries,
+    ledgerPostings,
+    powerbanks,
+    users,
   );
 
   return {

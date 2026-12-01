@@ -26,3 +26,10 @@ export const updateWhatsappTransactionalEnabledSchema = z.object({
 export type UpdateWhatsappTransactionalEnabledDto = z.infer<
   typeof updateWhatsappTransactionalEnabledSchema
 >;
+
+export const creditUserAccountSchema = z.object({
+  amount: z.number().int().positive().max(10000000), // Max 100,000 NGN in kobo
+  reason: z.string().trim().min(10).max(500),
+});
+
+export type CreditUserAccountDto = z.infer<typeof creditUserAccountSchema>;

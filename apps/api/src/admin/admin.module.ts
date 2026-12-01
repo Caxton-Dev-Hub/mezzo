@@ -17,12 +17,23 @@ import { RentalsModule } from '../rentals/rentals.module';
 import { AccessoriesModule } from '../accessories/accessories.module';
 import { Rental } from '../database/entities/rental.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
+import { LedgerEntry } from '../database/entities/ledger-entry.entity';
+import { LedgerPosting } from '../database/entities/ledger-posting.entity';
+import { Powerbank } from '../database/entities/powerbank.entity';
+import { User } from '../database/entities/user.entity';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Rental, AccessorySale]),
+    TypeOrmModule.forFeature([
+      Rental,
+      AccessorySale,
+      LedgerEntry,
+      LedgerPosting,
+      Powerbank,
+      User,
+    ]),
     DisputeModule,
     ArbitrationModule,
     LedgerModule,

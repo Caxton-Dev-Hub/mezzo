@@ -59,6 +59,8 @@ import {
   PostAdjustmentDto,
   updateWhatsappTransactionalEnabledSchema,
   UpdateWhatsappTransactionalEnabledDto,
+  creditUserAccountSchema,
+  CreditUserAccountDto,
 } from './dto/admin.schemas';
 import { WhatsappTransactionalSettingsResponse } from './dto/admin-response';
 
@@ -404,6 +406,47 @@ export class AdminController {
     @Body(new ZodValidationPipe(adminActionReasonSchema)) dto: AdminActionReasonDto,
   ) {
     return this.adminService.rejectVerification(currentUser.id, id, dto.reason);
+  }
+
+  @Get('dashboard/statistics')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  async getDashboardStatistics() {
+    return this.adminService.getDashboardStatistics();
+  }
+
+  @Get('dashboard/revenue/monthly')
+  @Roles(UserRole.ADMIN)
+  async getMonthlyRevenue(@Query('months') months?: string) {
+    return this.adminService.getMonthlyRevenue(months ? Number(months) : 12);
+  }
+
+  @Get('dashboard/revenue/daily')
+  @Roles(UserRole.ADMIN)
+  async getDailyRevenue() {
+    return this.adminService.getDailyRevenue(true);
+  }
+
+  @Get('dashboard/transactions/recent')
+  @Roles(UserRole.ADMIN)
+  async getRecentTransactions(@Query('limit') limit?: string) {
+    return this.adminService.getRecentTransactions(limit ? Number(limit) : 50);
+  }
+
+  @Get('dashboard/revenue/by-type')
+  @Roles(UserRole.ADMIN)
+  async getRevenueByType() {
+    return this.adminService.getRevenueByType();
+  }
+
+  @Post('users/:id/credit')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.ADMIN)
+  async creditUserAccount(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(creditUserAccountSchema)) dto: CreditUserAccountDto,
+  ) {
+    return this.adminService.creditUserAccount(currentUser.id, id, dto.amount, dto.reason);
   }
 }
 
