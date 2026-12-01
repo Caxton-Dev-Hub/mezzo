@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { getShops, checkout } from '@/lib/api-client';
 import { PowerbankSelector } from './powerbank-selector';
+import { CustomerEmailAutocomplete } from './customer-email-autocomplete';
 
 const checkoutSchema = z.object({
   shopId: z.string().uuid('Please select a shop'),
@@ -113,24 +114,17 @@ export function StaffCheckoutForm() {
           <p className="mt-2 text-sm text-danger">{errors.powerbankId.message}</p>
         )}
 
-        <div>
-          <label htmlFor="customerEmail" className="block text-sm font-medium mb-2">
-            Customer Email
-          </label>
-          <input
-            {...register('customerEmail')}
-            id="customerEmail"
-            type="email"
-            placeholder="customer@example.com"
-            className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-          />
-          {errors.customerEmail && (
-            <p className="mt-2 text-sm text-danger">{errors.customerEmail.message}</p>
+        <Controller
+          name="customerEmail"
+          control={control}
+          render={({ field }) => (
+            <CustomerEmailAutocomplete
+              value={field.value || ''}
+              onChange={field.onChange}
+              error={errors.customerEmail?.message}
+            />
           )}
-          <p className="mt-2 text-xs text-mute">
-            Customer must be verified before checkout
-          </p>
-        </div>
+        />
 
         <button
           type="submit"

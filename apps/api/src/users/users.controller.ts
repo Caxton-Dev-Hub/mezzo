@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Query } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -33,5 +33,27 @@ export class UsersController {
       }),
     );
     return userResponses;
+  }
+
+  @Get('search')
+  @Roles(UserRole.STAFF, UserRole.ADMIN)
+  async search(
+    @Query('q') q: string,
+    @Query('role') role?: UserRole,
+  ): Promise<Array<{ id: string; email: string; emailVerified: boolean }>> {
+    const { items } = await this.usersService.search({
+      q,
+      role: role || UserRole.USER,
+      page: 1,
+      pageSize: 10,
+    });
+
+    return items
+      .filter((user) => user.emailVerifiedAt !== null)
+      .map((user) => ({
+        id: user.id,
+        email: user.email,
+        emailVerified: true,
+      }));
   }
 }

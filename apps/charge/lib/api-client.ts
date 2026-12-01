@@ -498,3 +498,13 @@ export async function markPowerbankUnreturned(id: string): Promise<PowerbankDto>
     method: 'PATCH',
   });
 }
+
+export interface UserSearchResult {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+}
+
+export async function searchUsers(query: string, role = 'USER'): Promise<UserSearchResult[]> {
+  return fetchApi<UserSearchResult[]>(`/users/search?q=${encodeURIComponent(query)}&role=${role}`);
+}

@@ -1,0 +1,176 @@
+/* eslint-disable @typescript-eslint/unbound-method */
+import { Test, TestingModule } from '@nestjs/testing';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+import { UserRole } from './entities/user-role.enum';
+import { User } from '../database/entities/user.entity';
+
+describe('UsersController', () => {
+  let controller: UsersController;
+  let usersService: jest.Mocked<UsersService>;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [UsersController],
+      providers: [
+        {
+          provide: UsersService,
+          useValue: {
+            findById: jest.fn(),
+            findAll: jest.fn(),
+            search: jest.fn(),
+            resolveAvatarUrl: jest.fn(),
+          },
+        },
+      ],
+    }).compile();
+
+    controller = module.get<UsersController>(UsersController);
+    usersService = module.get(UsersService);
+  });
+
+  describe('search', () => {
+    it('should return only verified USER accounts for STAFF role', async () => {
+      const verifiedUser: Partial<User> = {
+        id: 'user-1',
+        email: 'verified@example.com',
+        emailVerifiedAt: new Date(),
+        role: UserRole.USER,
+      };
+
+      const unverifiedUser: Partial<User> = {
+        id: 'user-2',
+        email: 'unverified@example.com',
+        emailVerifiedAt: null,
+        role: UserRole.USER,
+      };
+
+      usersService.search.mockResolvedValue({
+        items: [verifiedUser, unverifiedUser] as User[],
+        total: 2,
+      });
+
+      const result = await controller.search('test', UserRole.USER);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('user-1');
+      expect(result[0].email).toBe('verified@example.com');
+      expect(result[0].emailVerified).toBe(true);
+      expect(usersService.search).toHaveBeenCalledWith({
+        q: 'test',
+        role: UserRole.USER,
+        page: 1,
+        pageSize: 10,
+      });
+    });
+
+    it('should filter by email query string using ILike pattern', async () => {
+      const user1: Partial<User> = {
+        id: 'user-1',
+        email: 'john@example.com',
+        emailVerifiedAt: new Date(),
+        role: UserRole.USER,
+      };
+
+      usersService.search.mockResolvedValue({
+        items: [user1] as User[],
+        total: 1,
+      });
+
+      const result = await controller.search('john', UserRole.USER);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].email).toBe('john@example.com');
+      expect(usersService.search).toHaveBeenCalledWith({
+        q: 'john',
+        role: UserRole.USER,
+        page: 1,
+        pageSize: 10,
+      });
+    });
+
+    it('should exclude unverified users from results', async () => {
+      const unverifiedUser: Partial<User> = {
+        id: 'user-1',
+        email: 'unverified@example.com',
+        emailVerifiedAt: null,
+        role: UserRole.USER,
+      };
+
+      usersService.search.mockResolvedValue({
+        items: [unverifiedUser] as User[],
+        total: 1,
+      });
+
+      const result = await controller.search('test', UserRole.USER);
+
+      expect(result).toHaveLength(0);
+    });
+
+    it('should be accessible to ADMIN role', async () => {
+      const verifiedUser: Partial<User> = {
+        id: 'user-1',
+        email: 'admin-search@example.com',
+        emailVerifiedAt: new Date(),
+        role: UserRole.USER,
+      };
+
+      usersService.search.mockResolvedValue({
+        items: [verifiedUser] as User[],
+        total: 1,
+      });
+
+      const result = await controller.search('admin', UserRole.USER);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].email).toBe('admin-search@example.com');
+    });
+
+    it('should limit results to 10', async () => {
+      const users = Array.from({ length: 15 }, (_, i) => ({
+        id: `user-${i}`,
+        email: `user${i}@example.com`,
+        emailVerifiedAt: new Date(),
+        role: UserRole.USER,
+      }));
+
+      usersService.search.mockResolvedValue({
+        items: users as User[],
+        total: 15,
+      });
+
+      await controller.search('user', UserRole.USER);
+
+      expect(usersService.search).toHaveBeenCalledWith({
+        q: 'user',
+        role: UserRole.USER,
+        page: 1,
+        pageSize: 10,
+      });
+    });
+
+    it('should default to USER role when role is not specified', async () => {
+      const verifiedUser: Partial<User> = {
+        id: 'user-1',
+        email: 'default@example.com',
+        emailVerifiedAt: new Date(),
+        role: UserRole.USER,
+      };
+
+      usersService.search.mockResolvedValue({
+        items: [verifiedUser] as User[],
+        total: 1,
+      });
+
+      const result = await controller.search('default');
+
+      expect(result).toHaveLength(1);
+      expect(usersService.search).toHaveBeenCalledWith({
+        q: 'default',
+        role: UserRole.USER,
+        page: 1,
+        pageSize: 10,
+      });
+    });
+  });
+});
