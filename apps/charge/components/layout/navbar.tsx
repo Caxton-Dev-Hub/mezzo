@@ -72,6 +72,12 @@ export function Navbar() {
                   Admin
                 </Link>
                 <Link
+                  href="/admin/dashboard"
+                  className="text-sm font-medium hover:text-mint transition-colors"
+                >
+                  Dashboard
+                </Link>
+                <Link
                   href="/admin/powerbanks"
                   className="text-sm font-medium hover:text-mint transition-colors"
                 >
@@ -163,6 +169,13 @@ export function Navbar() {
                   className="block text-sm font-medium hover:text-mint transition-colors py-2"
                 >
                   Admin
+                </Link>
+                <Link
+                  href="/admin/dashboard"
+                  onClick={closeMenu}
+                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
+                >
+                  Dashboard
                 </Link>
                 <Link
                   href="/admin/powerbanks"

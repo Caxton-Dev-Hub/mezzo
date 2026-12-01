@@ -509,3 +509,67 @@ export interface UserSearchResult {
 export async function searchUsers(query: string, role = 'USER'): Promise<UserSearchResult[]> {
   return fetchApi<UserSearchResult[]>(`/users/search?q=${encodeURIComponent(query)}&role=${role}`);
 }
+
+// Admin Dashboard
+export interface DashboardStatisticsResponse {
+  totalRevenueAllTime: number;
+  monthlyRevenue: number;
+  dailyRevenue: number;
+  activeRentalsCount: number;
+  totalUsersCount: number;
+  totalTransactionsCount: number;
+  averageTransactionValue: number;
+  totalPowerbanksCount: number;
+}
+
+export interface MonthlyRevenueResponse {
+  month: string;
+  revenueAmount: number;
+  revenueCurrency: string;
+  transactionCount: number;
+}
+
+export interface DailyRevenueResponse {
+  date: string;
+  revenueAmount: number;
+  revenueCurrency: string;
+  transactionCount: number;
+}
+
+export interface RevenueByTypeResponse {
+  type: string;
+  amount: number;
+  currency: string;
+  percentage: number;
+}
+
+export interface RecentTransactionResponse {
+  id: string;
+  userId: string;
+  userEmail: string;
+  type: string;
+  amount: number;
+  currency: string;
+  createdAt: Date;
+  description: string;
+}
+
+export async function getDashboardStatistics(): Promise<DashboardStatisticsResponse> {
+  return fetchApi<DashboardStatisticsResponse>('/admin/dashboard/statistics');
+}
+
+export async function getMonthlyRevenue(months = 12): Promise<MonthlyRevenueResponse[]> {
+  return fetchApi<MonthlyRevenueResponse[]>(`/admin/dashboard/revenue/monthly?months=${months}`);
+}
+
+export async function getDailyRevenue(): Promise<DailyRevenueResponse[]> {
+  return fetchApi<DailyRevenueResponse[]>('/admin/dashboard/revenue/daily');
+}
+
+export async function getRecentTransactions(limit = 50): Promise<RecentTransactionResponse[]> {
+  return fetchApi<RecentTransactionResponse[]>(`/admin/dashboard/transactions/recent?limit=${limit}`);
+}
+
+export async function getRevenueByType(): Promise<RevenueByTypeResponse[]> {
+  return fetchApi<RevenueByTypeResponse[]>('/admin/dashboard/revenue/by-type');
+}
