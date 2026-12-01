@@ -139,6 +139,7 @@ export async function getRental(id: string): Promise<RentalResponse> {
 export interface CheckoutRequest {
   powerbankId: string;
   shopId: string;
+  customerEmail: string;
 }
 
 export interface CheckoutResponse {

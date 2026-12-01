@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const checkoutSchema = z.object({
   powerbankId: z.string().uuid(),
   shopId: z.string().uuid(),
+  customerEmail: z.string().email(),
 });
 
 export type CheckoutDto = z.infer<typeof checkoutSchema>;

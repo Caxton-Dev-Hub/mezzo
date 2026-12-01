@@ -40,7 +40,7 @@ describe('RentalsController', () => {
 
   describe('POST /rentals/checkout', () => {
     it('should call service.checkout with user id and dto', async () => {
-      const dto = { powerbankId: 'pb-id', shopId: 'shop-id' };
+      const dto = { powerbankId: 'pb-id', shopId: 'shop-id', customerEmail: 'customer@example.com' };
       const rental = {
         id: 'rental-id',
         userId: mockUser.id,

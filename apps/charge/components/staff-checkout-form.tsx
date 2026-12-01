@@ -59,6 +59,7 @@ export function StaffCheckoutForm() {
     checkoutMutation.mutate({
       shopId: data.shopId,
       powerbankId: data.powerbankId,
+      customerEmail: data.customerEmail,
     });
   };
 

@@ -11,7 +11,7 @@ import Link from 'next/link';
 function ScanContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   
   // Support both ?pb={number} and ?powerbank={id} for backwards compatibility
   const powerbankNumber = searchParams.get('pb');
@@ -81,10 +81,15 @@ function ScanContent() {
       if (!powerbankData) {
         throw new Error('Could not find powerbank');
       }
+
+      if (!user?.email) {
+        throw new Error('User email not found');
+      }
       
       await checkout({
         powerbankId: powerbankData.id,
         shopId: powerbankData.shopId,
+        customerEmail: user.email,
       });
       router.push('/dashboard/rentals');
     } catch (err) {

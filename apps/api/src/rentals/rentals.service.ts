@@ -14,6 +14,7 @@ import {
 } from '../database/entities/verification-submission.entity';
 import { LedgerService } from '../ledger/ledger.service';
 import { AuditService } from '../audit/audit.service';
+import { UsersService } from '../users/users.service';
 import { Money } from '../common/money/money';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { userWalletRef, rentalHoldingRef, rentalRevenueRef } from '../ledger/account-refs';
@@ -24,6 +25,7 @@ import {
   UserNotVerifiedError,
   OutstandingBalanceExistsError,
   ReplacementChargeNotFoundError,
+  CustomerNotFoundError,
 } from './rentals.errors';
 import { CheckoutDto } from './dto/rentals.schemas';
 import {
@@ -44,14 +46,25 @@ export class RentalsService {
     private readonly verifications: Repository<VerificationSubmission>,
     private readonly ledgerService: LedgerService,
     private readonly auditService: AuditService,
+    private readonly usersService: UsersService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
 
-  async checkout(userId: string, dto: CheckoutDto): Promise<Rental> {
+  async checkout(_actorId: string, dto: CheckoutDto): Promise<Rental> {
+    // Look up the customer by email
+    const customer = await this.usersService.findByEmail(dto.customerEmail);
+    
+    if (!customer) {
+      throw new CustomerNotFoundError(dto.customerEmail);
+    }
+
+    // Use the customer's ID for verification and balance checks
+    const customerId = customer.id;
+
     const verification = await this.verifications.findOne({
       where: {
-        userId,
+        userId: customerId,
         status: VerificationSubmissionStatus.APPROVED,
       },
     });
@@ -62,7 +75,7 @@ export class RentalsService {
 
     const unclearedBalances = await this.outstandingBalances.find({
       where: {
-        userId,
+        userId: customerId,
         clearedAt: IsNull(),
       },
     });
@@ -88,7 +101,7 @@ export class RentalsService {
         Rental,
         manager.create(Rental, {
           powerbankId: dto.powerbankId,
-          userId,
+          userId: customerId,
           shopId: dto.shopId,
           startedAt: now,
           dueAt,
@@ -108,7 +121,7 @@ export class RentalsService {
       const posting = await this.ledgerService.postTransaction(
         [
           {
-            accountRef: userWalletRef(userId, 'NGN'),
+            accountRef: userWalletRef(customerId, 'NGN'),
             direction: EntryDirection.DEBIT,
             money: baseMoney,
           },

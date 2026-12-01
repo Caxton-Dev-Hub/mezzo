@@ -19,11 +19,15 @@ import { LedgerService } from '../ledger/ledger.service';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type { LedgerPosting } from '../database/entities/ledger-posting.entity';
 import { AuditService } from '../audit/audit.service';
+import { UsersService } from '../users/users.service';
+import { User } from '../database/entities/user.entity';
+import { UserRole } from '../users/entities/user-role.enum';
 import { Money } from '../common/money/money';
 import {
   UserNotVerifiedError,
   OutstandingBalanceExistsError,
   PowerbankNotAvailableError,
+  CustomerNotFoundError,
 } from './rentals.errors';
 import {
   BASE_RATE_KOBO,
@@ -38,6 +42,7 @@ describe('RentalsService', () => {
   let verificationsRepo: jest.Mocked<Repository<VerificationSubmission>>;
   let ledgerService: jest.Mocked<LedgerService>;
   let auditService: jest.Mocked<AuditService>;
+  let usersService: jest.Mocked<UsersService>;
 
   const mockEntityManager = {
     findOne: jest.fn() as jest.MockedFunction<(entity: unknown, options?: unknown) => Promise<unknown>>,
@@ -105,6 +110,12 @@ describe('RentalsService', () => {
           },
         },
         {
+          provide: UsersService,
+          useValue: {
+            findByEmail: jest.fn(),
+          },
+        },
+        {
           provide: DataSource,
           useValue: {
             transaction: jest.fn().mockImplementation(async (callback: (manager: typeof mockEntityManager) => Promise<unknown>) => {
@@ -121,21 +132,37 @@ describe('RentalsService', () => {
     verificationsRepo = module.get(getRepositoryToken(VerificationSubmission));
     ledgerService = module.get(LedgerService);
     auditService = module.get(AuditService);
+    usersService = module.get(UsersService);
 
     jest.clearAllMocks();
   });
 
   describe('checkout', () => {
     const userId = 'user-id';
-    const dto = { powerbankId: 'pb-id', shopId: 'shop-id' };
+    const customerEmail = 'customer@example.com';
+    const dto = { powerbankId: 'pb-id', shopId: 'shop-id', customerEmail };
+    const mockCustomer = {
+      id: userId,
+      email: customerEmail,
+      role: UserRole.USER,
+      emailVerifiedAt: new Date(),
+    } as User;
+
+    it('should throw CustomerNotFoundError if customer email not found', async () => {
+      usersService.findByEmail.mockResolvedValue(null);
+
+      await expect(service.checkout(userId, dto)).rejects.toThrow(CustomerNotFoundError);
+    });
 
     it('should throw UserNotVerifiedError if user lacks APPROVED verification', async () => {
+      usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue(null);
 
       await expect(service.checkout(userId, dto)).rejects.toThrow(UserNotVerifiedError);
     });
 
     it('should throw OutstandingBalanceExistsError if user has uncleared balances', async () => {
+      usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue({
         id: 'v1',
         userId,
@@ -157,6 +184,7 @@ describe('RentalsService', () => {
     });
 
     it('should charge BASE_RATE_KOBO from wallet and create rental', async () => {
+      usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue({
         id: 'v1',
         userId,
@@ -211,6 +239,7 @@ describe('RentalsService', () => {
     });
 
     it('should throw PowerbankNotAvailableError if powerbank is not AVAILABLE', async () => {
+      usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue({
         id: 'v1',
         userId,
@@ -427,8 +456,16 @@ describe('RentalsService', () => {
 
     it('should block checkout when outstanding balance exists', async () => {
       const userId = 'user-id';
-      const dto = { powerbankId: 'pb-id', shopId: 'shop-id' };
+      const customerEmail = 'customer@example.com';
+      const dto = { powerbankId: 'pb-id', shopId: 'shop-id', customerEmail };
+      const mockCustomer = {
+        id: userId,
+        email: customerEmail,
+        role: UserRole.USER,
+        emailVerifiedAt: new Date(),
+      } as User;
 
+      usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue({
         id: 'v1',
         userId,

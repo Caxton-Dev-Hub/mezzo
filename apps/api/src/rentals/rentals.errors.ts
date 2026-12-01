@@ -35,3 +35,9 @@ export class ReplacementChargeNotFoundError extends NotFoundException {
     super(`No replacement charge found for rental ${rentalId}`);
   }
 }
+
+export class CustomerNotFoundError extends NotFoundException {
+  constructor(email: string) {
+    super(`Customer with email ${email} not found`);
+  }
+}

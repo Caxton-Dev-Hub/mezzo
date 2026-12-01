@@ -11,6 +11,7 @@ import { User } from '../database/entities/user.entity';
 import { LedgerModule } from '../ledger/ledger.module';
 import { AuditModule } from '../audit/audit.module';
 import { ShopsModule } from '../shops/shops.module';
+import { UsersModule } from '../users/users.module';
 import { RentalsService } from './rentals.service';
 import { RentalsController } from './rentals.controller';
 import { OverdueAccrualProcessor } from './overdue-accrual.processor';
@@ -29,6 +30,7 @@ import { OverdueAccrualProcessor } from './overdue-accrual.processor';
     LedgerModule,
     AuditModule,
     ShopsModule,
+    UsersModule,
   ],
   providers: [RentalsService, OverdueAccrualProcessor],
   controllers: [RentalsController],
