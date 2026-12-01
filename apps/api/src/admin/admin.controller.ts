@@ -27,6 +27,8 @@ import {
   TogglePremiumDto,
   deleteUserSchema,
   DeleteUserDto,
+  updatePricingSchema,
+  UpdatePricingDto,
 } from '@mezzo/shared-types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -470,7 +472,7 @@ export class AdminController {
   @Roles(UserRole.ADMIN)
   async updateChargePricing(
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Body() dto: any,
+    @Body(new ZodValidationPipe(updatePricingSchema)) dto: UpdatePricingDto,
   ) {
     const pricing = await this.adminService.updatePricing(currentUser.id, dto);
     return {

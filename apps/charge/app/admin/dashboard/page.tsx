@@ -585,7 +585,7 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    formatter={(value: number | string | undefined) => {
+                    formatter={(value: number | string | readonly (string | number)[] | undefined) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
@@ -634,7 +634,7 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    formatter={(value: number | string | undefined) => {
+                    formatter={(value: number | string | readonly (string | number)[] | undefined) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,

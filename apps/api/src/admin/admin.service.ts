@@ -968,6 +968,9 @@ export class AdminService {
     // Read current active pricing for before-state
     const currentPricing = await this.pricingService.getActivePricing();
 
+    // Check if currentPricing is the fallback stub (indicates no prior DB pricing)
+    const isFallbackPricing = currentPricing.id === '00000000-0000-0000-0000-000000000000';
+
     // Create new pricing row
     const newPricing = this.pricingRepository.create({
       baseRateAmount: dto.base_rate_amount.toString(),
@@ -981,8 +984,13 @@ export class AdminService {
 
     const savedPricing = await this.pricingRepository.save(newPricing);
 
-    // Clear pricing cache
-    this.pricingService.clearCache();
+    // Clear pricing cache only if the new pricing is immediately active (effectiveFrom <= now)
+    // If effectiveFrom is in the future, clearing the cache now would cause cache thrash:
+    // the cache would be re-populated with the old pricing until the new pricing becomes active.
+    const now = new Date();
+    if (savedPricing.effectiveFrom <= now) {
+      this.pricingService.clearCache();
+    }
 
     // Record audit event
     await this.auditService.record({
@@ -991,12 +999,14 @@ export class AdminService {
       entityType: 'rental_pricing',
       entityId: savedPricing.id,
       reason: dto.reason,
-      before: {
-        base_rate_amount: Number(currentPricing.baseRateAmount),
-        hourly_overage_amount: Number(currentPricing.hourlyOverageAmount),
-        max_overage_amount: Number(currentPricing.maxOverageAmount),
-        rental_duration_ms: Number(currentPricing.rentalDurationMs),
-      },
+      before: isFallbackPricing
+        ? null // No prior database pricing existed
+        : {
+            base_rate_amount: Number(currentPricing.baseRateAmount),
+            hourly_overage_amount: Number(currentPricing.hourlyOverageAmount),
+            max_overage_amount: Number(currentPricing.maxOverageAmount),
+            rental_duration_ms: Number(currentPricing.rentalDurationMs),
+          },
       after: {
         base_rate_amount: Number(savedPricing.baseRateAmount),
         hourly_overage_amount: Number(savedPricing.hourlyOverageAmount),

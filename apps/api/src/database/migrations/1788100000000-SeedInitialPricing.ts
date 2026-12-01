@@ -4,6 +4,12 @@ export class SeedInitialPricing1788100000000 implements MigrationInterface {
   name = 'SeedInitialPricing1788100000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Values are kobo-denominated integers (1 kobo = 1/100 Naira):
+    // - base_rate_amount: 60000 kobo = ₦600
+    // - hourly_overage_amount: 2500 kobo = ₦25/hr
+    // - max_overage_amount: 60000 kobo = ₦600
+    // - rental_duration_ms: 86400000 ms = 24 hours
+    // PostgreSQL accepts numeric literals for bigint columns; TypeORM entities treat these as strings.
     await queryRunner.query(
       `INSERT INTO "rental_pricing" (
         "base_rate_amount",

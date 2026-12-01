@@ -761,3 +761,152 @@ describe('AdminService.getProviderFloat', () => {
     await expect(harness.service.getProviderFloat()).resolves.toEqual(report);
   });
 });
+
+describe('AdminService.updatePricing', () => {
+  it('saves new pricing and records audit with before/after values', async () => {
+    const harness = buildHarness();
+    const mockCurrentPricing = {
+      id: 'pricing-1',
+      baseRateAmount: '60000',
+      baseRateCurrency: 'NGN',
+      hourlyOverageAmount: '2500',
+      maxOverageAmount: '60000',
+      rentalDurationMs: '86400000',
+      effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+      createdBy: 'system',
+      createdAt: new Date('2024-01-01T00:00:00Z'),
+    };
+
+    // Mock pricingService.getActivePricing to return current pricing
+    const pricingService = (harness.service as any).pricingService;
+    pricingService.getActivePricing.mockResolvedValue(mockCurrentPricing);
+
+    const dto = {
+      base_rate_amount: 70000,
+      hourly_overage_amount: 3000,
+      max_overage_amount: 70000,
+      rental_duration_ms: 86400000,
+      effective_from: new Date(Date.now() + 120_000).toISOString(), // 2 minutes in future
+      reason: 'Price increase for inflation',
+    };
+
+    await harness.service.updatePricing(ADMIN_ID, dto);
+
+    // Verify pricing was saved
+    const pricingRepository = (harness.service as any).pricingRepository;
+    expect(pricingRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseRateAmount: '70000',
+        hourlyOverageAmount: '3000',
+        maxOverageAmount: '70000',
+        rentalDurationMs: '86400000',
+        createdBy: ADMIN_ID,
+      }),
+    );
+    expect(pricingRepository.save).toHaveBeenCalled();
+
+    // Verify audit event was recorded with correct before/after
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'RENTAL_PRICING_UPDATED',
+        entityType: 'rental_pricing',
+        reason: 'Price increase for inflation',
+        before: {
+          base_rate_amount: 60000,
+          hourly_overage_amount: 2500,
+          max_overage_amount: 60000,
+          rental_duration_ms: 86400000,
+        },
+        after: expect.objectContaining({
+          base_rate_amount: 70000,
+          hourly_overage_amount: 3000,
+          max_overage_amount: 70000,
+          rental_duration_ms: 86400000,
+        }),
+      }),
+    );
+
+    // Cache should NOT be cleared because effectiveFrom is in the future
+    expect(pricingService.clearCache).not.toHaveBeenCalled();
+  });
+
+  it('clears cache when effectiveFrom is in the past or now', async () => {
+    const harness = buildHarness();
+    const mockCurrentPricing = {
+      id: 'pricing-1',
+      baseRateAmount: '60000',
+      baseRateCurrency: 'NGN',
+      hourlyOverageAmount: '2500',
+      maxOverageAmount: '60000',
+      rentalDurationMs: '86400000',
+      effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+      createdBy: 'system',
+      createdAt: new Date('2024-01-01T00:00:00Z'),
+    };
+
+    const pricingService = (harness.service as any).pricingService;
+    pricingService.getActivePricing.mockResolvedValue(mockCurrentPricing);
+
+    const dto = {
+      base_rate_amount: 70000,
+      hourly_overage_amount: 3000,
+      max_overage_amount: 70000,
+      rental_duration_ms: 86400000,
+      effective_from: new Date(Date.now() - 1000).toISOString(), // 1 second in past
+      reason: 'Immediate price change',
+    };
+
+    await harness.service.updatePricing(ADMIN_ID, dto);
+
+    // Cache SHOULD be cleared because effectiveFrom is in the past
+    expect(pricingService.clearCache).toHaveBeenCalled();
+  });
+
+  it('sets audit before-state to null when current pricing is fallback', async () => {
+    const harness = buildHarness();
+    const mockFallbackPricing = {
+      id: '00000000-0000-0000-0000-000000000000', // Fallback stub ID
+      baseRateAmount: '60000',
+      baseRateCurrency: 'NGN',
+      hourlyOverageAmount: '2500',
+      maxOverageAmount: '60000',
+      rentalDurationMs: '86400000',
+      effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+      createdBy: '00000000-0000-0000-0000-000000000000',
+      createdAt: new Date('2024-01-01T00:00:00Z'),
+    };
+
+    const pricingService = (harness.service as any).pricingService;
+    pricingService.getActivePricing.mockResolvedValue(mockFallbackPricing);
+
+    const dto = {
+      base_rate_amount: 70000,
+      hourly_overage_amount: 3000,
+      max_overage_amount: 70000,
+      rental_duration_ms: 86400000,
+      effective_from: new Date(Date.now() + 120_000).toISOString(),
+      reason: 'Setting pricing for the first time',
+    };
+
+    await harness.service.updatePricing(ADMIN_ID, dto);
+
+    // Verify audit event has null before-state
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'RENTAL_PRICING_UPDATED',
+        entityType: 'rental_pricing',
+        reason: 'Setting pricing for the first time',
+        before: null, // No prior database pricing
+        after: expect.objectContaining({
+          base_rate_amount: 70000,
+          hourly_overage_amount: 3000,
+          max_overage_amount: 70000,
+          rental_duration_ms: 86400000,
+        }),
+      }),
+    );
+  });
+});
+
