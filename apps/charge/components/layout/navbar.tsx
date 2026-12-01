@@ -83,6 +83,12 @@ export function Navbar() {
                 >
                   Shops & Staff
                 </Link>
+                <Link
+                  href="/admin/users"
+                  className="text-sm font-medium hover:text-mint transition-colors"
+                >
+                  Users
+                </Link>
               </>
             )}
             <div className="flex items-center gap-3 pl-3 border-l border-line">
@@ -171,6 +177,13 @@ export function Navbar() {
                   className="block text-sm font-medium hover:text-mint transition-colors py-2"
                 >
                   Shops & Staff
+                </Link>
+                <Link
+                  href="/admin/users"
+                  onClick={closeMenu}
+                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
+                >
+                  Users
                 </Link>
               </>
             )}

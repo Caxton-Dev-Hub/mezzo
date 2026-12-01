@@ -375,12 +375,50 @@ export interface UserListResponse {
   email: string;
   role: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
   emailVerified: boolean;
+  isPremium: boolean;
   createdAt: string;
   avatarUrl: string | null;
 }
 
 export async function getUsers(): Promise<UserListResponse[]> {
   return fetchApi<UserListResponse[]>('/users');
+}
+
+export interface UpdateUserRoleRequest {
+  role: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
+  reason: string;
+}
+
+export interface UpdateUserRoleResponse {
+  before: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
+  after: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
+}
+
+export async function updateUserRole(userId: string, data: UpdateUserRoleRequest): Promise<UpdateUserRoleResponse> {
+  return fetchApi<UpdateUserRoleResponse>(`/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function verifyUserEmail(userId: string): Promise<{ emailVerifiedAt: Date }> {
+  return fetchApi<{ emailVerifiedAt: Date }>(`/admin/users/${userId}/verify-email`, {
+    method: 'PATCH',
+  });
+}
+
+export async function toggleUserPremium(userId: string, isPremium: boolean): Promise<{ isPremium: boolean }> {
+  return fetchApi<{ isPremium: boolean }>(`/admin/users/${userId}/premium`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isPremium }),
+  });
+}
+
+export async function deleteUser(userId: string, reason?: string): Promise<{ status: string }> {
+  return fetchApi<{ status: string }>(`/admin/users/${userId}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
 }
 
 import type {
