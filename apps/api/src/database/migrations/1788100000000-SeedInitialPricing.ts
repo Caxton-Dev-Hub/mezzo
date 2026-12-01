@@ -32,6 +32,10 @@ export class SeedInitialPricing1788100000000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    // WARNING: This only deletes the system-created stub row. If admins have created
+    // additional pricing rows and you roll back only this seed migration (not the table
+    // migration), those rows will remain orphaned in the database.
+    // To fully reset pricing, roll back the table migration (1788000000000) instead.
     await queryRunner.query(
       `DELETE FROM "rental_pricing" WHERE "created_by" = '00000000-0000-0000-0000-000000000000'`,
     );
