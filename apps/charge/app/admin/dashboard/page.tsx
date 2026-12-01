@@ -407,15 +407,15 @@ function AdminDashboardContent() {
     mutationFn: ({ userId, data }: { userId: string; data: CreditUserRequest }) =>
       creditUserAccount(userId, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-statistics'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-statistics'] });
       setCreditModalOpen(false);
       setToast({ message: 'User account credited successfully', type: 'success' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to credit account', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
+      void setTimeout(() => setToast(null), 3000);
     },
   });
 
@@ -438,8 +438,8 @@ function AdminDashboardContent() {
             <p className="text-danger mb-4">{(error as Error).message || 'Failed to load dashboard'}</p>
             <button
               onClick={() => {
-                refetchStats();
-                refetchTransactions();
+                void refetchStats();
+                void refetchTransactions();
               }}
               className="px-6 py-3 bg-mint text-white rounded-lg hover:bg-mint-deep transition-colors font-medium"
             >
@@ -576,7 +576,7 @@ function AdminDashboardContent() {
                   <YAxis
                     stroke="#8B92A7"
                     tick={{ fill: '#8B92A7', fontSize: 12 }}
-                    tickFormatter={(value) => `₦${value.toLocaleString()}`}
+                    tickFormatter={(value: number | string) => `₦${value.toLocaleString()}`}
                   />
                   <Tooltip
                     contentStyle={{
@@ -585,7 +585,8 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    formatter={(value) => {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    formatter={(value: any) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
@@ -625,7 +626,7 @@ function AdminDashboardContent() {
                   <YAxis
                     stroke="#8B92A7"
                     tick={{ fill: '#8B92A7', fontSize: 12 }}
-                    tickFormatter={(value) => `₦${value.toLocaleString()}`}
+                    tickFormatter={(value: number | string) => `₦${value.toLocaleString()}`}
                   />
                   <Tooltip
                     contentStyle={{
@@ -634,7 +635,8 @@ function AdminDashboardContent() {
                       borderRadius: '8px',
                       color: '#FFFFFF',
                     }}
-                    formatter={(value) => {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    formatter={(value: any) => {
                       const numValue = typeof value === 'number' ? value : 0;
                       return [
                         `₦${numValue.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
