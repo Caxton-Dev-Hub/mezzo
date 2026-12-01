@@ -573,3 +573,24 @@ export async function getRecentTransactions(limit = 50): Promise<RecentTransacti
 export async function getRevenueByType(): Promise<RevenueByTypeResponse[]> {
   return fetchApi<RevenueByTypeResponse[]>('/admin/dashboard/revenue/by-type');
 }
+
+export interface CreditUserRequest {
+  amount: number;
+  reason: string;
+}
+
+export interface CreditUserResponse {
+  success: boolean;
+  newBalance: {
+    amount: number;
+    currency: string;
+  };
+  transactionId: string;
+}
+
+export async function creditUserAccount(userId: string, data: CreditUserRequest): Promise<CreditUserResponse> {
+  return fetchApi<CreditUserResponse>(`/admin/users/${userId}/credit`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
