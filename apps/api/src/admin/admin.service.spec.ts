@@ -998,6 +998,54 @@ describe('AdminService.getMonthlyRevenue', () => {
       expect.stringContaining("interval '12 months'"),
     );
   });
+
+  it('handles single month correctly', async () => {
+    const harness = buildHarness();
+    const mockQueryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      addGroupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+
+    const ledgerEntries = (harness.service as any).ledgerEntries;
+    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+
+    await harness.service.getMonthlyRevenue(1);
+
+    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining("interval '1 months'"),
+    );
+  });
+
+  it('handles large month values within bounds correctly', async () => {
+    const harness = buildHarness();
+    const mockQueryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      addGroupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+
+    const ledgerEntries = (harness.service as any).ledgerEntries;
+    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+
+    await harness.service.getMonthlyRevenue(120);
+
+    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining("interval '120 months'"),
+    );
+  });
 });
 
 

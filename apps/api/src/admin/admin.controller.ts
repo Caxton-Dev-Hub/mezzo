@@ -419,7 +419,20 @@ export class AdminController {
   @Get('dashboard/revenue/monthly')
   @Roles(UserRole.ADMIN)
   async getMonthlyRevenue(@Query('months') months?: string) {
-    return this.adminService.getMonthlyRevenue(months ? Number(months) : 12);
+    let validatedMonths = 12; // default value
+    
+    if (months !== undefined) {
+      const parsed = Number(months);
+      
+      // Validate: must be a valid number, positive integer, and within reasonable bounds (1-120)
+      if (isNaN(parsed) || !Number.isInteger(parsed) || parsed < 1 || parsed > 120) {
+        throw new Error(`Invalid months parameter: must be an integer between 1 and 120, received: ${months}`);
+      }
+      
+      validatedMonths = parsed;
+    }
+    
+    return this.adminService.getMonthlyRevenue(validatedMonths);
   }
 
   @Get('dashboard/revenue/daily')
