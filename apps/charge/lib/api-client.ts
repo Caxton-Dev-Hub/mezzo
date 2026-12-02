@@ -61,6 +61,8 @@ import type {
   VerifyEmailDto,
   ResendVerificationDto,
   GoogleLoginDto,
+  ResendPhoneVerificationDto,
+  VerifyPhoneDto,
 } from '@mezzo/shared-types';
 
 export async function login(data: LoginDto): Promise<LoginResponse> {
@@ -93,6 +95,20 @@ export async function verifyEmail(data: VerifyEmailDto): Promise<void> {
 
 export async function resendVerification(data: ResendVerificationDto): Promise<void> {
   return fetchApi<void>('/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function resendPhoneVerification(data: ResendPhoneVerificationDto): Promise<void> {
+  return fetchApi<void>('/auth/phone/resend', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function verifyPhone(data: VerifyPhoneDto): Promise<void> {
+  return fetchApi<void>('/auth/phone/verify', {
     method: 'POST',
     body: JSON.stringify(data),
   });

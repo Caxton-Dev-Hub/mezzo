@@ -4,9 +4,10 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/layout/navbar';
 import { useAuth } from '@/lib/auth';
-import { getPowerbank, checkout } from '@/lib/api-client';
+import { getPowerbank, checkout, ApiError } from '@/lib/api-client';
 import { Battery, MapPin, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { PhoneVerificationModal } from '@/components/phone-verification-modal';
 
 function ScanContent() {
   const router = useRouter();
@@ -22,6 +23,7 @@ function ScanContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [renting, setRenting] = useState(false);
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
 
   useEffect(() => {
     if (!scanParam) {
@@ -93,9 +95,29 @@ function ScanContent() {
       });
       router.push('/dashboard/rentals');
     } catch (err) {
+      // Check if this is a phone verification error
+      if (err instanceof ApiError && err.status === 403) {
+        const isPhoneVerificationError =
+          err.message.includes('Phone number must be verified') ||
+          err.code === 'PHONE_NOT_VERIFIED';
+        
+        if (isPhoneVerificationError) {
+          setShowPhoneModal(true);
+          setRenting(false);
+          return;
+        }
+      }
+      
       setError(err instanceof Error ? err.message : 'Failed to start rental');
       setRenting(false);
     }
+  };
+
+  const handlePhoneVerificationSuccess = () => {
+    setShowPhoneModal(false);
+    setError(null);
+    // Retry the rental checkout
+    handleRent();
   };
 
   if (loading) {
@@ -207,6 +229,12 @@ function ScanContent() {
           </div>
         </div>
       </main>
+
+      <PhoneVerificationModal
+        isOpen={showPhoneModal}
+        onClose={() => setShowPhoneModal(false)}
+        onSuccess={handlePhoneVerificationSuccess}
+      />
     </div>
   );
 }
