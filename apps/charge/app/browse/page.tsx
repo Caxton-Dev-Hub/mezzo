@@ -1,0 +1,202 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { AuthGuard } from '@/components/auth-guard';
+import { Navbar } from '@/components/layout/navbar';
+import { getAvailablePowerbanks, getWalletBalance } from '@/lib/api-client';
+import type { PowerbankDto } from '@/lib/api-client';
+import { Battery, MapPin, Store, AlertCircle, Package, Wallet } from 'lucide-react';
+import Link from 'next/link';
+
+function BrowseContent() {
+  const { data: powerbanksData, isLoading } = useQuery({
+    queryKey: ['available-powerbanks'],
+    queryFn: () => getAvailablePowerbanks(),
+  });
+
+  const { data: walletData } = useQuery({
+    queryKey: ['wallet-balance'],
+    queryFn: getWalletBalance,
+  });
+
+  const balance = walletData?.available 
+    ? parseFloat(walletData.available.amount) / 100 
+    : 0;
+
+  // Group powerbanks by shop
+  const powerbanksByShop = powerbanksData?.items.reduce((acc, pb) => {
+    if (!acc[pb.shopId]) {
+      acc[pb.shopId] = {
+        shopId: pb.shopId,
+        powerbanks: [],
+      };
+    }
+    acc[pb.shopId].powerbanks.push(pb);
+    return acc;
+  }, {} as Record<string, { shopId: string; powerbanks: PowerbankDto[] }>);
+
+  const shops = powerbanksByShop ? Object.values(powerbanksByShop) : [];
+
+  return (
+    <div className="min-h-screen bg-shadow text-vellum">
+      <Navbar />
+      <main className="max-w-7xl mx-auto px-6 py-12">
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-display mb-2">Browse Powerbanks</h1>
+            <p className="text-fog">Find available powerbanks at shops near you</p>
+          </div>
+          <Link
+            href="/wallet"
+            className="flex items-center gap-2 px-4 py-2 bg-surface rounded-lg border border-line hover:border-mint/50 transition-colors group"
+          >
+            <Wallet className="w-4 h-4 text-mint" />
+            <div className="text-left">
+              <p className="text-xs text-fog">Wallet Balance</p>
+              <p className="text-sm font-medium tabular group-hover:text-mint transition-colors">
+                ₦{balance.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+          </Link>
+        </div>
+
+        {/* Info Banner */}
+        <div className="mb-8 bg-blue-500/10 border border-blue-500/30 rounded-lg p-6">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="text-blue-400 mb-2">
+                <strong>How to rent:</strong>
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-blue-300/80">
+                <li>Check availability at shops below</li>
+                <li>Visit the shop with available powerbanks</li>
+                <li>Scan the QR code on the powerbank you want to rent</li>
+                <li>Complete payment and start your rental</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-mint mx-auto"></div>
+            <p className="mt-4 text-fog">Loading available powerbanks...</p>
+          </div>
+        ) : !shops || shops.length === 0 ? (
+          <div className="bg-surface rounded-xl p-12 text-center shadow-card border border-line">
+            <Package className="w-16 h-16 text-fog mx-auto mb-4" />
+            <p className="text-xl font-display mb-2">No powerbanks available</p>
+            <p className="text-fog">Check back later for available powerbanks</p>
+          </div>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {shops.map((shop) => {
+              const availableCount = shop.powerbanks.length;
+              
+              return (
+                <div
+                  key={shop.shopId}
+                  className="bg-surface rounded-xl p-6 shadow-card border border-line hover:border-mint/50 transition-all"
+                >
+                  {/* Shop Header */}
+                  <div className="flex items-start gap-4 mb-4 pb-4 border-b border-line">
+                    <div className="p-3 bg-mint/10 rounded-lg">
+                      <Store className="w-6 h-6 text-mint" />
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="text-lg font-display mb-1">Shop Location</h3>
+                      <p className="text-sm text-fog flex items-center gap-1">
+                        <MapPin className="w-4 h-4" />
+                        Shop ID: {shop.shopId.slice(0, 8)}...
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Availability */}
+                  <div className="mb-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm text-fog">Available Powerbanks</span>
+                      <span className="text-2xl font-display text-mint">{availableCount}</span>
+                    </div>
+                    <div className="w-full bg-ink rounded-full h-2">
+                      <div
+                        className="bg-mint rounded-full h-2 transition-all"
+                        style={{ width: `${Math.min(100, (availableCount / 10) * 100)}%` }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Powerbank List */}
+                  <div className="space-y-2 mb-4">
+                    <p className="text-xs font-medium text-fog uppercase">Available Units</p>
+                    <div className="max-h-32 overflow-y-auto space-y-1">
+                      {shop.powerbanks.slice(0, 5).map((pb) => (
+                        <div
+                          key={pb.id}
+                          className="flex items-center gap-2 text-sm bg-ink rounded px-3 py-2"
+                        >
+                          <Battery className="w-4 h-4 text-mint" />
+                          <span className="text-fog">Powerbank #{pb.number}</span>
+                          <span className="ml-auto text-xs text-mint font-medium">
+                            {pb.status}
+                          </span>
+                        </div>
+                      ))}
+                      {shop.powerbanks.length > 5 && (
+                        <p className="text-xs text-fog text-center py-1">
+                          + {shop.powerbanks.length - 5} more
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action */}
+                  <Link
+                    href="/scan"
+                    className="block w-full px-4 py-3 text-center bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium"
+                  >
+                    Visit & Scan to Rent
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Pricing Info */}
+        <div className="mt-12 bg-surface rounded-xl p-8 shadow-card border border-line">
+          <h2 className="text-2xl font-display mb-6">Rental Pricing</h2>
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="text-center p-6 bg-ink rounded-lg">
+              <p className="text-sm text-fog mb-2">Base Rate (24 hours)</p>
+              <p className="text-3xl font-display text-mint">₦600</p>
+            </div>
+            <div className="text-center p-6 bg-ink rounded-lg">
+              <p className="text-sm text-fog mb-2">Overage Rate (per hour)</p>
+              <p className="text-3xl font-display text-amber-500">₦25</p>
+            </div>
+            <div className="text-center p-6 bg-ink rounded-lg">
+              <p className="text-sm text-fog mb-2">Maximum Overage</p>
+              <p className="text-3xl font-display text-red-500">₦600</p>
+            </div>
+          </div>
+          <p className="mt-6 text-sm text-fog text-center">
+            Need more funds?{' '}
+            <Link href="/wallet" className="text-mint hover:underline">
+              Top up your wallet
+            </Link>
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function BrowsePage() {
+  return (
+    <AuthGuard>
+      <BrowseContent />
+    </AuthGuard>
+  );
+}

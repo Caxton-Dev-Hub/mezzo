@@ -310,6 +310,22 @@ export async function getWalletBalance(): Promise<WalletBalanceResponse> {
   return fetchApi<WalletBalanceResponse>('/wallet');
 }
 
+export interface WalletActivityResponse {
+  id: string;
+  kind: 'WALLET_TOPUP' | 'ESCROW_FUNDING' | 'ESCROW_RELEASE' | 'ESCROW_REFUND' | 'DISPUTE_RESOLUTION' | 'PAYOUT' | 'PAYOUT_REVERSAL' | 'OTHER';
+  direction: 'IN' | 'OUT';
+  amount: {
+    amount: string;
+    currency: string;
+  };
+  escrowId: string | null;
+  occurredAt: Date;
+}
+
+export async function getWalletActivity(): Promise<WalletActivityResponse[]> {
+  return fetchApi<WalletActivityResponse[]>('/wallet/activity');
+}
+
 export interface FundWalletRequest {
   amountKobo: number;
 }

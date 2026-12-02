@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { AlertCircle, Plus } from 'lucide-react';
+import { AlertCircle, Plus, Wallet } from 'lucide-react';
 import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { RentalCard } from '@/components/rental-card';
 import { AddFundsModal } from '@/components/add-funds-modal';
-import { getRentals } from '@/lib/api-client';
+import { getRentals, getWalletBalance } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 
 function DashboardContent() {
@@ -19,6 +19,15 @@ function DashboardContent() {
     queryFn: getRentals,
   });
 
+  const { data: walletData } = useQuery({
+    queryKey: ['wallet-balance'],
+    queryFn: getWalletBalance,
+  });
+
+  const balance = walletData?.available 
+    ? parseFloat(walletData.available.amount) / 100 
+    : 0;
+
   const activeRental = data?.rentals.find((r) => r.status === 'ACTIVE' || r.status === 'OVERDUE');
   const recentRentals = data?.rentals.filter((r) => r.status === 'RETURNED').slice(0, 5) || [];
 
@@ -26,9 +35,22 @@ function DashboardContent() {
     <div className="min-h-screen bg-ink">
       <Navbar />
       <main className="max-w-7xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <h1 className="text-4xl font-display mb-2">Dashboard</h1>
-          <p className="text-fog">Welcome back, {user?.email}</p>
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-display mb-2">Dashboard</h1>
+          </div>
+          <Link
+            href="/wallet"
+            className="flex items-center gap-2 px-4 py-2 bg-surface rounded-lg border border-line hover:border-mint/50 transition-colors group"
+          >
+            <Wallet className="w-4 h-4 text-mint" />
+            <div className="text-left">
+              <p className="text-xs text-fog">Wallet Balance</p>
+              <p className="text-sm font-medium tabular group-hover:text-mint transition-colors">
+                ₦{balance.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+          </Link>
         </div>
 
         {!user?.isVerified && (
@@ -91,9 +113,15 @@ function DashboardContent() {
             <div className="bg-surface rounded-xl p-6 shadow-card">
               <h3 className="font-medium mb-4">Quick Actions</h3>
               <div className="space-y-3">
+                <Link
+                  href="/browse"
+                  className="block w-full px-4 py-3 text-center bg-mint text-white font-medium rounded-lg hover:bg-mint-deep transition-colors"
+                >
+                  Browse Available Powerbanks
+                </Link>
                 <button
                   onClick={() => setIsModalOpen(true)}
-                  className="block w-full px-4 py-3 text-center bg-mint text-white font-medium rounded-lg hover:bg-mint-deep transition-colors"
+                  className="block w-full px-4 py-3 text-center border border-mint text-mint font-medium rounded-lg hover:bg-mint/10 transition-colors"
                 >
                   <Plus className="w-4 h-4 inline-block mr-2" />
                   Add Funds

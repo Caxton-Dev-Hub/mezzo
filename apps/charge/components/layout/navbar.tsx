@@ -42,6 +42,12 @@ export function Navbar() {
               Dashboard
             </Link>
             <Link
+              href="/browse"
+              className="text-sm font-medium hover:text-mint transition-colors"
+            >
+              Browse
+            </Link>
+            <Link
               href="/wallet"
               className="text-sm font-medium hover:text-mint transition-colors flex items-center gap-2"
             >
@@ -135,6 +141,13 @@ export function Navbar() {
               className="block text-sm font-medium hover:text-mint transition-colors py-2"
             >
               Dashboard
+            </Link>
+            <Link
+              href="/browse"
+              onClick={closeMenu}
+              className="block text-sm font-medium hover:text-mint transition-colors py-2"
+            >
+              Browse
             </Link>
             <Link
               href="/wallet"
