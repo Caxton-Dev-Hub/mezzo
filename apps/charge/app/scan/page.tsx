@@ -234,6 +234,7 @@ function ScanContent() {
         isOpen={showPhoneModal}
         onClose={() => setShowPhoneModal(false)}
         onSuccess={handlePhoneVerificationSuccess}
+        userPhone={user?.phone ?? undefined}
       />
     </div>
   );
