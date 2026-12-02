@@ -27,6 +27,7 @@ import {
   OutstandingBalanceExistsError,
   ReplacementChargeNotFoundError,
   CustomerNotFoundError,
+  PhoneNotVerifiedError,
 } from './rentals.errors';
 import { CheckoutDto } from './dto/rentals.schemas';
 
@@ -57,6 +58,11 @@ export class RentalsService {
 
     // Use the customer's ID for verification and balance checks
     const customerId = customer.id;
+
+    // Check phone verification - required before first rental
+    if (!customer.phoneVerifiedAt) {
+      throw new PhoneNotVerifiedError();
+    }
 
     const verification = await this.verifications.findOne({
       where: {

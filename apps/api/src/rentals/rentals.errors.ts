@@ -41,3 +41,9 @@ export class CustomerNotFoundError extends NotFoundException {
     super(`Customer with email ${email} not found`);
   }
 }
+
+export class PhoneNotVerifiedError extends ForbiddenException {
+  constructor() {
+    super('Phone number must be verified before renting a powerbank');
+  }
+}

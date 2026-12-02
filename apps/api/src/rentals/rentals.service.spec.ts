@@ -29,6 +29,7 @@ import {
   OutstandingBalanceExistsError,
   PowerbankNotAvailableError,
   CustomerNotFoundError,
+  PhoneNotVerifiedError,
 } from './rentals.errors';
 import {
   BASE_RATE_KOBO,
@@ -168,12 +169,24 @@ describe('RentalsService', () => {
       email: customerEmail,
       role: UserRole.USER,
       emailVerifiedAt: new Date(),
+      phoneVerifiedAt: new Date(),
     } as User;
 
     it('should throw CustomerNotFoundError if customer email not found', async () => {
       usersService.findByEmail.mockResolvedValue(null);
 
       await expect(service.checkout(userId, dto)).rejects.toThrow(CustomerNotFoundError);
+    });
+
+    it('should throw PhoneNotVerifiedError if user phone is unverified', async () => {
+      const unverifiedCustomer = {
+        ...mockCustomer,
+        phoneVerifiedAt: null,
+      } as User;
+      
+      usersService.findByEmail.mockResolvedValue(unverifiedCustomer);
+
+      await expect(service.checkout(userId, dto)).rejects.toThrow(PhoneNotVerifiedError);
     });
 
     it('should throw UserNotVerifiedError if user lacks APPROVED verification', async () => {
@@ -485,6 +498,7 @@ describe('RentalsService', () => {
         email: customerEmail,
         role: UserRole.USER,
         emailVerifiedAt: new Date(),
+        phoneVerifiedAt: new Date(),
       } as User;
 
       usersService.findByEmail.mockResolvedValue(mockCustomer);

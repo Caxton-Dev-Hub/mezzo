@@ -4,6 +4,12 @@ Manages powerbank rentals, checkout/checkin lifecycle, overdue accrual, and repl
 
 ## Design Decisions
 
+### Checkout requires phone verification
+
+Checkout blocks users who have not verified their phone number. The phone verification check occurs before all other checkout prerequisites (ID verification, outstanding balances, powerbank availability) to ensure the business can reach customers when rental time elapses and powerbanks need to be returned to physical shops. Without a verified phone number, the business cannot contact customers for follow-up, increasing the risk of unreturned or lost powerbanks.
+
+This check applies to all rentals, not just the first one: if a user's phoneVerifiedAt is null, they cannot rent until they verify their phone via POST /auth/phone/verify. Users receive a 403 response with the message "Phone number must be verified before renting a powerbank" if they attempt checkout while unverified.
+
 ### Checkout blocks outstanding balances
 
 Checkout requires users to have zero uncleared outstanding balances before renting a new powerbank. This prevents accumulation of uncollectable debt and ensures customers settle previous charges before creating new rental obligations. The alternative (allowing rentals with outstanding balances) would increase financial risk, particularly for high-volume repeat customers.
