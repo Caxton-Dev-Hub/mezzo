@@ -73,6 +73,7 @@ describe('ProfilePage', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
   });

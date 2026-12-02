@@ -41,6 +41,7 @@ describe('RaiseDisputeModal', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
     stubRaise();

@@ -15,6 +15,7 @@ export const userResponseSchema = z.object({
   emailVerified: z.boolean(),
   createdAt: z.coerce.date(),
   avatarUrl: z.string().url().nullable(),
+  phone: z.string().nullable(),
 });
 
 export type UserResponse = z.infer<typeof userResponseSchema>;

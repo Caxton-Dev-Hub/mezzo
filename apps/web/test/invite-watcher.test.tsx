@@ -84,6 +84,7 @@ describe('InviteWatcher', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
   });

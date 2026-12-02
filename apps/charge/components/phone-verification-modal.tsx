@@ -14,8 +14,12 @@ interface PhoneVerificationModalProps {
 
 const RESEND_COOLDOWN_MS = 30000; // 30 seconds
 
+function normalizePhone(phone: string): string {
+  return phone.trim().toLowerCase();
+}
+
 function getStorageKey(phone: string): string {
-  return `phone-verify-resend-${phone}`;
+  return `phone-verify-resend-${normalizePhone(phone)}`;
 }
 
 function getResendCooldownEnd(phone: string): number | null {
@@ -96,7 +100,7 @@ export function PhoneVerificationModal({
     try {
       await resendPhoneVerification({ phone: phone.trim() });
       setCodeSent(true);
-      setResendCooldownEnd(phone.trim());
+      setResendCooldownEnd(normalizePhone(phone));
       setCooldownSeconds(30);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -147,6 +151,16 @@ export function PhoneVerificationModal({
     }
   };
 
+  const handlePhoneChange = (value: string) => {
+    setPhone(value);
+    // Clear code and codeSent state when phone changes
+    // to prevent submitting stale OTP to wrong number
+    if (codeSent) {
+      setCode('');
+      setCodeSent(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -192,10 +206,10 @@ export function PhoneVerificationModal({
                 id="phone"
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => handlePhoneChange(e.target.value)}
                 placeholder="+234 000 000 0000"
                 className="flex-1 px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-                disabled={isSending || isVerifying || codeSent}
+                disabled={isSending || isVerifying}
                 autoFocus
               />
               <button

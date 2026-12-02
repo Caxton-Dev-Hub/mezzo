@@ -60,6 +60,7 @@ describe('PublicProfilePage', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
   });

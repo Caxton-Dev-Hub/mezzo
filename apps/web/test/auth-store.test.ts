@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { UserResponse } from '@mezzo/shared-types';
 import { useAuthStore } from '@/lib/auth-store';
 
-const user = { id: 'user-1', email: 'buyer@example.com' } as UserResponse;
+const user = { 
+  id: 'user-1', 
+  email: 'buyer@example.com',
+  role: 'USER' as const,
+  emailVerified: true,
+  createdAt: new Date(),
+  avatarUrl: null,
+  phone: null,
+} as UserResponse;
 
 beforeEach(() => {
   useAuthStore.setState({ status: 'pending', accessToken: null, user: null });

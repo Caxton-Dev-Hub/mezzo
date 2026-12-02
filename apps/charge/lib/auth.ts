@@ -8,6 +8,7 @@ export interface User {
   email: string;
   role: 'USER' | 'ARBITER' | 'ADMIN' | 'STAFF';
   isVerified: boolean;
+  phone?: string | null;
 }
 
 interface AuthState {

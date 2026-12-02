@@ -129,6 +129,7 @@ function signIn(userId: string) {
       emailVerified: true,
       createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
     },
   });
 }

@@ -50,7 +50,15 @@ vi.mock('../lib/stellar-wallet', async (importOriginal) => {
 function authenticate() {
   useAuthStore.setState({
     status: 'authenticated',
-    user: { id: 'user-1', email: 'buyer@example.com', role: 'USER' },
+    user: { 
+      id: 'user-1', 
+      email: 'buyer@example.com', 
+      role: 'USER',
+      emailVerified: true,
+      createdAt: new Date(),
+      avatarUrl: null,
+      phone: null,
+    },
   } as never);
 }
 

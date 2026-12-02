@@ -118,6 +118,7 @@ describe('WalletPage', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
   });

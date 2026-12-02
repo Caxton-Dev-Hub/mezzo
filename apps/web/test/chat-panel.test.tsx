@@ -102,6 +102,7 @@ describe("ChatPanel", () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
 
@@ -123,6 +124,7 @@ describe("ChatPanel", () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
 
@@ -184,6 +186,7 @@ describe("ChatPanel", () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
 
@@ -205,6 +208,7 @@ describe("ChatPanel", () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
 

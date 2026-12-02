@@ -100,6 +100,7 @@ describe('FundEscrowPage', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
   });
@@ -215,6 +216,7 @@ describe('FundEscrowPage', () => {
         emailVerified: true,
         createdAt: new Date(),
       avatarUrl: null,
+      phone: null,
       },
     });
     stubFetch({ state: 'AGREED', intent: null });
