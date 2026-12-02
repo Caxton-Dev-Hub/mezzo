@@ -594,3 +594,35 @@ export async function creditUserAccount(userId: string, data: CreditUserRequest)
     body: JSON.stringify(data),
   });
 }
+
+// Pricing Management
+export interface PricingResponse {
+  id: string;
+  base_rate_amount: number;
+  base_rate_currency: string;
+  hourly_overage_amount: number;
+  max_overage_amount: number;
+  rental_duration_ms: number;
+  effective_from: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface UpdatePricingRequest {
+  base_rate_amount: number;
+  hourly_overage_amount: number;
+  max_overage_amount: number;
+  rental_duration_ms: number;
+  effective_from: string;
+}
+
+export async function getChargePricing(): Promise<PricingResponse> {
+  return fetchApi<PricingResponse>('/admin/pricing');
+}
+
+export async function updateChargePricing(data: UpdatePricingRequest): Promise<PricingResponse> {
+  return fetchApi<PricingResponse>('/admin/pricing', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
