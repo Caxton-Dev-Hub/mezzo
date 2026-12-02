@@ -399,6 +399,7 @@ export interface UserListResponse {
   isPremium: boolean;
   createdAt: string;
   avatarUrl: string | null;
+  nickname?: string | null;
 }
 
 export async function getUsers(): Promise<UserListResponse[]> {
@@ -439,6 +440,13 @@ export async function deleteUser(userId: string, reason?: string): Promise<{ sta
   return fetchApi<{ status: string }>(`/admin/users/${userId}`, {
     method: 'DELETE',
     body: JSON.stringify({ reason }),
+  });
+}
+
+export async function updateUserNickname(userId: string, nickname: string | null): Promise<{ nickname: string | null }> {
+  return fetchApi<{ nickname: string | null }>(`/admin/users/${userId}/nickname`, {
+    method: 'PATCH',
+    body: JSON.stringify({ nickname }),
   });
 }
 

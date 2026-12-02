@@ -63,6 +63,8 @@ import {
   UpdateWhatsappTransactionalEnabledDto,
   creditUserAccountSchema,
   CreditUserAccountDto,
+  updateUserNicknameSchema,
+  UpdateUserNicknameDto,
 } from './dto/admin.schemas';
 import { WhatsappTransactionalSettingsResponse } from './dto/admin-response';
 
@@ -193,6 +195,16 @@ export class AdminController {
     @Body(new ZodValidationPipe(updateUserStatusSchema)) dto: UpdateUserStatusDto,
   ): Promise<UpdateUserStatusResult> {
     return this.adminService.updateUserStatus(currentUser.id, id, dto);
+  }
+
+  @Patch('users/:id/nickname')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  async updateUserNickname(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updateUserNicknameSchema)) dto: UpdateUserNicknameDto,
+  ): Promise<{ nickname: string | null }> {
+    return this.adminService.updateNickname(currentUser.id, id, dto.nickname);
   }
 
   @Patch('users/:id/verify-email')

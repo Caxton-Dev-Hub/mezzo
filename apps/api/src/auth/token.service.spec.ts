@@ -101,6 +101,7 @@ describe('TokenService', () => {
     status: UserStatus.ACTIVE,
     kycTier: KycTier.TIER_0,
     businessName: null,
+    nickname: null,
     bio: null,
     location: null,
     avatarKey: null,

@@ -219,6 +219,7 @@ export function toAdminUserListItemResponse(user: User): AdminUserListItemRespon
     kycTier: user.kycTier,
     isPremium: user.isPremium,
     createdAt: user.createdAt,
+    nickname: user.nickname,
   };
 }
 
@@ -241,6 +242,7 @@ export function toAdminUserDetailResponse(data: AdminUserDetailData): AdminUserD
     kycTier: user.kycTier,
     phone: user.phone,
     businessName: user.businessName,
+    nickname: user.nickname,
     emailVerifiedAt: user.emailVerifiedAt,
     isPremium: user.isPremium,
     createdAt: user.createdAt,

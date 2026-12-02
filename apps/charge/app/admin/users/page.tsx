@@ -10,6 +10,7 @@ import {
   verifyUserEmail,
   toggleUserPremium,
   deleteUser,
+  updateUserNickname,
   UpdateUserRoleRequest,
 } from '@/lib/api-client';
 import { Check, X, Star, Trash2, Shield, Search } from 'lucide-react';
@@ -247,6 +248,7 @@ function AdminUsersContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<UserRole | 'ALL'>('ALL');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [editingNickname, setEditingNickname] = useState<{ userId: string; value: string } | null>(null);
   
   const [changeRoleModal, setChangeRoleModal] = useState<{
     isOpen: boolean;
@@ -328,6 +330,21 @@ function AdminUsersContent() {
     },
     onError: (err: Error) => {
       setToast({ message: err.message || 'Failed to delete user', type: 'error' });
+      void setTimeout(() => setToast(null), 3000);
+    },
+  });
+
+  const updateNicknameMutation = useMutation({
+    mutationFn: ({ userId, nickname }: { userId: string; nickname: string | null }) =>
+      updateUserNickname(userId, nickname),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      setEditingNickname(null);
+      setToast({ message: 'Nickname updated successfully', type: 'success' });
+      void setTimeout(() => setToast(null), 3000);
+    },
+    onError: (err: Error) => {
+      setToast({ message: err.message || 'Failed to update nickname', type: 'error' });
       void setTimeout(() => setToast(null), 3000);
     },
   });
@@ -433,6 +450,7 @@ function AdminUsersContent() {
                 <thead className="bg-ink border-b border-line">
                   <tr>
                     <th className="text-left px-6 py-4 text-sm font-medium text-fog">Email</th>
+                    <th className="text-left px-6 py-4 text-sm font-medium text-fog">Nickname</th>
                     <th className="text-left px-6 py-4 text-sm font-medium text-fog">Role</th>
                     <th className="text-left px-6 py-4 text-sm font-medium text-fog">Status</th>
                     <th className="text-left px-6 py-4 text-sm font-medium text-fog">Premium</th>
@@ -458,6 +476,50 @@ function AdminUsersContent() {
                           )}
                           <span className="font-medium">{user.email}</span>
                         </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        {editingNickname?.userId === user.id ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={editingNickname.value}
+                              onChange={(e) =>
+                                setEditingNickname({ userId: user.id, value: e.target.value })
+                              }
+                              maxLength={80}
+                              className="px-2 py-1 text-sm bg-ink border border-line rounded focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
+                              autoFocus
+                            />
+                            <button
+                              onClick={() =>
+                                updateNicknameMutation.mutate({
+                                  userId: user.id,
+                                  nickname: editingNickname.value || null,
+                                })
+                              }
+                              disabled={updateNicknameMutation.isPending}
+                              className="px-2 py-1 text-xs bg-mint text-white rounded hover:bg-mint-deep transition-colors disabled:opacity-50"
+                            >
+                              Save
+                            </button>
+                            <button
+                              onClick={() => setEditingNickname(null)}
+                              disabled={updateNicknameMutation.isPending}
+                              className="px-2 py-1 text-xs bg-ink border border-line rounded hover:bg-surface transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() =>
+                              setEditingNickname({ userId: user.id, value: user.nickname || '' })
+                            }
+                            className="text-sm text-left hover:text-mint transition-colors"
+                          >
+                            {user.nickname || <span className="text-fog italic">Add nickname</span>}
+                          </button>
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <span
@@ -573,6 +635,9 @@ function AdminUsersContent() {
                     )}
                     <div className="flex-1 min-w-0">
                       <h3 className="font-medium truncate">{user.email}</h3>
+                      {user.nickname && (
+                        <p className="text-sm text-fog truncate">{user.nickname}</p>
+                      )}
                       <div className="flex items-center gap-2 mt-1">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${getRoleBadgeColor(

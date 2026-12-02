@@ -54,11 +54,13 @@ interface Harness {
   rejectVerification: jest.Mock;
   findAll: jest.Mock;
   search: jest.Mock;
+  getById: jest.Mock;
   updateStatus: jest.Mock;
   auditRecord: jest.Mock;
   auditList: jest.Mock;
   waitlistFindAll: jest.Mock;
   revokeAllForUser: jest.Mock;
+  usersRepository: Repository<any>;
 }
 
 function buildHarness(
@@ -127,10 +129,11 @@ function buildHarness(
 
   const findAll = jest.fn().mockResolvedValue([]);
   const search = jest.fn().mockResolvedValue({ items: [], total: 0 });
+  const getById = jest.fn().mockResolvedValue({ id: 'user-1', nickname: 'old-nickname' });
   const updateStatus = jest
     .fn()
     .mockResolvedValue({ before: UserStatus.ACTIVE, after: UserStatus.SUSPENDED });
-  const usersService = { findAll, search, updateStatus } as unknown as UsersService;
+  const usersService = { findAll, search, getById, updateStatus } as unknown as UsersService;
 
   const auditRecord = jest.fn().mockResolvedValue(undefined);
   const auditList = jest.fn().mockResolvedValue([]);
@@ -240,6 +243,7 @@ function buildHarness(
 
   const users = {
     count: jest.fn().mockResolvedValue(0),
+    save: jest.fn((user) => Promise.resolve(user)),
   } as unknown as Repository<any>;
 
   const pricingService = {
@@ -301,12 +305,14 @@ function buildHarness(
     rejectVerification,
     findAll,
     search,
+    getById,
     updateStatus,
     auditRecord,
     auditList,
     setVerificationEnabled,
     waitlistFindAll,
     revokeAllForUser,
+    usersRepository: users,
   };
 }
 
@@ -1045,6 +1051,52 @@ describe('AdminService.getMonthlyRevenue', () => {
     expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
       expect.stringContaining("interval '120 months'"),
     );
+  });
+});
+
+describe('AdminService.updateNickname', () => {
+  it('sets nickname and records audit event', async () => {
+    const harness = buildHarness();
+    const userId = 'user-1';
+    const newNickname = 'Big Joe';
+
+    const result = await harness.service.updateNickname(ADMIN_ID, userId, newNickname);
+
+    expect(harness.getById).toHaveBeenCalledWith(userId);
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(harness.usersRepository.save).toHaveBeenCalled();
+    const saveCall = (harness.usersRepository.save as jest.Mock).mock.calls[0][0];
+    expect(saveCall).toMatchObject({
+      id: userId,
+      nickname: newNickname,
+    });
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'user.update_nickname',
+        entityType: 'user',
+        entityId: userId,
+        before: { nickname: 'old-nickname' },
+        after: { nickname: newNickname },
+      }),
+    );
+    expect(result).toEqual({ nickname: newNickname });
+  });
+
+  it('allows setting nickname to null', async () => {
+    const harness = buildHarness();
+    const userId = 'user-1';
+
+    const result = await harness.service.updateNickname(ADMIN_ID, userId, null);
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(harness.usersRepository.save).toHaveBeenCalled();
+    const saveCall = (harness.usersRepository.save as jest.Mock).mock.calls[0][0];
+    expect(saveCall).toMatchObject({
+      id: userId,
+      nickname: null,
+    });
+    expect(result).toEqual({ nickname: null });
   });
 });
 

@@ -32,6 +32,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     status: UserStatus.ACTIVE,
     kycTier: KycTier.TIER_1,
     businessName: null,
+    nickname: null,
     bio: null,
     location: null,
     avatarKey: null,

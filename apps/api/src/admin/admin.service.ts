@@ -370,6 +370,31 @@ export class AdminService {
     return { before, after };
   }
 
+  async updateNickname(
+    actorId: string,
+    userId: string,
+    nickname: string | null,
+  ): Promise<{ nickname: string | null }> {
+    const correlationId = this.requestContext.correlationId();
+    const user = await this.usersService.getById(userId);
+
+    const beforeNickname = user.nickname;
+    user.nickname = nickname;
+    await this.users.save(user);
+
+    await this.auditService.record({
+      actorId,
+      action: 'user.update_nickname',
+      entityType: 'user',
+      entityId: userId,
+      before: { nickname: beforeNickname },
+      after: { nickname },
+      correlationId,
+    });
+
+    return { nickname };
+  }
+
   async verifyUserEmail(actorId: string, userId: string): Promise<{ emailVerifiedAt: Date }> {
     const correlationId = this.requestContext.correlationId();
     const user = await this.usersService.getById(userId);

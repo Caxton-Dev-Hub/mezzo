@@ -41,6 +41,9 @@ export class User {
   @Column({ name: 'business_name', type: 'varchar', length: 80, nullable: true })
   businessName!: string | null;
 
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  nickname!: string | null;
+
   @Column({ type: 'varchar', length: 280, nullable: true })
   bio!: string | null;
 

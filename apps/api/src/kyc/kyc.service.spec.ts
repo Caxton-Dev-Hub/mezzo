@@ -100,6 +100,7 @@ function buildUser(tier: KycTier): User {
     status: UserStatus.ACTIVE,
     kycTier: tier,
     businessName: null,
+    nickname: null,
     bio: null,
     location: null,
     avatarKey: null,

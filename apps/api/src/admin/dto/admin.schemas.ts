@@ -33,3 +33,9 @@ export const creditUserAccountSchema = z.object({
 });
 
 export type CreditUserAccountDto = z.infer<typeof creditUserAccountSchema>;
+
+export const updateUserNicknameSchema = z.object({
+  nickname: z.string().max(80).nullable(),
+});
+
+export type UpdateUserNicknameDto = z.infer<typeof updateUserNicknameSchema>;

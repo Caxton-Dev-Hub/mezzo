@@ -141,6 +141,7 @@ export const adminUserListItemResponseSchema = z.object({
   status: userStatusSchema,
   kycTier: kycTierSchema,
   isPremium: z.boolean(),
+  nickname: z.string().max(80).nullable().optional(),
   createdAt: z.coerce.date(),
 });
 
@@ -202,6 +203,7 @@ export const adminUserDetailResponseSchema = z.object({
   kycTier: kycTierSchema,
   phone: z.string().nullable(),
   businessName: z.string().nullable(),
+  nickname: z.string().max(80).nullable().optional(),
   emailVerifiedAt: z.coerce.date().nullable(),
   isPremium: z.boolean(),
   createdAt: z.coerce.date(),
