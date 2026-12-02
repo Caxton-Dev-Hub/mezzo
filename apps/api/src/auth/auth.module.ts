@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { EmailVerificationCode } from '../database/entities/email-verification-code.entity';
+import { PhoneVerificationCode } from '../database/entities/phone-verification-code.entity';
 import { PasswordResetToken } from '../database/entities/password-reset-token.entity';
 import { RefreshToken } from '../database/entities/refresh-token.entity';
 import { User } from '../database/entities/user.entity';
@@ -12,6 +13,7 @@ import { AuthService } from './auth.service';
 import { PasswordService } from './password.service';
 import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
+import { PhoneVerificationService } from './phone-verification.service';
 import { TokenService } from './token.service';
 import { GoogleTokenVerifier } from './google-token-verifier.service';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
@@ -27,10 +29,12 @@ import {
   EMAIL_VERIFICATION_MAILER,
   EmailVerificationMailer,
 } from './mailers/email-verification-mailer.interface';
+import { FakeSmsMailer } from './mailers/fake-sms-verification.mailer';
+import { PHONE_VERIFICATION_MAILER } from './mailers/phone-verification-mailer.interface';
 
 @Module({
   imports: [
-    ...persistenceFeature([User, RefreshToken, PasswordResetToken, EmailVerificationCode]),
+    ...persistenceFeature([User, RefreshToken, PasswordResetToken, EmailVerificationCode, PhoneVerificationCode]),
     JwtModule.register({}),
     UsersModule,
   ],
@@ -40,6 +44,7 @@ import {
     PasswordService,
     PasswordResetService,
     EmailVerificationService,
+    PhoneVerificationService,
     TokenService,
     GoogleTokenVerifier,
     AuthRateLimitGuard,
@@ -47,6 +52,7 @@ import {
     ResendPasswordResetMailer,
     FakeEmailVerificationMailer,
     ResendEmailVerificationMailer,
+    FakeSmsMailer,
     {
       provide: PASSWORD_RESET_MAILER,
       inject: [ConfigService, FakePasswordResetMailer, ResendPasswordResetMailer],
@@ -70,6 +76,10 @@ import {
         configService.get<string>('NOTIFICATION_EMAIL_PROVIDER') === 'resend'
           ? resendMailer
           : fakeMailer,
+    },
+    {
+      provide: PHONE_VERIFICATION_MAILER,
+      useExisting: FakeSmsMailer,
     },
   ],
   exports: [FakePasswordResetMailer, FakeEmailVerificationMailer, TokenService],

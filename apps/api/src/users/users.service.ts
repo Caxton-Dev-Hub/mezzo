@@ -161,6 +161,16 @@ export class UsersService {
     await this.usersRepository.save(user);
   }
 
+  async updatePhoneVerifiedAt(id: string, phoneVerifiedAt: Date): Promise<void> {
+    const user = await this.usersRepository.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    user.phoneVerifiedAt = phoneVerifiedAt;
+    await this.usersRepository.save(user);
+  }
+
   async updatePremiumStatus(id: string, isPremium: boolean): Promise<void> {
     const user = await this.usersRepository.findOne({ where: { id } });
     if (!user) {

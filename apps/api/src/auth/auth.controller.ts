@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } f
 import { AuthService } from './auth.service';
 import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
+import { PhoneVerificationService } from './phone-verification.service';
 import { Public } from '../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
@@ -22,6 +23,10 @@ import {
   VerifyEmailDto,
   resendVerificationSchema,
   ResendVerificationDto,
+  resendPhoneVerificationSchema,
+  ResendPhoneVerificationDto,
+  verifyPhoneSchema,
+  VerifyPhoneDto,
 } from './dto/auth.schemas';
 import { UserResponse } from '../users/dto/user-response';
 import { TokenPair } from './token.service';
@@ -33,6 +38,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly passwordResetService: PasswordResetService,
     private readonly emailVerificationService: EmailVerificationService,
+    private readonly phoneVerificationService: PhoneVerificationService,
     private readonly fakeMailer: FakeEmailVerificationMailer,
   ) {}
 
@@ -107,6 +113,24 @@ export class AuthController {
     @Body(new ZodValidationPipe(resendVerificationSchema)) dto: ResendVerificationDto,
   ): Promise<void> {
     return this.emailVerificationService.resend(dto);
+  }
+
+  @Public()
+  @UseGuards(AuthRateLimitGuard)
+  @Post('phone/resend')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resendPhoneVerification(
+    @Body(new ZodValidationPipe(resendPhoneVerificationSchema)) dto: ResendPhoneVerificationDto,
+  ): Promise<void> {
+    return this.phoneVerificationService.resend(dto);
+  }
+
+  @Public()
+  @UseGuards(AuthRateLimitGuard)
+  @Post('phone/verify')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  verifyPhone(@Body(new ZodValidationPipe(verifyPhoneSchema)) dto: VerifyPhoneDto): Promise<void> {
+    return this.phoneVerificationService.verify(dto);
   }
 
   @Public()

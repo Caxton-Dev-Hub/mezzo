@@ -53,6 +53,19 @@ export const resendVerificationSchema = z.object({
 
 export type ResendVerificationDto = z.infer<typeof resendVerificationSchema>;
 
+export const resendPhoneVerificationSchema = z.object({
+  phone: z.string().min(1),
+});
+
+export type ResendPhoneVerificationDto = z.infer<typeof resendPhoneVerificationSchema>;
+
+export const verifyPhoneSchema = z.object({
+  phone: z.string().min(1),
+  code: z.string().length(6),
+});
+
+export type VerifyPhoneDto = z.infer<typeof verifyPhoneSchema>;
+
 export const tokenPairSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),

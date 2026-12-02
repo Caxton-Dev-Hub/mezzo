@@ -105,6 +105,7 @@ describe('TokenService', () => {
     location: null,
     avatarKey: null,
     emailVerifiedAt: null,
+    phoneVerifiedAt: null,
     isPremium: false,
     createdAt: new Date(),
     updatedAt: new Date(),

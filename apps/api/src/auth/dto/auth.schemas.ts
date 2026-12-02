@@ -15,4 +15,8 @@ export {
   type VerifyEmailDto,
   resendVerificationSchema,
   type ResendVerificationDto,
+  resendPhoneVerificationSchema,
+  type ResendPhoneVerificationDto,
+  verifyPhoneSchema,
+  type VerifyPhoneDto,
 } from '@mezzo/shared-types';
