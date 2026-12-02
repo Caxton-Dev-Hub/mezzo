@@ -54,16 +54,37 @@ export function ProfilePhotoUpload({ currentPhotoUrl, onUploadComplete }: Profil
       });
 
       // Step 2: Upload directly to S3
-      const uploadResponse = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          'Content-Type': file.type,
-        },
-      });
+      let uploadResponse: Response;
+      try {
+        uploadResponse = await fetch(uploadUrl, {
+          method: 'PUT',
+          body: file,
+          headers: {
+            'Content-Type': file.type,
+          },
+        });
+      } catch (fetchError) {
+        // Network error or CORS failure
+        if (fetchError instanceof TypeError) {
+          throw new Error(
+            'Upload failed: Could not reach the storage server. This may be a CORS or connectivity issue.'
+          );
+        }
+        throw fetchError;
+      }
 
       if (!uploadResponse.ok) {
-        throw new Error('Failed to upload image');
+        // Extract response details for debugging
+        let errorDetail = `${uploadResponse.status} ${uploadResponse.statusText}`;
+        try {
+          const responseText = await uploadResponse.text();
+          if (responseText) {
+            errorDetail += `: ${responseText}`;
+          }
+        } catch {
+          // Response body unreadable, use status only
+        }
+        throw new Error(`Upload failed: ${errorDetail}`);
       }
 
       // Step 3: Confirm upload with backend
