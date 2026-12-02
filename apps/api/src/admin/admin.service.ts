@@ -811,7 +811,7 @@ export class AdminService {
       .addSelect('COUNT(*)', 'transactionCount')
       .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
       .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-      .andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE - interval \':months months\')', { months })
+      .andWhere(`entry.created_at >= date_trunc('month', CURRENT_DATE - interval '${months} months')`)
       .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM\')')
       .addGroupBy('entry.currency')
       .orderBy('month', 'DESC')

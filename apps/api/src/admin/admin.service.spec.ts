@@ -910,3 +910,94 @@ describe('AdminService.updatePricing', () => {
   });
 });
 
+describe('AdminService.getMonthlyRevenue', () => {
+  it('queries monthly revenue with correct interval calculation', async () => {
+    const harness = buildHarness();
+    const mockQueryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      addGroupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([
+        {
+          month: '2024-01',
+          revenueAmount: '50000',
+          revenueCurrency: 'NGN',
+          transactionCount: '10',
+        },
+        {
+          month: '2024-02',
+          revenueAmount: '75000',
+          revenueCurrency: 'NGN',
+          transactionCount: '15',
+        },
+      ]),
+    };
+
+    const ledgerEntries = (harness.service as any).ledgerEntries;
+    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+
+    const result = await harness.service.getMonthlyRevenue(6);
+
+    // Verify the query was built correctly
+    expect(ledgerEntries.createQueryBuilder).toHaveBeenCalledWith('entry');
+    expect(mockQueryBuilder.innerJoin).toHaveBeenCalledWith('entry.account', 'account');
+    expect(mockQueryBuilder.where).toHaveBeenCalledWith('account.type = :type', {
+      type: 'RENTAL_REVENUE',
+    });
+    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith('entry.direction = :direction', {
+      direction: 'CREDIT',
+    });
+    // The fix: verify that the interval is calculated with template literal, not parameterized
+    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining("interval '6 months'"),
+    );
+
+    // Verify the result is properly transformed
+    expect(result).toEqual([
+      {
+        month: '2024-01',
+        revenueAmount: 50000,
+        revenueCurrency: 'NGN',
+        transactionCount: 10,
+      },
+      {
+        month: '2024-02',
+        revenueAmount: 75000,
+        revenueCurrency: 'NGN',
+        transactionCount: 15,
+      },
+    ]);
+  });
+
+  it('defaults to 12 months when no parameter provided', async () => {
+    const harness = buildHarness();
+    const mockQueryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      addGroupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+
+    const ledgerEntries = (harness.service as any).ledgerEntries;
+    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+
+    await harness.service.getMonthlyRevenue();
+
+    // Verify default 12 months is used
+    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining("interval '12 months'"),
+    );
+  });
+});
+
+

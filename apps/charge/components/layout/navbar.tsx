@@ -75,7 +75,7 @@ export function Navbar() {
                   href="/admin/dashboard"
                   className="text-sm font-medium hover:text-mint transition-colors"
                 >
-                  Dashboard
+                  Financial Dashboard
                 </Link>
                 <Link
                   href="/admin/powerbanks"
@@ -175,7 +175,7 @@ export function Navbar() {
                   onClick={closeMenu}
                   className="block text-sm font-medium hover:text-mint transition-colors py-2"
                 >
-                  Dashboard
+                  Financial Dashboard
                 </Link>
                 <Link
                   href="/admin/powerbanks"
