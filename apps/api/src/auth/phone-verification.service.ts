@@ -64,13 +64,91 @@ export class PhoneVerificationService {
   }
 
   async resend(dto: ResendPhoneVerificationDto): Promise<void> {
-    const user = await this.users.findOne({ where: { phone: dto.phone } });
+    // Try to find user by phone first
+    let user = await this.users.findOne({ where: { phone: dto.phone } });
 
-    if (!user || user.phoneVerifiedAt) {
+    // If not found by phone, this might be their first verification attempt
+    // The endpoint should be called with authentication, but for now we'll log a warning
+    if (!user) {
+      this.logger.warn(
+        `No user found with phone ${dto.phone}. User must set phone number before verification.`,
+      );
+      return;
+    }
+
+    if (user.phoneVerifiedAt) {
+      this.logger.debug(`Phone ${dto.phone} already verified, skipping resend`);
       return;
     }
 
     await this.sendCode(user);
+  }
+
+  /**
+   * Resend verification code for authenticated user.
+   * Updates user's phone number if changed.
+   */
+  async resendForUser(userId: string, phone: string): Promise<void> {
+    const user = await this.users.findOne({ where: { id: userId } });
+
+    if (!user) {
+      this.logger.warn(`User ${userId} not found`);
+      return;
+    }
+
+    if (user.phoneVerifiedAt) {
+      this.logger.debug(`User ${userId} phone already verified, skipping resend`);
+      return;
+    }
+
+    // Update phone number if different or not set
+    if (user.phone !== phone) {
+      this.logger.log(`Updating user ${userId} phone from ${user.phone} to ${phone}`);
+      user.phone = phone;
+      // Reset verification status when phone changes
+      user.phoneVerifiedAt = null;
+      await this.users.save(user);
+    }
+
+    await this.sendCode(user);
+  }
+
+  /**
+   * Verify phone code for authenticated user.
+   */
+  async verifyForUser(userId: string, code: string): Promise<void> {
+    const user = await this.users.findOne({ where: { id: userId } });
+
+    if (!user) {
+      throw new InvalidVerificationCodeError();
+    }
+
+    if (user.phoneVerifiedAt) {
+      this.logger.debug(`User ${userId} phone already verified`);
+      return;
+    }
+
+    const record = await this.codes.findOne({ where: { userId: user.id } });
+    const maxAttempts = this.configService.getOrThrow<number>('PHONE_VERIFICATION_MAX_ATTEMPTS');
+
+    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new InvalidVerificationCodeError();
+    }
+
+    if (record.codeHash !== this.hashCode(code)) {
+      record.attempts += 1;
+      if (record.attempts >= maxAttempts) {
+        record.usedAt = new Date();
+      }
+      await this.codes.save(record);
+      throw new InvalidVerificationCodeError();
+    }
+
+    record.usedAt = new Date();
+    await this.codes.save(record);
+
+    user.phoneVerifiedAt = new Date();
+    await this.users.save(user);
   }
 
   async verify(dto: VerifyPhoneDto): Promise<void> {

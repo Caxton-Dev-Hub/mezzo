@@ -5,10 +5,17 @@ import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { getAvailablePowerbanks, getWalletBalance } from '@/lib/api-client';
 import type { PowerbankDto } from '@/lib/api-client';
-import { Battery, MapPin, Store, AlertCircle, Package, Wallet } from 'lucide-react';
+import { Battery, MapPin, Store, AlertCircle, Package, Wallet, QrCode, List } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { QRScanner } from '@/components/qr-scanner';
 
 function BrowseContent() {
+  const router = useRouter();
+  const [showScanner, setShowScanner] = useState(false);
+  const [selectedShop, setSelectedShop] = useState<{ shopId: string; powerbanks: PowerbankDto[] } | null>(null);
+  
   const { data: powerbanksData, isLoading } = useQuery({
     queryKey: ['available-powerbanks'],
     queryFn: () => getAvailablePowerbanks(),
@@ -36,6 +43,27 @@ function BrowseContent() {
   }, {} as Record<string, { shopId: string; powerbanks: PowerbankDto[] }>);
 
   const shops = powerbanksByShop ? Object.values(powerbanksByShop) : [];
+
+  const handleQRScan = (result: string) => {
+    // Extract powerbank number or ID from the scanned URL
+    try {
+      const url = new URL(result);
+      const pb = url.searchParams.get('pb');
+      const powerbankId = url.searchParams.get('powerbank');
+      
+      if (pb || powerbankId) {
+        const param = pb ? `pb=${pb}` : `powerbank=${powerbankId}`;
+        router.push(`/scan?${param}`);
+      } else {
+        alert('Invalid QR code - no powerbank identifier found');
+      }
+    } catch {
+      // If not a URL, might be just the powerbank number
+      if (result) {
+        router.push(`/scan?pb=${result}`);
+      }
+    }
+  };
 
   return (
     <div className="min-h-screen bg-shadow text-vellum">
@@ -70,13 +98,45 @@ function BrowseContent() {
               </p>
               <ol className="list-decimal list-inside space-y-1 text-blue-300/80">
                 <li>Check availability at shops below</li>
-                <li>Visit the shop with available powerbanks</li>
-                <li>Scan the QR code on the powerbank you want to rent</li>
+                <li>Select a specific powerbank or scan a QR code</li>
                 <li>Complete payment and start your rental</li>
               </ol>
             </div>
           </div>
         </div>
+
+        {/* QR Scanner Section */}
+        {showScanner && (
+          <div className="mb-8">
+            <div className="bg-surface rounded-xl p-6 shadow-card border border-line">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-display">Scan Powerbank QR Code</h2>
+                <button
+                  onClick={() => setShowScanner(false)}
+                  className="text-fog hover:text-vellum transition-colors"
+                >
+                  Close Scanner
+                </button>
+              </div>
+              <QRScanner 
+                onScan={handleQRScan}
+                onError={(error) => console.error('QR Scanner error:', error)}
+              />
+            </div>
+          </div>
+        )}
+
+        {!showScanner && (
+          <div className="mb-8">
+            <button
+              onClick={() => setShowScanner(true)}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium shadow-mint"
+            >
+              <QrCode className="w-5 h-5" />
+              Scan QR Code to Rent
+            </button>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="text-center py-12">
@@ -152,12 +212,37 @@ function BrowseContent() {
                   </div>
 
                   {/* Action */}
-                  <Link
-                    href="/scan"
-                    className="block w-full px-4 py-3 text-center bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium"
-                  >
-                    Visit & Scan to Rent
-                  </Link>
+                  <div className="space-y-2">
+                    {/* Dropdown to select specific powerbank */}
+                    <div>
+                      <label className="block text-xs text-fog mb-1">Select Powerbank</label>
+                      <select
+                        className="w-full px-3 py-2 bg-ink border border-line rounded-lg text-sm focus:outline-none focus:border-mint/50 transition-colors"
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            router.push(`/scan?pb=${e.target.value}`);
+                          }
+                        }}
+                        defaultValue=""
+                      >
+                        <option value="" disabled>Choose a powerbank...</option>
+                        {shop.powerbanks.map((pb) => (
+                          <option key={pb.id} value={pb.number}>
+                            Powerbank #{pb.number}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    {/* Quick rent first available */}
+                    <button
+                      onClick={() => router.push(`/scan?pb=${shop.powerbanks[0].number}`)}
+                      className="w-full px-4 py-3 bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium flex items-center justify-center gap-2"
+                    >
+                      <Battery className="w-4 h-4" />
+                      Rent First Available
+                    </button>
+                  </div>
                 </div>
               );
             })}

@@ -497,7 +497,7 @@ export async function getProfile(): Promise<ProfileResponse> {
 }
 
 export async function getAvailablePowerbanks(): Promise<PowerbankListResponse> {
-  return fetchApi<PowerbankListResponse>('/powerbanks?status=AVAILABLE');
+  return fetchApi<PowerbankListResponse>('/powerbanks/available');
 }
 
 export async function getPowerbanks(shopId?: string): Promise<PowerbankListResponse> {

@@ -115,22 +115,22 @@ export class AuthController {
     return this.emailVerificationService.resend(dto);
   }
 
-  @Public()
-  @UseGuards(AuthRateLimitGuard)
   @Post('phone/resend')
   @HttpCode(HttpStatus.NO_CONTENT)
-  resendPhoneVerification(
+  async resendPhoneVerification(
+    @CurrentUser() user: JwtPayload,
     @Body(new ZodValidationPipe(resendPhoneVerificationSchema)) dto: ResendPhoneVerificationDto,
   ): Promise<void> {
-    return this.phoneVerificationService.resend(dto);
+    return this.phoneVerificationService.resendForUser(user.sub, dto.phone);
   }
 
-  @Public()
-  @UseGuards(AuthRateLimitGuard)
   @Post('phone/verify')
   @HttpCode(HttpStatus.NO_CONTENT)
-  verifyPhone(@Body(new ZodValidationPipe(verifyPhoneSchema)) dto: VerifyPhoneDto): Promise<void> {
-    return this.phoneVerificationService.verify(dto);
+  async verifyPhone(
+    @CurrentUser() user: JwtPayload,
+    @Body(new ZodValidationPipe(verifyPhoneSchema)) dto: VerifyPhoneDto,
+  ): Promise<void> {
+    return this.phoneVerificationService.verifyForUser(user.sub, dto.code);
   }
 
   @Public()
