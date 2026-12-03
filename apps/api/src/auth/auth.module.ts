@@ -30,7 +30,12 @@ import {
   EmailVerificationMailer,
 } from './mailers/email-verification-mailer.interface';
 import { FakeSmsMailer } from './mailers/fake-sms-verification.mailer';
-import { PHONE_VERIFICATION_MAILER } from './mailers/phone-verification-mailer.interface';
+import { TermiiSmsMailer } from './mailers/termii-sms.mailer';
+import { TwilioSmsMailer } from './mailers/twilio-sms.mailer';
+import {
+  PHONE_VERIFICATION_MAILER,
+  PhoneVerificationMailer,
+} from './mailers/phone-verification-mailer.interface';
 
 @Module({
   imports: [
@@ -53,6 +58,8 @@ import { PHONE_VERIFICATION_MAILER } from './mailers/phone-verification-mailer.i
     FakeEmailVerificationMailer,
     ResendEmailVerificationMailer,
     FakeSmsMailer,
+    TermiiSmsMailer,
+    TwilioSmsMailer,
     {
       provide: PASSWORD_RESET_MAILER,
       inject: [ConfigService, FakePasswordResetMailer, ResendPasswordResetMailer],
@@ -79,7 +86,24 @@ import { PHONE_VERIFICATION_MAILER } from './mailers/phone-verification-mailer.i
     },
     {
       provide: PHONE_VERIFICATION_MAILER,
-      useExisting: FakeSmsMailer,
+      inject: [ConfigService, FakeSmsMailer, TermiiSmsMailer, TwilioSmsMailer],
+      useFactory: (
+        configService: ConfigService,
+        fakeMailer: FakeSmsMailer,
+        termiiMailer: TermiiSmsMailer,
+        twilioMailer: TwilioSmsMailer,
+      ): PhoneVerificationMailer => {
+        const provider = configService.get<string>('SMS_PROVIDER');
+        
+        switch (provider) {
+          case 'termii':
+            return termiiMailer;
+          case 'twilio':
+            return twilioMailer;
+          default:
+            return fakeMailer;
+        }
+      },
     },
   ],
   exports: [FakePasswordResetMailer, FakeEmailVerificationMailer, TokenService],
