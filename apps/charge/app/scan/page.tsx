@@ -93,7 +93,7 @@ function ScanContent() {
         shopId: powerbankData.shopId,
         customerEmail: user.email,
       });
-      router.push('/dashboard/rentals');
+      router.push('/dashboard');
     } catch (err) {
       // Check if this is a phone verification error
       if (err instanceof ApiError && err.status === 403) {

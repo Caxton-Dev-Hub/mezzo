@@ -28,7 +28,7 @@ function DashboardContent() {
     ? parseFloat(walletData.available.amount) / 100 
     : 0;
 
-  const activeRental = data?.rentals.find((r) => r.status === 'ACTIVE' || r.status === 'OVERDUE');
+  const activeRentals = data?.rentals.filter((r) => r.status === 'ACTIVE' || r.status === 'OVERDUE') || [];
   const recentRentals = data?.rentals.filter((r) => r.status === 'RETURNED').slice(0, 5) || [];
 
   return (
@@ -76,13 +76,17 @@ function DashboardContent() {
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             <section>
-              <h2 className="text-2xl font-display mb-4">Active Rental</h2>
+              <h2 className="text-2xl font-display mb-4">Active Rentals</h2>
               {isLoading ? (
                 <div className="bg-surface rounded-xl p-8 text-center text-fog shadow-card">
                   Loading...
                 </div>
-              ) : activeRental ? (
-                <RentalCard rental={activeRental} />
+              ) : activeRentals.length > 0 ? (
+                <div className="space-y-4">
+                  {activeRentals.map((rental) => (
+                    <RentalCard key={rental.id} rental={rental} />
+                  ))}
+                </div>
               ) : (
                 <div className="bg-surface rounded-xl p-8 text-center shadow-card">
                   <p className="text-fog mb-4">You don&apos;t have any active rentals</p>

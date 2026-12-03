@@ -5,16 +5,20 @@ import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { getAvailablePowerbanks, getWalletBalance } from '@/lib/api-client';
 import type { PowerbankDto } from '@/lib/api-client';
-import { Battery, MapPin, Store, AlertCircle, Package, Wallet, QrCode, List } from 'lucide-react';
+import { Battery, MapPin, Store, AlertCircle, Package, Wallet, QrCode, CheckSquare, Square } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { QRScanner } from '@/components/qr-scanner';
+import { checkout } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth';
 
 function BrowseContent() {
   const router = useRouter();
   const [showScanner, setShowScanner] = useState(false);
-  const [selectedShop, setSelectedShop] = useState<{ shopId: string; powerbanks: PowerbankDto[] } | null>(null);
+  const [selectedPowerbanks, setSelectedPowerbanks] = useState<string[]>([]); // Array of powerbank IDs
+  const [bulkRenting, setBulkRenting] = useState(false);
+  const { user } = useAuth();
   
   const { data: powerbanksData, isLoading } = useQuery({
     queryKey: ['available-powerbanks'],
@@ -62,6 +66,48 @@ function BrowseContent() {
       if (result) {
         router.push(`/scan?pb=${result}`);
       }
+    }
+  };
+
+  const togglePowerbankSelection = (powerbankId: string) => {
+    setSelectedPowerbanks(prev => 
+      prev.includes(powerbankId) 
+        ? prev.filter(id => id !== powerbankId)
+        : [...prev, powerbankId]
+    );
+  };
+
+  const handleBulkRent = async () => {
+    if (selectedPowerbanks.length === 0) {
+      alert('Please select at least one powerbank');
+      return;
+    }
+
+    if (!user?.email) {
+      router.push('/login?redirectTo=/browse');
+      return;
+    }
+
+    setBulkRenting(true);
+    
+    try {
+      const allPowerbanks = powerbanksData?.items || [];
+      const selectedPowerbankData = allPowerbanks.filter(pb => selectedPowerbanks.includes(pb.id));
+      
+      // Rent each powerbank sequentially
+      for (const pb of selectedPowerbankData) {
+        await checkout({
+          powerbankId: pb.id,
+          shopId: pb.shopId,
+          customerEmail: user.email,
+        });
+      }
+      
+      // Success! Redirect to dashboard
+      router.push('/dashboard');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to rent powerbanks');
+      setBulkRenting(false);
     }
   };
 
@@ -153,6 +199,8 @@ function BrowseContent() {
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {shops.map((shop) => {
               const availableCount = shop.powerbanks.length;
+              const selectedInThisShop = shop.powerbanks.filter(pb => selectedPowerbanks.includes(pb.id));
+              const selectedCount = selectedInThisShop.length;
               
               return (
                 <div
@@ -194,8 +242,14 @@ function BrowseContent() {
                       {shop.powerbanks.slice(0, 5).map((pb) => (
                         <div
                           key={pb.id}
-                          className="flex items-center gap-2 text-sm bg-ink rounded px-3 py-2"
+                          onClick={() => togglePowerbankSelection(pb.id)}
+                          className="flex items-center gap-2 text-sm bg-ink rounded px-3 py-2 cursor-pointer hover:bg-ink/70 transition-colors"
                         >
+                          {selectedPowerbanks.includes(pb.id) ? (
+                            <CheckSquare className="w-4 h-4 text-mint flex-shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-fog flex-shrink-0" />
+                          )}
                           <Battery className="w-4 h-4 text-mint" />
                           <span className="text-fog">Powerbank #{pb.number}</span>
                           <span className="ml-auto text-xs text-mint font-medium">
@@ -213,35 +267,73 @@ function BrowseContent() {
 
                   {/* Action */}
                   <div className="space-y-2">
-                    {/* Dropdown to select specific powerbank */}
-                    <div>
-                      <label className="block text-xs text-fog mb-1">Select Powerbank</label>
-                      <select
-                        className="w-full px-3 py-2 bg-ink border border-line rounded-lg text-sm focus:outline-none focus:border-mint/50 transition-colors"
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            router.push(`/scan?pb=${e.target.value}`);
-                          }
-                        }}
-                        defaultValue=""
-                      >
-                        <option value="" disabled>Choose a powerbank...</option>
-                        {shop.powerbanks.map((pb) => (
-                          <option key={pb.id} value={pb.number}>
-                            Powerbank #{pb.number}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    
-                    {/* Quick rent first available */}
-                    <button
-                      onClick={() => router.push(`/scan?pb=${shop.powerbanks[0].number}`)}
-                      className="w-full px-4 py-3 bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium flex items-center justify-center gap-2"
-                    >
-                      <Battery className="w-4 h-4" />
-                      Rent First Available
-                    </button>
+                    {selectedCount > 0 ? (
+                      <div className="bg-mint/10 border border-mint/30 rounded-lg p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs text-fog">
+                            {selectedCount} powerbank{selectedCount > 1 ? 's' : ''} selected
+                          </span>
+                          <button
+                            onClick={() => {
+                              const idsToRemove = selectedInThisShop.map(pb => pb.id);
+                              setSelectedPowerbanks(prev => prev.filter(id => !idsToRemove.includes(id)));
+                            }}
+                            className="text-xs text-fog hover:text-vellum transition-colors"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                        <button
+                          onClick={handleBulkRent}
+                          disabled={bulkRenting}
+                          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-mint text-shadow rounded-lg hover:bg-mint/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
+                        >
+                          {bulkRenting ? (
+                            <>
+                              <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white"></div>
+                              Renting...
+                            </>
+                          ) : (
+                            <>
+                              <CheckSquare className="w-4 h-4" />
+                              Rent {selectedCount} Selected (₦{(selectedCount * 600).toLocaleString()})
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Dropdown to select specific powerbank */}
+                        <div>
+                          <label className="block text-xs text-fog mb-1">Select Powerbank</label>
+                          <select
+                            className="w-full px-3 py-2 bg-ink border border-line rounded-lg text-sm focus:outline-none focus:border-mint/50 transition-colors"
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                router.push(`/scan?pb=${e.target.value}`);
+                              }
+                            }}
+                            defaultValue=""
+                          >
+                            <option value="" disabled>Choose a powerbank...</option>
+                            {shop.powerbanks.map((pb) => (
+                              <option key={pb.id} value={pb.number}>
+                                Powerbank #{pb.number}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        
+                        {/* Quick rent first available */}
+                        <button
+                          onClick={() => router.push(`/scan?pb=${shop.powerbanks[0].number}`)}
+                          className="w-full px-4 py-3 bg-mint text-shadow rounded-lg hover:bg-mint/90 transition-colors font-medium flex items-center justify-center gap-2"
+                        >
+                          <Battery className="w-4 h-4" />
+                          Rent First Available
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
