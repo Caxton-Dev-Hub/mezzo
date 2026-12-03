@@ -4,6 +4,8 @@ import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
 import { PhoneVerificationService } from './phone-verification.service';
 import { Public } from '../common/decorators/public.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
 import {
@@ -118,19 +120,19 @@ export class AuthController {
   @Post('phone/resend')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resendPhoneVerification(
-    @CurrentUser() user: JwtPayload,
+    @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(resendPhoneVerificationSchema)) dto: ResendPhoneVerificationDto,
   ): Promise<void> {
-    return this.phoneVerificationService.resendForUser(user.sub, dto.phone);
+    return this.phoneVerificationService.resendForUser(user.id, dto.phone);
   }
 
   @Post('phone/verify')
   @HttpCode(HttpStatus.NO_CONTENT)
   async verifyPhone(
-    @CurrentUser() user: JwtPayload,
+    @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(verifyPhoneSchema)) dto: VerifyPhoneDto,
   ): Promise<void> {
-    return this.phoneVerificationService.verifyForUser(user.sub, dto.code);
+    return this.phoneVerificationService.verifyForUser(user.id, dto.code);
   }
 
   @Public()
