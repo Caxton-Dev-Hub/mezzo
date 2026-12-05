@@ -13,12 +13,12 @@ export function RentalCard({ rental }: RentalCardProps) {
   const hoursRemaining = Math.max(0, Math.floor((dueDate.getTime() - now.getTime()) / (1000 * 60 * 60)));
   const isOverdue = now > dueDate && rental.status === 'ACTIVE';
 
-  const totalAmount = parseFloat(rental.totalChargedAmount);
+  const totalAmount = parseFloat(rental.totalChargedAmount) / 100; // Convert kobo to naira
   const formattedTotal = totalAmount.toLocaleString('en-NG', {
     style: 'currency',
     currency: rental.totalChargedCurrency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 
   return (

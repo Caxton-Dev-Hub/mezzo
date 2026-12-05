@@ -7,10 +7,12 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatCurrency(amount: string | number, currency: string = 'NGN'): string {
   const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-  return numAmount.toLocaleString('en-NG', {
+  // Convert kobo to naira by dividing by 100
+  const nairaAmount = numAmount / 100;
+  return nairaAmount.toLocaleString('en-NG', {
     style: 'currency',
     currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
