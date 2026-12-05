@@ -82,7 +82,7 @@ function formatTransactionDate(dateValue: Date | string): string {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-  } catch (error) {
+  } catch {
     return 'Invalid Date';
   }
 }
