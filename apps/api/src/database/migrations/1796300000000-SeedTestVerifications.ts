@@ -6,6 +6,13 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  */
 export class SeedTestVerifications1796300000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Skip in production - this is development seed data only
+    const nodeEnv = process.env.NODE_ENV || 'development';
+    if (nodeEnv === 'production') {
+      console.log('⏭️  Skipping test verifications seed in production environment');
+      return;
+    }
+
     console.log('Seeding test user verifications...');
 
     const now = new Date().toISOString();

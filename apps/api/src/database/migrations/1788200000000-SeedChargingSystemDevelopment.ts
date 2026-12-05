@@ -14,6 +14,13 @@ export class SeedChargingSystemDevelopment1788200000000 implements MigrationInte
   name = 'SeedChargingSystemDevelopment1788200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Skip in production - this is development seed data only
+    const nodeEnv = process.env.NODE_ENV || 'development';
+    if (nodeEnv === 'production') {
+      console.log('⏭️  Skipping development seed in production environment');
+      return;
+    }
+
     const now = new Date().toISOString();
 
     // 1. Create test users (admin, staff, regular users)

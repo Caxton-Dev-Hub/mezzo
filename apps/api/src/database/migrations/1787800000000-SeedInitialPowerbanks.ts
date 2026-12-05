@@ -2,6 +2,13 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class SeedInitialPowerbanks1787800000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Skip in production - this is development seed data only
+    const nodeEnv = process.env.NODE_ENV || 'development';
+    if (nodeEnv === 'production') {
+      console.log('⏭️  Skipping initial powerbanks seed in production environment');
+      return;
+    }
+
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const shops: Array<{ id: string }> = await queryRunner.query('SELECT id FROM shops LIMIT 1');
     
