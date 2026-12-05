@@ -654,15 +654,16 @@ export interface UpdatePricingRequest {
   max_overage_amount: number;
   rental_duration_ms: number;
   effective_from: string;
+  reason: string;
 }
 
 export async function getChargePricing(): Promise<PricingResponse> {
-  return fetchApi<PricingResponse>('/admin/pricing');
+  return fetchApi<PricingResponse>('/admin/charge/pricing');
 }
 
 export async function updateChargePricing(data: UpdatePricingRequest): Promise<PricingResponse> {
-  return fetchApi<PricingResponse>('/admin/pricing', {
-    method: 'POST',
+  return fetchApi<PricingResponse>('/admin/charge/pricing', {
+    method: 'PUT',
     body: JSON.stringify(data),
   });
 }

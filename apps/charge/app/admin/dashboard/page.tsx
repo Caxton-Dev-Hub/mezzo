@@ -67,6 +67,26 @@ function formatDay(dateStr: string): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+function formatTransactionDate(dateValue: Date | string): string {
+  if (!dateValue) return 'Invalid Date';
+  
+  try {
+    const date = typeof dateValue === 'string' ? new Date(dateValue) : dateValue;
+    
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      return 'Invalid Date';
+    }
+    
+    return date.toLocaleString('en-NG', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  } catch (error) {
+    return 'Invalid Date';
+  }
+}
+
 interface StatCardProps {
   title: string;
   value: string | number;
@@ -110,6 +130,7 @@ function PricingTab({ setToast }: PricingTabProps) {
   const [maxOverage, setMaxOverage] = useState('');
   const [rentalDuration, setRentalDuration] = useState('');
   const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const { data: pricing, isLoading } = useQuery({
@@ -119,10 +140,21 @@ function PricingTab({ setToast }: PricingTabProps) {
 
   const updateMutation = useMutation({
     mutationFn: (data: UpdatePricingRequest) => updateChargePricing(data),
-    onSuccess: () => {
+    onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: ['pricing'] });
       setIsEditing(false);
-      setToast({ message: 'Pricing updated successfully!', type: 'success' });
+      
+      const effectiveDate = new Date(data.effective_from);
+      const now = new Date();
+      
+      if (effectiveDate <= now) {
+        setToast({ message: 'Pricing updated and is now active!', type: 'success' });
+      } else {
+        setToast({ 
+          message: `Pricing saved. Will take effect on ${effectiveDate.toLocaleString('en-NG')}`, 
+          type: 'success' 
+        });
+      }
       setTimeout(() => setToast(null), 5000);
     },
     onError: (err: Error) => {
@@ -139,9 +171,11 @@ function PricingTab({ setToast }: PricingTabProps) {
       setMaxOverage(koboPriceToNaira(pricing.max_overage_amount).toString());
       setRentalDuration(pricing.rental_duration_ms.toString());
       
-      // Set effective_from to current time by default
+      // Set effective_from to NOW (makes pricing immediately active)
       const now = new Date();
       setEffectiveFrom(now.toISOString().slice(0, 16));
+      
+      setReason('');
     }
     setIsEditing(true);
     setErrors({});
@@ -170,6 +204,11 @@ function PricingTab({ setToast }: PricingTabProps) {
       newErrors.maxOverage = 'Max overage must be a non-negative number';
     }
 
+    // Validate max overage >= hourly overage
+    if (maxOverageNum < hourlyOverageNum) {
+      newErrors.maxOverage = 'Maximum overage must be greater than or equal to hourly overage';
+    }
+
     const rentalDurationNum = Number(rentalDuration);
     if (!rentalDuration || isNaN(rentalDurationNum) || rentalDurationNum <= 0) {
       newErrors.rentalDuration = 'Rental duration must be a positive number';
@@ -177,6 +216,12 @@ function PricingTab({ setToast }: PricingTabProps) {
 
     if (!effectiveFrom) {
       newErrors.effectiveFrom = 'Effective date is required';
+    }
+
+    if (!reason || reason.trim().length < 10) {
+      newErrors.reason = 'Reason must be at least 10 characters';
+    } else if (reason.trim().length > 500) {
+      newErrors.reason = 'Reason cannot exceed 500 characters';
     }
 
     setErrors(newErrors);
@@ -193,6 +238,7 @@ function PricingTab({ setToast }: PricingTabProps) {
       max_overage_amount: nairaPriceToKobo(Number(maxOverage)),
       rental_duration_ms: Number(rentalDuration),
       effective_from: new Date(effectiveFrom).toISOString(),
+      reason: reason.trim(),
     };
 
     updateMutation.mutate(data);
@@ -423,6 +469,30 @@ function PricingTab({ setToast }: PricingTabProps) {
               {errors.effectiveFrom && (
                 <p className="mt-1 text-sm text-red-500">{errors.effectiveFrom}</p>
               )}
+              <p className="mt-1 text-xs text-fog">
+                Set to current time for immediate activation, or future date for scheduled pricing
+              </p>
+            </div>
+
+            {/* Reason */}
+            <div>
+              <label htmlFor="reason" className="block text-sm font-medium mb-2">
+                Reason for Price Change
+              </label>
+              <textarea
+                id="reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent resize-none"
+                placeholder="Explain why pricing is being updated..."
+              />
+              {errors.reason && (
+                <p className="mt-1 text-sm text-red-500">{errors.reason}</p>
+              )}
+              <p className="mt-1 text-xs text-fog">
+                {reason.length}/500 characters (minimum 10)
+              </p>
             </div>
 
             {/* Error Message */}
@@ -457,31 +527,6 @@ function PricingTab({ setToast }: PricingTabProps) {
           </div>
         </div>
       )}
-
-      {/* Quick Reference */}
-      <div className="mt-8 bg-surface rounded-xl p-6 shadow-card border border-line">
-        <h3 className="text-lg font-display mb-4">Quick Reference</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div>
-            <p className="text-fog mb-2">Common Durations:</p>
-            <ul className="space-y-1 text-fog">
-              <li>• 1 hour = 3,600,000 ms</li>
-              <li>• 12 hours = 43,200,000 ms</li>
-              <li>• 24 hours = 86,400,000 ms</li>
-              <li>• 48 hours = 172,800,000 ms</li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-fog mb-2">Naira ↔ Kobo Examples:</p>
-            <ul className="space-y-1 text-fog">
-              <li>• ₦1 = 100 kobo</li>
-              <li>• ₦10 = 1,000 kobo</li>
-              <li>• ₦100 = 10,000 kobo</li>
-              <li>• ₦600 = 60,000 kobo</li>
-            </ul>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -1144,7 +1189,7 @@ function AdminDashboardContent() {
                             {formatCurrency(transaction.amount)}
                           </td>
                           <td className="px-6 py-4 text-sm text-fog">
-                            {new Date(transaction.createdAt).toLocaleString()}
+                            {formatTransactionDate(transaction.createdAt)}
                           </td>
                         </tr>
                       ))
@@ -1173,7 +1218,7 @@ function AdminDashboardContent() {
                       <div className="flex justify-between items-center">
                         <span className="font-mono text-lg">{formatCurrency(transaction.amount)}</span>
                         <span className="text-xs text-fog">
-                          {new Date(transaction.createdAt).toLocaleDateString()}
+                          {formatTransactionDate(transaction.createdAt)}
                         </span>
                       </div>
                     </div>
