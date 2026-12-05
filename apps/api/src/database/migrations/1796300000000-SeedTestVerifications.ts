@@ -4,7 +4,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Seeds verification submissions and phone verifications for test customers
  * so they can rent powerbanks without manual admin approval.
  */
-export class SeedTestVerifications1788300000000 implements MigrationInterface {
+export class SeedTestVerifications1796300000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     console.log('Seeding test user verifications...');
 
