@@ -8,8 +8,9 @@ import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
 import { RentalCard } from '@/components/rental-card';
 import { AddFundsModal } from '@/components/add-funds-modal';
-import { getRentals, getWalletBalance } from '@/lib/api-client';
+import { getRentals, getWalletBalance, getPublicPricing } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { formatCurrency } from '@/lib/utils';
 
 function DashboardContent() {
   const { user } = useAuth();
@@ -22,6 +23,11 @@ function DashboardContent() {
   const { data: walletData } = useQuery({
     queryKey: ['wallet-balance'],
     queryFn: getWalletBalance,
+  });
+
+  const { data: pricing, isLoading: pricingLoading, isError: pricingError } = useQuery({
+    queryKey: ['public-pricing'],
+    queryFn: getPublicPricing,
   });
 
   const balance = walletData?.available 
@@ -143,16 +149,35 @@ function DashboardContent() {
 
             <div className="bg-surface-2 rounded-xl p-6 shadow-card">
               <h3 className="font-medium mb-2">Pricing</h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-fog">Base rate (24h)</span>
-                  <span className="font-medium tabular">₦600</span>
+              {pricingLoading ? (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-fog">Base rate (24h)</span>
+                    <span className="font-medium tabular text-fog">...</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-fog">Overdue (per hour)</span>
+                    <span className="font-medium tabular text-fog">...</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-fog">Overdue (per hour)</span>
-                  <span className="font-medium tabular">₦25</span>
+              ) : pricingError ? (
+                <p className="text-sm text-seller">Unable to load pricing</p>
+              ) : (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-fog">Base rate (24h)</span>
+                    <span className="font-medium tabular">
+                      {pricing?.base_rate_amount ? formatCurrency(pricing.base_rate_amount) : '₦600'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-fog">Overdue (per hour)</span>
+                    <span className="font-medium tabular">
+                      {pricing?.hourly_overage_amount ? formatCurrency(pricing.hourly_overage_amount) : '₦25'}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

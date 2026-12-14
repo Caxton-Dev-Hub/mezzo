@@ -8,6 +8,7 @@ import { InvalidVerificationCodeError } from './errors/invalid-verification-code
 import { PhoneVerificationCode } from '../database/entities/phone-verification-code.entity';
 import { User } from '../database/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
+// Updated for lint fix: let -> const in resend method
 import { UserStatus } from '../users/entities/user-status.enum';
 import { KycTier } from '../kyc/entities/kyc-tier.enum';
 

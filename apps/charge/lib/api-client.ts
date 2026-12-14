@@ -667,3 +667,7 @@ export async function updateChargePricing(data: UpdatePricingRequest): Promise<P
     body: JSON.stringify(data),
   });
 }
+
+export async function getPublicPricing(): Promise<PricingResponse> {
+  return fetchApi<PricingResponse>('/rentals/pricing');
+}

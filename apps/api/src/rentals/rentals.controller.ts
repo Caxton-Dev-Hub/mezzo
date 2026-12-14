@@ -2,12 +2,14 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuard
 import { Request } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Public } from '../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { UuidValidationPipe } from '../common/pipes/uuid-validation.pipe';
 import { OperationRateLimitGuard, RateLimit } from '../common/guards/operation-rate-limit.guard';
 import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { UserRole } from '../users/entities/user-role.enum';
 import { RentalsService } from './rentals.service';
+import { PricingService } from './pricing.service';
 import {
   CheckoutDto,
   checkoutSchema,
@@ -31,7 +33,10 @@ interface RequestWithShopScope extends Request {
 
 @Controller('rentals')
 export class RentalsController {
-  constructor(private readonly rentalsService: RentalsService) {}
+  constructor(
+    private readonly rentalsService: RentalsService,
+    private readonly pricingService: PricingService,
+  ) {}
 
   @Post('checkout')
   @UseGuards(OperationRateLimitGuard)
@@ -48,6 +53,12 @@ export class RentalsController {
   ): Promise<CheckoutResponse> {
     const rental = await this.rentalsService.checkout(user.id, dto);
     return { rental: toRentalDetailResponse(rental) };
+  }
+
+  @Public()
+  @Get('pricing')
+  async getPublicPricing() {
+    return this.pricingService.getActivePricing();
   }
 
   @Post(':id/checkin')

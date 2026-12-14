@@ -65,7 +65,7 @@ export class PhoneVerificationService {
 
   async resend(dto: ResendPhoneVerificationDto): Promise<void> {
     // Try to find user by phone first
-    let user = await this.users.findOne({ where: { phone: dto.phone } });
+    const user = await this.users.findOne({ where: { phone: dto.phone } });
 
     // If not found by phone, this might be their first verification attempt
     // The endpoint should be called with authentication, but for now we'll log a warning
