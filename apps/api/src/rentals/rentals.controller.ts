@@ -58,7 +58,18 @@ export class RentalsController {
   @Public()
   @Get('pricing')
   async getPublicPricing() {
-    return this.pricingService.getActivePricing();
+    const pricing = await this.pricingService.getActivePricing();
+    return {
+      id: pricing.id,
+      base_rate_amount: Number(pricing.baseRateAmount),
+      base_rate_currency: pricing.baseRateCurrency,
+      hourly_overage_amount: Number(pricing.hourlyOverageAmount),
+      max_overage_amount: Number(pricing.maxOverageAmount),
+      rental_duration_ms: Number(pricing.rentalDurationMs),
+      effective_from: pricing.effectiveFrom.toISOString(),
+      created_by: pricing.createdBy,
+      created_at: pricing.createdAt.toISOString(),
+    };
   }
 
   @Post(':id/checkin')

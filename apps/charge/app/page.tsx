@@ -17,13 +17,7 @@ export default function HomePage() {
   // Calculate max overage (₦1,200 is 48 hours * ₦25)
   const baseRate = pricing?.base_rate_amount ? formatCurrency(pricing.base_rate_amount) : '...';
   const hourlyOverage = pricing?.hourly_overage_amount ? formatCurrency(pricing.hourly_overage_amount) : '...';
-  
-  // Calculate max overage: base rate (24h) + max overage duration (24h more at hourly rate)
-  const maxOverage = pricing?.max_overage_amount 
-    ? formatCurrency(pricing.max_overage_amount)
-    : pricing?.base_rate_amount && pricing?.hourly_overage_amount
-    ? formatCurrency(pricing.base_rate_amount + pricing.hourly_overage_amount * 24)
-    : '...';
+  const maxOverage = pricing?.max_overage_amount ? formatCurrency(pricing.max_overage_amount) : '...';
 
   return (
     <div className="min-h-screen flex flex-col">

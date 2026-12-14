@@ -302,7 +302,7 @@ function BrowseContent() {
                           ) : (
                             <>
                               <CheckSquare className="w-4 h-4" />
-                              Rent {selectedCount} Selected (₦{pricing?.base_rate_amount ? ((selectedCount * pricing.base_rate_amount) / 100).toFixed(2) : '...'})
+                              Rent {selectedCount} Selected ({pricing?.base_rate_amount ? formatCurrency(selectedCount * pricing.base_rate_amount) : '...'})
                             </>
                           )}
                         </button>
