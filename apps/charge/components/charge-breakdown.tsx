@@ -1,4 +1,8 @@
+'use client';
+
 import { formatCurrency } from '@/lib/utils';
+import { useQuery } from '@tanstack/react-query';
+import { getPublicPricing } from '@/lib/api-client';
 
 interface ChargeBreakdownProps {
   baseAmount: string;
@@ -10,6 +14,20 @@ export function ChargeBreakdown({ baseAmount, totalAmount, currency }: ChargeBre
   const base = parseFloat(baseAmount);
   const total = parseFloat(totalAmount);
   const overage = total - base;
+
+  const { data: pricing, isLoading: pricingLoading } = useQuery({
+    queryKey: ['public-pricing'],
+    queryFn: getPublicPricing,
+  });
+
+  // Format pricing values
+  const hourlyOverageDisplay = pricing?.hourly_overage_amount 
+    ? formatCurrency(pricing.hourly_overage_amount)
+    : '...';
+  
+  const maxOverageDisplay = pricing?.max_overage_amount
+    ? formatCurrency(pricing.max_overage_amount)
+    : '...';
 
   return (
     <div className="bg-surface rounded-2xl p-8 shadow-card">
@@ -37,10 +55,18 @@ export function ChargeBreakdown({ baseAmount, totalAmount, currency }: ChargeBre
 
       {overage > 0 && (
         <div className="mt-6 p-4 bg-seller/5 border border-seller/20 rounded-lg text-sm text-fog">
-          <p>
-            Overage charges are billed at ₦25 per hour after the 24-hour period ends, capped at
-            ₦600 (48 hours total).
-          </p>
+          {pricingLoading ? (
+            <p>Loading pricing information...</p>
+          ) : pricing?.hourly_overage_amount && pricing?.max_overage_amount ? (
+            <p>
+              Overage charges are billed at {hourlyOverageDisplay} per hour after the 24-hour period ends, capped at
+              {' '}{maxOverageDisplay} (48 hours total).
+            </p>
+          ) : (
+            <p>
+              Overage charges apply after the 24-hour period ends.
+            </p>
+          )}
         </div>
       )}
     </div>

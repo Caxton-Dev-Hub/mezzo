@@ -1,9 +1,30 @@
+'use client';
+
 import Link from 'next/link';
 import Image from 'next/image';
 import { Battery, Shield, MapPin } from 'lucide-react';
 import { QRCodeDisplay } from '@/components/qrcode-display';
+import { useQuery } from '@tanstack/react-query';
+import { getPublicPricing } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/utils';
 
 export default function HomePage() {
+  const { data: pricing } = useQuery({
+    queryKey: ['public-pricing'],
+    queryFn: getPublicPricing,
+  });
+
+  // Calculate max overage (₦1,200 is 48 hours * ₦25)
+  const baseRate = pricing?.base_rate_amount ? formatCurrency(pricing.base_rate_amount) : '...';
+  const hourlyOverage = pricing?.hourly_overage_amount ? formatCurrency(pricing.hourly_overage_amount) : '...';
+  
+  // Calculate max overage: base rate (24h) + max overage duration (24h more at hourly rate)
+  const maxOverage = pricing?.max_overage_amount 
+    ? formatCurrency(pricing.max_overage_amount)
+    : pricing?.base_rate_amount && pricing?.hourly_overage_amount
+    ? formatCurrency(pricing.base_rate_amount + pricing.hourly_overage_amount * 24)
+    : '...';
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-line py-4 px-6">
@@ -50,7 +71,7 @@ export default function HomePage() {
               <h3 className="font-display text-2xl mb-3">Instant Rental</h3>
               <p className="text-fog">
                 Visit any of our partner shops, get verified once, and start renting powerbanks
-                immediately. ₦600 for 24 hours.
+                immediately. {baseRate} for 24 hours.
               </p>
             </div>
 
@@ -81,7 +102,7 @@ export default function HomePage() {
           <div className="bg-surface-2 rounded-2xl p-12 text-center shadow-panel">
             <h3 className="font-display text-4xl mb-4">Transparent Pricing</h3>
             <p className="text-lg text-fog mb-8">
-              ₦600 for 24 hours. ₦25 per hour if overdue, capped at ₦1,200 total.
+              {baseRate} for 24 hours. {hourlyOverage} per hour if overdue, capped at {maxOverage} total.
             </p>
             <Link
               href="/register"

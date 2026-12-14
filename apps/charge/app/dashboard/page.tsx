@@ -162,21 +162,23 @@ function DashboardContent() {
                 </div>
               ) : pricingError ? (
                 <p className="text-sm text-seller">Unable to load pricing</p>
-              ) : (
+              ) : pricing?.base_rate_amount && pricing?.hourly_overage_amount ? (
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-fog">Base rate (24h)</span>
                     <span className="font-medium tabular">
-                      {pricing?.base_rate_amount ? formatCurrency(pricing.base_rate_amount) : '₦600'}
+                      {formatCurrency(pricing.base_rate_amount)}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-fog">Overdue (per hour)</span>
                     <span className="font-medium tabular">
-                      {pricing?.hourly_overage_amount ? formatCurrency(pricing.hourly_overage_amount) : '₦25'}
+                      {formatCurrency(pricing.hourly_overage_amount)}
                     </span>
                   </div>
                 </div>
+              ) : (
+                <p className="text-sm text-seller">Pricing data unavailable</p>
               )}
             </div>
           </div>

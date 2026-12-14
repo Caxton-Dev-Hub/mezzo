@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { Navbar } from '@/components/layout/navbar';
-import { getAvailablePowerbanks, getWalletBalance } from '@/lib/api-client';
+import { getAvailablePowerbanks, getWalletBalance, getPublicPricing } from '@/lib/api-client';
 import type { PowerbankDto } from '@/lib/api-client';
 import { Battery, MapPin, Store, AlertCircle, Package, Wallet, QrCode, CheckSquare, Square } from 'lucide-react';
 import Link from 'next/link';
@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { QRScanner } from '@/components/qr-scanner';
 import { checkout } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { formatCurrency } from '@/lib/utils';
 
 function BrowseContent() {
   const router = useRouter();
@@ -28,6 +29,11 @@ function BrowseContent() {
   const { data: walletData } = useQuery({
     queryKey: ['wallet-balance'],
     queryFn: getWalletBalance,
+  });
+
+  const { data: pricing, isLoading: pricingLoading } = useQuery({
+    queryKey: ['public-pricing'],
+    queryFn: getPublicPricing,
   });
 
   const balance = walletData?.available 
@@ -296,7 +302,7 @@ function BrowseContent() {
                           ) : (
                             <>
                               <CheckSquare className="w-4 h-4" />
-                              Rent {selectedCount} Selected (₦{(selectedCount * 600).toLocaleString()})
+                              Rent {selectedCount} Selected (₦{pricing?.base_rate_amount ? ((selectedCount * pricing.base_rate_amount) / 100).toFixed(2) : '...'})
                             </>
                           )}
                         </button>
@@ -344,26 +350,34 @@ function BrowseContent() {
         {/* Pricing Info */}
         <div className="mt-12 bg-surface rounded-xl p-8 shadow-card border border-line">
           <h2 className="text-2xl font-display mb-6">Rental Pricing</h2>
-          <div className="grid md:grid-cols-3 gap-6">
-            <div className="text-center p-6 bg-ink rounded-lg">
-              <p className="text-sm text-fog mb-2">Base Rate (24 hours)</p>
-              <p className="text-3xl font-display text-mint">₦600</p>
-            </div>
-            <div className="text-center p-6 bg-ink rounded-lg">
-              <p className="text-sm text-fog mb-2">Overage Rate (per hour)</p>
-              <p className="text-3xl font-display text-amber-500">₦25</p>
-            </div>
-            <div className="text-center p-6 bg-ink rounded-lg">
-              <p className="text-sm text-fog mb-2">Maximum Overage</p>
-              <p className="text-3xl font-display text-red-500">₦600</p>
-            </div>
-          </div>
-          <p className="mt-6 text-sm text-fog text-center">
-            Need more funds?{' '}
-            <Link href="/wallet" className="text-mint hover:underline">
-              Top up your wallet
-            </Link>
-          </p>
+          {pricingLoading ? (
+            <div className="text-center py-8 text-fog">Loading pricing...</div>
+          ) : pricing?.base_rate_amount && pricing?.hourly_overage_amount && pricing?.max_overage_amount ? (
+            <>
+              <div className="grid md:grid-cols-3 gap-6">
+                <div className="text-center p-6 bg-ink rounded-lg">
+                  <p className="text-sm text-fog mb-2">Base Rate (24 hours)</p>
+                  <p className="text-3xl font-display text-mint">{formatCurrency(pricing.base_rate_amount)}</p>
+                </div>
+                <div className="text-center p-6 bg-ink rounded-lg">
+                  <p className="text-sm text-fog mb-2">Overage Rate (per hour)</p>
+                  <p className="text-3xl font-display text-amber-500">{formatCurrency(pricing.hourly_overage_amount)}</p>
+                </div>
+                <div className="text-center p-6 bg-ink rounded-lg">
+                  <p className="text-sm text-fog mb-2">Maximum Overage</p>
+                  <p className="text-3xl font-display text-red-500">{formatCurrency(pricing.max_overage_amount)}</p>
+                </div>
+              </div>
+              <p className="mt-6 text-sm text-fog text-center">
+                Need more funds?{' '}
+                <Link href="/wallet" className="text-mint hover:underline">
+                  Top up your wallet
+                </Link>
+              </p>
+            </>
+          ) : (
+            <div className="text-center py-8 text-seller">Unable to load pricing</div>
+          )}
         </div>
       </main>
     </div>
