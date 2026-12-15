@@ -1,237 +1,222 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { LogOut, Wallet, User, Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/utils';
+import { ButtonLink } from '@/components/ui/button';
+
+interface NavItem {
+  href: string;
+  label: string;
+}
+
+function useNavItems(): NavItem[] {
+  const { isStaff, isAdmin } = useAuth();
+  const items: NavItem[] = [
+    { href: '/dashboard', label: 'Dashboard' },
+    { href: '/browse', label: 'Rent' },
+    { href: '/wallet', label: 'Wallet' },
+  ];
+  if (isStaff) {
+    items.push({ href: '/staff', label: 'Staff' });
+  }
+  if (isAdmin) {
+    items.push({ href: '/admin', label: 'Admin' });
+  }
+  return items;
+}
+
+function isActive(pathname: string, href: string): boolean {
+  if (href === '/dashboard') {
+    return pathname === '/dashboard' || pathname.startsWith('/dashboard/');
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function Navbar() {
+  const pathname = usePathname();
   const router = useRouter();
-  const { user, isStaff, isAdmin, logout } = useAuth();
-  const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated, hasHydrated, logout } = useAuth();
+  const items = useNavItems();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined;
+    }
+    const handleClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [menuOpen]);
 
   const handleLogout = () => {
     logout();
+    queryClient.clear();
     router.push('/');
   };
 
-  const toggleMenu = () => {
-    setIsOpen(!isOpen);
-  };
-
-  const closeMenu = () => {
-    setIsOpen(false);
-  };
+  const initial = user?.email.charAt(0).toUpperCase() ?? '';
 
   return (
-    <nav className="border-b border-line bg-surface/80 backdrop-blur-sm sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 md:px-6 py-4">
-        <div className="flex items-center justify-between">
-          <Link href="/dashboard" className="hover:opacity-80 transition-opacity flex-shrink-0">
-            <Image src="/mezzo-mark.svg" alt="Mezzo Charge" width={100} height={32} className="h-8" />
-          </Link>
+    <nav className="sticky top-0 z-50 border-b border-line/80 bg-ink/80 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link
+          href={isAuthenticated ? '/dashboard' : '/'}
+          className="flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-80"
+        >
+          <Image src="/mezzo-mark.svg" alt="" width={28} height={28} priority />
+          <span className="font-display text-xl leading-none">
+            Mezzo <span className="italic text-mint">Charge</span>
+          </span>
+        </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-6">
-            <Link
-              href="/dashboard"
-              className="text-sm font-medium hover:text-mint transition-colors"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/browse"
-              className="text-sm font-medium hover:text-mint transition-colors"
-            >
-              Browse
-            </Link>
-            <Link
-              href="/wallet"
-              className="text-sm font-medium hover:text-mint transition-colors flex items-center gap-2"
-            >
-              <Wallet className="w-4 h-4" />
-              Wallet
-            </Link>
-            <Link
-              href="/profile"
-              className="text-sm font-medium hover:text-mint transition-colors flex items-center gap-2"
-            >
-              <User className="w-4 h-4" />
-              Profile
-            </Link>
-            {isStaff && (
-              <Link
-                href="/staff"
-                className="text-sm font-medium hover:text-mint transition-colors"
-              >
-                Staff
-              </Link>
-            )}
-            {isAdmin && (
-              <>
+        {isAuthenticated ? (
+          <>
+            <div className="hidden items-center gap-1 md:flex">
+              {items.map((item) => (
                 <Link
-                  href="/admin"
-                  className="text-sm font-medium hover:text-mint transition-colors"
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+                  className={cn(
+                    'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    isActive(pathname, item.href)
+                      ? 'bg-surface text-vellum shadow-hairline'
+                      : 'text-fog hover:bg-ink-2 hover:text-vellum',
+                  )}
                 >
-                  Admin
+                  {item.label}
                 </Link>
-                <Link
-                  href="/admin/dashboard"
-                  className="text-sm font-medium hover:text-mint transition-colors"
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div ref={menuRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((open) => !open)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 shadow-hairline transition-colors hover:border-line-strong"
                 >
-                  Financial Dashboard
-                </Link>
-                <Link
-                  href="/admin/powerbanks"
-                  className="text-sm font-medium hover:text-mint transition-colors"
-                >
-                  Powerbanks
-                </Link>
-                <Link
-                  href="/admin/shops"
-                  className="text-sm font-medium hover:text-mint transition-colors"
-                >
-                  Shops & Staff
-                </Link>
-                <Link
-                  href="/admin/users"
-                  className="text-sm font-medium hover:text-mint transition-colors"
-                >
-                  Users
-                </Link>
-              </>
-            )}
-            <div className="flex items-center gap-3 pl-3 border-l border-line">
-              <span className="text-sm text-fog flex items-center gap-2">
-                <User className="w-4 h-4" />
-                {user?.email}
-              </span>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-mint/10 text-xs font-semibold text-mint-deep">
+                    {initial}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-fog" />
+                </button>
+                {menuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-64 animate-scale-in overflow-hidden rounded-xl border border-line bg-surface shadow-float"
+                  >
+                    <div className="border-b border-line-soft px-4 py-3">
+                      <p className="truncate text-sm font-medium">{user?.email}</p>
+                      <p className="text-xs capitalize text-mute">{user?.role.toLowerCase()}</p>
+                    </div>
+                    <Link
+                      href="/profile"
+                      role="menuitem"
+                      className="flex items-center gap-2 px-4 py-2.5 text-sm text-fog hover:bg-ink-2 hover:text-vellum"
+                    >
+                      <UserRound className="h-4 w-4" />
+                      Profile
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-danger hover:bg-danger/5"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Log out
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
               <button
-                onClick={handleLogout}
-                className="text-sm font-medium text-danger hover:text-danger-deep transition-colors flex items-center gap-2"
+                type="button"
+                onClick={() => setMobileOpen((open) => !open)}
+                className="rounded-lg p-2 text-fog transition-colors hover:bg-ink-2 hover:text-vellum md:hidden"
+                aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileOpen}
               >
-                <LogOut className="w-4 h-4" />
-                Log out
+                {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
             </div>
+          </>
+        ) : hasHydrated ? (
+          <div className="flex items-center gap-2">
+            <ButtonLink href="/login" variant="ghost" size="sm">
+              Log in
+            </ButtonLink>
+            <ButtonLink href="/register" size="sm">
+              Get started
+            </ButtonLink>
           </div>
+        ) : null}
+      </div>
 
-          {/* Mobile Menu Button */}
+      {isAuthenticated && mobileOpen ? (
+        <div className="animate-fade-in border-t border-line bg-ink px-4 pb-4 pt-2 md:hidden">
+          <div className="mb-2 flex items-center gap-3 px-2 py-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-mint/10 text-sm font-semibold text-mint-deep">
+              {initial}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{user?.email}</p>
+              <p className="text-xs capitalize text-mute">{user?.role.toLowerCase()}</p>
+            </div>
+          </div>
+          {[...items, { href: '/profile', label: 'Profile' }].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+              className={cn(
+                'block rounded-lg px-3 py-2.5 text-sm font-medium',
+                isActive(pathname, item.href) ? 'bg-surface text-vellum shadow-hairline' : 'text-fog',
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
           <button
-            onClick={toggleMenu}
-            className="md:hidden p-2 hover:bg-surface rounded-lg transition-colors"
-            aria-label="Toggle menu"
+            type="button"
+            onClick={handleLogout}
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-danger hover:bg-danger/5"
           >
-            {isOpen ? (
-              <X className="w-6 h-6" />
-            ) : (
-              <Menu className="w-6 h-6" />
-            )}
+            <LogOut className="h-4 w-4" />
+            Log out
           </button>
         </div>
-
-        {/* Mobile Navigation */}
-        {isOpen && (
-          <div className="md:hidden mt-4 pb-4 space-y-3 border-t border-line pt-4">
-            <Link
-              href="/dashboard"
-              onClick={closeMenu}
-              className="block text-sm font-medium hover:text-mint transition-colors py-2"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/browse"
-              onClick={closeMenu}
-              className="block text-sm font-medium hover:text-mint transition-colors py-2"
-            >
-              Browse
-            </Link>
-            <Link
-              href="/wallet"
-              onClick={closeMenu}
-              className="block text-sm font-medium hover:text-mint transition-colors py-2 flex items-center gap-2"
-            >
-              <Wallet className="w-4 h-4" />
-              Wallet
-            </Link>
-            <Link
-              href="/profile"
-              onClick={closeMenu}
-              className="block text-sm font-medium hover:text-mint transition-colors py-2 flex items-center gap-2"
-            >
-              <User className="w-4 h-4" />
-              Profile
-            </Link>
-            {isStaff && (
-              <Link
-                href="/staff"
-                onClick={closeMenu}
-                className="block text-sm font-medium hover:text-mint transition-colors py-2"
-              >
-                Staff
-              </Link>
-            )}
-            {isAdmin && (
-              <>
-                <Link
-                  href="/admin"
-                  onClick={closeMenu}
-                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
-                >
-                  Admin
-                </Link>
-                <Link
-                  href="/admin/dashboard"
-                  onClick={closeMenu}
-                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
-                >
-                  Financial Dashboard
-                </Link>
-                <Link
-                  href="/admin/powerbanks"
-                  onClick={closeMenu}
-                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
-                >
-                  Powerbanks
-                </Link>
-                <Link
-                  href="/admin/shops"
-                  onClick={closeMenu}
-                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
-                >
-                  Shops & Staff
-                </Link>
-                <Link
-                  href="/admin/users"
-                  onClick={closeMenu}
-                  className="block text-sm font-medium hover:text-mint transition-colors py-2"
-                >
-                  Users
-                </Link>
-              </>
-            )}
-            <div className="border-t border-line pt-3 mt-3 space-y-3">
-              <span className="block text-sm text-fog flex items-center gap-2">
-                <User className="w-4 h-4" />
-                {user?.email}
-              </span>
-              <button
-                onClick={() => {
-                  handleLogout();
-                  closeMenu();
-                }}
-                className="block w-full text-left text-sm font-medium text-danger hover:text-danger-deep transition-colors py-2 flex items-center gap-2"
-              >
-                <LogOut className="w-4 h-4" />
-                Log out
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      ) : null}
     </nav>
   );
 }

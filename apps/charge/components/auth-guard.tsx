@@ -1,63 +1,36 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { loginPath } from '@/lib/redirect';
+import { PageSkeleton } from './ui/skeleton';
 
 interface AuthGuardProps {
-  children: React.ReactNode;
-  requireAdmin?: boolean;
-  requireStaff?: boolean;
+  children: ReactNode;
+  require?: 'staff' | 'admin';
 }
 
-export function AuthGuard({ children, requireAdmin, requireStaff }: AuthGuardProps) {
+export function AuthGuard({ children, require }: AuthGuardProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { isAuthenticated, isAdmin, isStaff, hasHydrated } = useAuth();
 
+  const allowed = require === 'admin' ? isAdmin : require === 'staff' ? isStaff : true;
+
   useEffect(() => {
-    // Wait for hydration before checking auth
     if (!hasHydrated) {
       return;
     }
-
     if (!isAuthenticated) {
-      router.push('/login');
-      return;
+      router.replace(loginPath(pathname));
+    } else if (!allowed) {
+      router.replace('/dashboard');
     }
+  }, [hasHydrated, isAuthenticated, allowed, pathname, router]);
 
-    if (requireAdmin && !isAdmin) {
-      router.push('/dashboard');
-      return;
-    }
-
-    if (requireStaff && !isStaff) {
-      router.push('/dashboard');
-      return;
-    }
-  }, [hasHydrated, isAuthenticated, isAdmin, isStaff, requireAdmin, requireStaff, router]);
-
-  // Show loading while hydrating
-  if (!hasHydrated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-ink">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-mint"></div>
-          <p className="mt-4 text-fog">Loading...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  if (requireAdmin && !isAdmin) {
-    return null;
-  }
-
-  if (requireStaff && !isStaff) {
-    return null;
+  if (!hasHydrated || !isAuthenticated || !allowed) {
+    return <PageSkeleton />;
   }
 
   return <>{children}</>;

@@ -1,179 +1,162 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Upload, Check } from 'lucide-react';
+import { CheckCircle2, ImagePlus, RefreshCw } from 'lucide-react';
+import { Alert } from './ui/alert';
+import { Button, ButtonLink } from './ui/button';
+import { Card, CardBody } from './ui/card';
+import { Field, Input } from './ui/field';
 import { submitVerification, uploadFile } from '@/lib/api-client';
+import { cn, errorMessage } from '@/lib/utils';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const ACCEPTED_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
 const verificationSchema = z.object({
-  fullName: z.string().min(1, 'Full name is required').max(255),
-  phoneNumber: z.string().min(1, 'Phone number is required').max(32),
+  fullName: z.string().trim().min(1, 'Enter your full name').max(255),
+  phoneNumber: z.string().trim().min(7, 'Enter a valid phone number').max(32),
   photo: z
-    .custom<FileList>()
-    .refine((files) => files?.length === 1, 'Photo is required')
-    .refine(
-      (files) => files?.[0]?.size <= MAX_FILE_SIZE,
-      'Photo must be less than 10MB'
-    )
-    .refine(
-      (files) => ACCEPTED_IMAGE_TYPES.includes(files?.[0]?.type),
-      'Only .jpg, .jpeg, .png and .webp formats are supported'
-    ),
+    .custom<File>((value) => typeof File !== 'undefined' && value instanceof File, 'Add a photo of your ID')
+    .refine((file) => file.size <= MAX_FILE_SIZE, 'The photo must be smaller than 10 MB')
+    .refine((file) => ACCEPTED_TYPES.includes(file.type), 'Use a JPEG, PNG or WebP image'),
 });
 
-type VerificationFormData = z.infer<typeof verificationSchema>;
+type VerificationForm = z.infer<typeof verificationSchema>;
 
 export function VerificationForm() {
-  const router = useRouter();
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
-  } = useForm<VerificationFormData>({
-    resolver: zodResolver(verificationSchema),
-  });
+  } = useForm<VerificationForm>({ resolver: zodResolver(verificationSchema) });
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  const handlePhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
     }
+    setPreviewUrl(URL.createObjectURL(file));
+    setValue('photo', file, { shouldValidate: true });
   };
 
-  const onSubmit = async (data: VerificationFormData) => {
+  const onSubmit = async (data: VerificationForm) => {
+    setError(null);
     try {
-      setError(null);
-      const photoFile = data.photo[0];
-      
-      const photoStorageKey = await uploadFile(photoFile);
-
-      await submitVerification({
-        fullName: data.fullName,
-        phoneNumber: data.phoneNumber,
-        photoStorageKey,
-      });
-
-      setIsSubmitted(true);
-      setTimeout(() => {
-        router.push('/dashboard');
-      }, 2000);
+      const photoStorageKey = await uploadFile(data.photo);
+      await submitVerification({ fullName: data.fullName, phoneNumber: data.phoneNumber, photoStorageKey });
+      setSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification submission failed');
+      setError(errorMessage(err, 'We could not submit your verification. Please try again.'));
     }
   };
 
-  if (isSubmitted) {
+  if (submitted) {
     return (
-      <div className="bg-surface rounded-2xl shadow-card p-12 text-center">
-        <div className="w-16 h-16 rounded-full bg-mint/10 flex items-center justify-center mx-auto mb-6">
-          <Check className="w-8 h-8 text-mint" />
-        </div>
-        <h2 className="text-2xl font-display mb-3">Verification Submitted</h2>
-        <p className="text-fog">
-          Your verification is under review. You&apos;ll be notified once it&apos;s approved.
-        </p>
-      </div>
+      <Card className="animate-scale-in">
+        <CardBody className="flex flex-col items-center py-12 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-mint/10 text-mint">
+            <CheckCircle2 className="h-8 w-8" />
+          </div>
+          <h2 className="mt-5 font-display text-3xl">Submitted for review</h2>
+          <p className="mt-2 max-w-sm text-fog">
+            Our team usually reviews new verifications within a few hours. You can start renting as soon as it is
+            approved.
+          </p>
+          <ButtonLink href="/dashboard" className="mt-6">
+            Back to dashboard
+          </ButtonLink>
+        </CardBody>
+      </Card>
     );
   }
 
   return (
-    <div className="bg-surface rounded-2xl shadow-card p-8">
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {error && (
-          <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
-            {error}
+    <Card>
+      <CardBody>
+        <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="space-y-6" noValidate>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message} hint="As shown on your ID">
+              <Input id="fullName" autoComplete="name" aria-invalid={Boolean(errors.fullName)} {...register('fullName')} />
+            </Field>
+            <Field label="Phone number" htmlFor="phoneNumber" error={errors.phoneNumber?.message}>
+              <Input
+                id="phoneNumber"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+234 800 000 0000"
+                aria-invalid={Boolean(errors.phoneNumber)}
+                {...register('phoneNumber')}
+              />
+            </Field>
           </div>
-        )}
 
-        <div>
-          <label htmlFor="fullName" className="block text-sm font-medium mb-2">
-            Full Name
-          </label>
-          <input
-            {...register('fullName')}
-            id="fullName"
-            type="text"
-            className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-          />
-          {errors.fullName && (
-            <p className="mt-2 text-sm text-danger">{errors.fullName.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="phoneNumber" className="block text-sm font-medium mb-2">
-            Phone Number
-          </label>
-          <input
-            {...register('phoneNumber')}
-            id="phoneNumber"
-            type="tel"
-            className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-          />
-          {errors.phoneNumber && (
-            <p className="mt-2 text-sm text-danger">{errors.phoneNumber.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="photo" className="block text-sm font-medium mb-2">
-            ID Photo
-          </label>
-          <div className="mt-2">
+          <div>
+            <p className="mb-1.5 text-sm font-medium">Photo of your ID</p>
             <label
               htmlFor="photo"
-              className="flex flex-col items-center justify-center w-full h-64 border-2 border-dashed border-line rounded-lg cursor-pointer hover:bg-ink/50 transition-colors"
+              className={cn(
+                'group relative flex h-64 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition-colors',
+                errors.photo ? 'border-danger/50 bg-danger/5' : 'border-line-strong bg-surface-2 hover:border-mint/50 hover:bg-mint/5',
+              )}
             >
-              {photoPreview ? (
-                <img
-                  src={photoPreview}
-                  alt="Preview"
-                  className="max-h-full max-w-full object-contain"
-                />
+              {previewUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={previewUrl} alt="Selected ID" className="h-full w-full animate-fade-in object-contain p-3" />
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-lg bg-surface/90 px-2.5 py-1 text-xs font-medium shadow-card">
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Replace
+                  </span>
+                </>
               ) : (
-                <div className="flex flex-col items-center justify-center">
-                  <Upload className="w-12 h-12 text-mute mb-4" />
-                  <p className="text-sm text-fog mb-1">Click to upload ID photo</p>
-                  <p className="text-xs text-mute">PNG, JPG, WEBP up to 10MB</p>
-                </div>
+                <>
+                  <ImagePlus className="h-10 w-10 text-mute transition-colors group-hover:text-mint" />
+                  <p className="mt-3 text-sm font-medium">Upload a clear photo of your ID</p>
+                  <p className="mt-1 text-xs text-mute">National ID, driver&apos;s licence or passport · up to 10 MB</p>
+                </>
               )}
               <input
-                {...register('photo')}
                 id="photo"
                 type="file"
-                accept={ACCEPTED_IMAGE_TYPES.join(',')}
-                onChange={handlePhotoChange}
-                className="hidden"
+                accept={ACCEPTED_TYPES.join(',')}
+                capture="environment"
+                onChange={handlePhoto}
+                className="sr-only"
               />
             </label>
+            {errors.photo ? (
+              <p className="mt-1.5 text-sm text-danger" role="alert">
+                {errors.photo.message}
+              </p>
+            ) : null}
           </div>
-          {errors.photo && (
-            <p className="mt-2 text-sm text-danger">{errors.photo.message as string}</p>
-          )}
-        </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint"
-        >
-          {isSubmitting ? 'Submitting...' : 'Submit Verification'}
-        </button>
-      </form>
-    </div>
+          <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
+            Submit for review
+          </Button>
+          <p className="text-center text-xs text-mute">
+            Your ID is only visible to Mezzo admins and the staff who serve you.
+          </p>
+        </form>
+      </CardBody>
+    </Card>
   );
 }

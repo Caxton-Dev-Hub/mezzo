@@ -1,127 +1,109 @@
 'use client';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { register as registerUser } from '@/lib/api-client';
+import { registerSchema } from '@mezzo/shared-types';
+import { AuthCard } from '@/components/auth-card';
 import { GoogleSignInButton } from '@/components/google-sign-in-button';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { register as registerUser } from '@/lib/api-client';
+import { safeRedirect } from '@/lib/redirect';
+import { errorMessage } from '@/lib/utils';
 
-const registerSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  confirmPassword: z.string(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
-});
-type RegisterForm = z.infer<typeof registerSchema>;
+const registerFormSchema = registerSchema
+  .extend({ confirmPassword: z.string() })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 
-export default function RegisterPage() {
+type RegisterForm = z.infer<typeof registerFormSchema>;
+
+function RegisterContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = safeRedirect(searchParams.get('redirectTo'));
   const [error, setError] = useState<string | null>(null);
+
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({
-    resolver: zodResolver(registerSchema),
-  });
+  } = useForm<RegisterForm>({ resolver: zodResolver(registerFormSchema) });
 
   const onSubmit = async (data: RegisterForm) => {
+    setError(null);
     try {
-      setError(null);
-      const response = await registerUser({
-        email: data.email,
-        password: data.password,
-      });
-      router.push(`/verify-email?email=${encodeURIComponent(response.email)}`);
+      const response = await registerUser({ email: data.email, password: data.password });
+      const params = new URLSearchParams({ email: response.email });
+      if (redirectTo !== '/dashboard') {
+        params.set('redirectTo', redirectTo);
+      }
+      router.push(`/verify-email?${params.toString()}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      setError(errorMessage(err, 'Registration failed'));
     }
   };
 
+  const loginHref = redirectTo === '/dashboard' ? '/login' : `/login?redirectTo=${encodeURIComponent(redirectTo)}`;
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block">
-            <Image src="/mezzo-mark.svg" alt="Mezzo Charge" width={120} height={40} />
+    <AuthCard
+      title="Create your account"
+      description="Start renting powerbanks in minutes."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link href={loginHref} className="font-medium text-mint hover:text-mint-deep">
+            Log in
           </Link>
-          <h1 className="text-2xl font-medium mt-4">Create your account</h1>
-          <p className="text-fog mt-2">Start renting powerbanks today</p>
-        </div>
-        <div className="bg-surface rounded-2xl shadow-card p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {error && (
-              <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
-                {error}
-              </div>
-            )}
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium mb-2">
-                Email
-              </label>
-              <input
-                {...register('email')}
-                id="email"
-                type="email"
-                autoComplete="email"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.email && (
-                <p className="mt-2 text-sm text-danger">{errors.email.message}</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium mb-2">
-                Password
-              </label>
-              <input
-                {...register('password')}
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.password && (
-                <p className="mt-2 text-sm text-danger">{errors.password.message}</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium mb-2">
-                Confirm Password
-              </label>
-              <input
-                {...register('confirmPassword')}
-                id="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.confirmPassword && (
-                <p className="mt-2 text-sm text-danger">{errors.confirmPassword.message}</p>
-              )}
-            </div>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint"
-            >
-              {isSubmitting ? 'Creating account...' : 'Create account'}
-            </button>
-          </form>
-          <GoogleSignInButton />
-          <div className="mt-6 text-center text-sm">
-            <span className="text-fog">Already have an account? </span>
-            <Link href="/login" className="text-mint hover:text-mint-deep font-medium">
-              Log in
-            </Link>
-          </div>
-        </div>
+        </>
+      }
+    >
+      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="space-y-5" noValidate>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Email" htmlFor="email" error={errors.email?.message}>
+          <Input id="email" type="email" autoComplete="email" aria-invalid={Boolean(errors.email)} {...register('email')} />
+        </Field>
+        <Field label="Password" htmlFor="password" error={errors.password?.message} hint="At least 8 characters">
+          <Input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors.password)}
+            {...register('password')}
+          />
+        </Field>
+        <Field label="Confirm password" htmlFor="confirmPassword" error={errors.confirmPassword?.message}>
+          <Input
+            id="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors.confirmPassword)}
+            {...register('confirmPassword')}
+          />
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
+          Create account
+        </Button>
+      </form>
+      <div className="mt-5">
+        <GoogleSignInButton redirectTo={redirectTo} />
       </div>
-    </div>
+    </AuthCard>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterContent />
+    </Suspense>
   );
 }

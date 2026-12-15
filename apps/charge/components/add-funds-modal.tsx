@@ -1,152 +1,125 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
+import { Modal } from './ui/modal';
+import { Button } from './ui/button';
+import { Alert } from './ui/alert';
 import { fundWallet } from '@/lib/api-client';
+import { formatKoboCompact, parseNairaToKobo } from '@/lib/money';
+import { cn, errorMessage } from '@/lib/utils';
+
+const MIN_KOBO = 100_00;
+const MAX_KOBO = 100_000_00;
+const QUICK_AMOUNTS = [500_00, 1_000_00, 2_000_00, 5_000_00];
 
 interface AddFundsModalProps {
-  isOpen: boolean;
+  open: boolean;
   onClose: () => void;
 }
 
-export function AddFundsModal({ isOpen, onClose }: AddFundsModalProps) {
+export function AddFundsModal({ open, onClose }: AddFundsModalProps) {
   const [amount, setAmount] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const fundMutation = useMutation({
     mutationFn: fundWallet,
-    onSuccess: (data) => {
-      // Redirect to Flutterwave checkout
-      window.location.href = data.authorizationUrl;
+    onSuccess: ({ authorizationUrl }) => {
+      window.location.assign(authorizationUrl);
     },
-    onError: (err: Error) => {
-      setError(err.message || 'Failed to initiate payment. Please try again.');
-    },
+    onError: (err) => setError(errorMessage(err, 'Could not start the payment. Please try again.')),
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
+  const kobo = parseNairaToKobo(amount);
 
-    const amountNum = parseFloat(amount);
-
-    if (isNaN(amountNum) || amountNum <= 0) {
-      setError('Please enter a valid amount');
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (kobo === null || kobo <= 0) {
+      setError('Enter a valid amount.');
       return;
     }
-
-    if (amountNum < 100) {
-      setError('Minimum funding amount is ₦100');
+    if (kobo < MIN_KOBO || kobo > MAX_KOBO) {
+      setError(`Amount must be between ${formatKoboCompact(MIN_KOBO)} and ${formatKoboCompact(MAX_KOBO)}.`);
       return;
     }
-
-    if (amountNum > 100000) {
-      setError('Maximum funding amount is ₦100,000');
-      return;
-    }
-
-    // Convert to kobo (multiply by 100)
-    const amountKobo = Math.round(amountNum * 100);
-
-    fundMutation.mutate({ amountKobo });
+    setError(null);
+    fundMutation.mutate({ amountKobo: kobo });
   };
 
-  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    // Allow only numbers and decimal point
-    if (value === '' || /^\d*\.?\d{0,2}$/.test(value)) {
-      setAmount(value);
-      setError('');
-    }
-  };
-
-  const quickAmounts = [500, 1000, 2000, 5000];
-
-  if (!isOpen) return null;
+  const busy = fundMutation.isPending || fundMutation.isSuccess;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-surface rounded-2xl shadow-float max-w-md w-full mx-4 overflow-hidden">
-        <div className="flex items-center justify-between p-6 border-b border-line">
-          <h2 className="text-2xl font-display">Add Funds</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-ink rounded-lg transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6">
-          <div className="mb-6">
-            <label htmlFor="amount" className="block text-sm font-medium mb-2">
-              Amount (₦)
-            </label>
+    <Modal
+      open={open}
+      onClose={onClose}
+      dismissible={!busy}
+      title="Add funds"
+      description="Top up your wallet to pay for rentals."
+      icon={<Plus className="h-5 w-5" />}
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label htmlFor="fund-amount" className="mb-1.5 block text-sm font-medium">
+            Amount
+          </label>
+          <div className="flex items-center rounded-xl border border-line bg-surface px-4 shadow-hairline focus-within:border-mint focus-within:ring-4 focus-within:ring-mint/10">
+            <span className="font-display text-3xl text-mute">₦</span>
             <input
-              id="amount"
+              id="fund-amount"
               type="text"
               inputMode="decimal"
+              autoComplete="off"
               value={amount}
-              onChange={handleAmountChange}
-              placeholder="0.00"
-              className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent text-2xl font-display tabular"
-              disabled={fundMutation.isPending}
+              onChange={(event) => {
+                if (/^[\d,]*\.?\d{0,2}$/.test(event.target.value)) {
+                  setAmount(event.target.value);
+                  setError(null);
+                }
+              }}
+              placeholder="0"
+              disabled={busy}
               autoFocus
+              className="w-full bg-transparent px-2 py-3 font-display text-3xl tabular outline-none placeholder:text-line-strong"
             />
-            <p className="text-sm text-mute mt-2">Minimum: ₦100 • Maximum: ₦100,000</p>
           </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-seller/10 border border-seller/20 rounded-lg text-sm text-seller">
-              {error}
-            </div>
-          )}
-
-          <div className="mb-6">
-            <p className="text-sm font-medium mb-3">Quick amounts</p>
-            <div className="grid grid-cols-4 gap-2">
-              {quickAmounts.map((quickAmount) => (
-                <button
-                  key={quickAmount}
-                  type="button"
-                  onClick={() => setAmount(quickAmount.toString())}
-                  className="px-3 py-2 bg-ink border border-line rounded-lg hover:bg-surface-2 hover:border-mint transition-colors text-sm font-medium"
-                  disabled={fundMutation.isPending}
-                >
-                  ₦{quickAmount.toLocaleString()}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-6 py-3 border border-line rounded-lg hover:bg-ink transition-colors font-medium"
-              disabled={fundMutation.isPending}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!amount || fundMutation.isPending}
-              className="flex-1 px-6 py-3 bg-mint text-white rounded-lg hover:bg-mint-deep transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {fundMutation.isPending ? 'Processing...' : 'Continue to Payment'}
-            </button>
-          </div>
-        </form>
-
-        <div className="px-6 py-4 bg-surface-2 border-t border-line">
-          <p className="text-sm text-fog">
-            You&apos;ll be redirected to Flutterwave to complete your payment securely. Your wallet will
-            be credited automatically upon successful payment.
+          <p className="mt-1.5 text-xs text-mute">
+            Between {formatKoboCompact(MIN_KOBO)} and {formatKoboCompact(MAX_KOBO)}
           </p>
         </div>
-      </div>
-    </div>
+
+        <div className="grid grid-cols-4 gap-2">
+          {QUICK_AMOUNTS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAmount(String(value / 100));
+                setError(null);
+              }}
+              className={cn(
+                'rounded-lg border py-2 text-sm font-medium transition-colors',
+                kobo === value
+                  ? 'border-mint bg-mint/5 text-mint-deep'
+                  : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2',
+              )}
+            >
+              {formatKoboCompact(value)}
+            </button>
+          ))}
+        </div>
+
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+
+        <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!amount}>
+          {busy ? 'Redirecting to payment…' : kobo ? `Pay ${formatKoboCompact(kobo)}` : 'Continue to payment'}
+        </Button>
+        <p className="flex items-center justify-center gap-1.5 text-xs text-mute">
+          <Lock className="h-3 w-3" />
+          Secure checkout. Your wallet is credited once payment is confirmed.
+        </p>
+      </form>
+    </Modal>
   );
 }

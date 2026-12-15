@@ -1,47 +1,41 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+
+import { Suspense, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { login, ApiError } from '@/lib/api-client';
-import { useAuthStore } from '@/lib/auth';
+import { loginSchema, type LoginDto } from '@mezzo/shared-types';
+import { AuthCard } from '@/components/auth-card';
 import { GoogleSignInButton } from '@/components/google-sign-in-button';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { ApiError, login } from '@/lib/api-client';
+import { useAuthStore } from '@/lib/auth';
+import { safeRedirect } from '@/lib/redirect';
+import { errorMessage } from '@/lib/utils';
 
-const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-});
-type LoginForm = z.infer<typeof loginSchema>;
-
-function LoginPageContent() {
+function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const setAuth = useAuthStore((state) => state.setAuth);
-  const [error, setError] = useState<React.ReactNode | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (searchParams.get('verified') === 'true') {
-      setSuccessMessage('Email verified! You can now log in.');
-    }
-  }, [searchParams]);
+  const redirectTo = safeRedirect(searchParams.get('redirectTo'));
+  const justVerified = searchParams.get('verified') === 'true';
+  const [error, setError] = useState<ReactNode>(null);
 
   const {
     register,
     handleSubmit,
-    getValues,
     formState: { errors, isSubmitting },
-  } = useForm<LoginForm>({
+  } = useForm<LoginDto>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: searchParams.get('email') ?? '' },
   });
 
-  const onSubmit = async (data: LoginForm) => {
+  const onSubmit = async (data: LoginDto) => {
+    setError(null);
     try {
-      setError(null);
-      setSuccessMessage(null);
       const response = await login(data);
       setAuth(response.accessToken, {
         id: response.user.id,
@@ -49,111 +43,82 @@ function LoginPageContent() {
         role: response.user.role,
         isVerified: response.user.emailVerified,
       });
-      router.push('/dashboard');
+      router.replace(redirectTo);
     } catch (err) {
-      const email = getValues('email');
-      const errorMessage = err instanceof Error ? err.message : 'Login failed';
-      console.log('[Login Error]', { err, isApiError: err instanceof ApiError, code: (err as ApiError)?.code }); // Debug log
-      // Check for unverified email error using the error code from backend
-      // Also check message as fallback in case error code isn't available
-      const isEmailNotVerified = 
+      const message = errorMessage(err, 'Login failed');
+      const unverified =
         (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') ||
-        (errorMessage.toLowerCase().includes('verify') && errorMessage.toLowerCase().includes('email'));
-      if (isEmailNotVerified) {
-        setError(
+        /verify.*email|email.*verif/i.test(message);
+      setError(
+        unverified ? (
           <>
-            Your email is not verified.{' '}
-            <Link 
-              href={`/verify-email?email=${encodeURIComponent(email)}`} 
-              className="underline hover:text-mint-deep"
+            Your email is not verified yet.{' '}
+            <Link
+              href={`/verify-email?email=${encodeURIComponent(data.email)}`}
+              className="font-medium underline underline-offset-2"
             >
-              Click here to verify
+              Verify it now
             </Link>
           </>
-        );
-      } else {
-        setError(errorMessage);
-      }
+        ) : (
+          message
+        ),
+      );
     }
   };
 
+  const registerHref =
+    redirectTo === '/dashboard' ? '/register' : `/register?redirectTo=${encodeURIComponent(redirectTo)}`;
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-6">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block">
-            <Image src="/mezzo-mark.svg" alt="Mezzo Charge" width={120} height={40} />
+    <AuthCard
+      title="Welcome back"
+      description="Log in to rent and manage your powerbanks."
+      footer={
+        <>
+          New to Mezzo Charge?{' '}
+          <Link href={registerHref} className="font-medium text-mint hover:text-mint-deep">
+            Create an account
           </Link>
-          <h1 className="text-2xl font-medium mt-4">Welcome back</h1>
-          <p className="text-fog mt-2">Log in to your account</p>
-        </div>
-        <div className="bg-surface rounded-2xl shadow-card p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {successMessage && (
-              <div className="bg-mint/10 border border-mint/20 rounded-lg p-4 text-sm text-mint">
-                {successMessage}
-              </div>
-            )}
-            {error && (
-              <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
-                {error}
-              </div>
-            )}
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium mb-2">
-                Email
-              </label>
-              <input
-                {...register('email')}
-                id="email"
-                type="email"
-                autoComplete="email"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.email && (
-                <p className="mt-2 text-sm text-danger">{errors.email.message}</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium mb-2">
-                Password
-              </label>
-              <input
-                {...register('password')}
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.password && (
-                <p className="mt-2 text-sm text-danger">{errors.password.message}</p>
-              )}
-            </div>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint"
-            >
-              {isSubmitting ? 'Logging in...' : 'Log in'}
-            </button>
-          </form>
-          <GoogleSignInButton />
-          <div className="mt-6 text-center text-sm">
-            <span className="text-fog">Don&apos;t have an account? </span>
-            <Link href="/register" className="text-mint hover:text-mint-deep font-medium">
-              Sign up
-            </Link>
-          </div>
-        </div>
+        </>
+      }
+    >
+      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="space-y-5" noValidate>
+        {justVerified ? <Alert tone="success">Email verified. You can log in now.</Alert> : null}
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Email" htmlFor="email" error={errors.email?.message}>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            aria-invalid={Boolean(errors.email)}
+            {...register('email')}
+          />
+        </Field>
+        <Field label="Password" htmlFor="password" error={errors.password?.message}>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={Boolean(errors.password)}
+            {...register('password')}
+          />
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
+          Log in
+        </Button>
+      </form>
+      <div className="mt-5">
+        <GoogleSignInButton redirectTo={redirectTo} />
       </div>
-    </div>
+    </AuthCard>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
-      <LoginPageContent />
+    <Suspense>
+      <LoginContent />
     </Suspense>
   );
 }

@@ -8,16 +8,26 @@ export interface User {
   email: string;
   role: 'USER' | 'ARBITER' | 'ADMIN' | 'STAFF';
   isVerified: boolean;
-  phone?: string | null;
 }
 
-interface AuthState {
+interface PersistedAuth {
   token: string | null;
   user: User | null;
+}
+
+interface AuthState extends PersistedAuth {
   hasHydrated: boolean;
   setAuth: (token: string, user: User) => void;
   clearAuth: () => void;
   setHasHydrated: (hasHydrated: boolean) => void;
+}
+
+function migrateAuth(persisted: unknown): PersistedAuth {
+  const state = (persisted ?? {}) as { token?: string | null; user?: { role?: string } | null };
+  if (!state.token || !state.user || state.user.role === 'CUSTOMER') {
+    return { token: null, user: null };
+  }
+  return { token: state.token, user: state.user as User };
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -32,41 +42,31 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'charge-auth',
+      version: 1,
+      partialize: ({ token, user }): PersistedAuth => ({ token, user }),
+      migrate: migrateAuth,
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
-      },
-      // Migration: convert old 'CUSTOMER' role to 'USER'
-      migrate: (persistedState: any) => {
-        if (persistedState?.user?.role === 'CUSTOMER') {
-          return {
-            ...persistedState,
-            user: {
-              ...persistedState.user,
-              role: 'USER',
-            },
-          };
-        }
-        return persistedState;
       },
     },
   ),
 );
 
 export function useAuth() {
-  const { token, user, hasHydrated, setAuth, clearAuth } = useAuthStore();
-
-  const isAuthenticated = !!token && !!user;
-  const isAdmin = user?.role === 'ADMIN';
-  const isStaff = user?.role === 'STAFF' || user?.role === 'ADMIN';
+  const token = useAuthStore((state) => state.token);
+  const user = useAuthStore((state) => state.user);
+  const hasHydrated = useAuthStore((state) => state.hasHydrated);
+  const setAuth = useAuthStore((state) => state.setAuth);
+  const logout = useAuthStore((state) => state.clearAuth);
 
   return {
     token,
     user,
-    isAuthenticated,
-    isAdmin,
-    isStaff,
+    isAuthenticated: Boolean(token && user),
+    isAdmin: user?.role === 'ADMIN',
+    isStaff: user?.role === 'STAFF' || user?.role === 'ADMIN',
     hasHydrated,
     setAuth,
-    logout: clearAuth,
+    logout,
   };
 }
