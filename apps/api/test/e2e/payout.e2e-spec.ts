@@ -6,16 +6,16 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { User } from '../../src/database/entities/user.entity';
-import { EvidenceItem } from '../../src/database/entities/evidence-item.entity';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { LedgerService } from '../../src/ledger/ledger.service';
-import { userWalletRef, providerClearingRef } from '../../src/ledger/account-refs';
-import { PayoutStatus } from '../../src/payments/entities/payout-status.enum';
-import { Payout } from '../../src/database/entities/payout.entity';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.entity';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { LedgerService } from '../../src/platform/ledger/ledger.service';
+import { userWalletRef, providerClearingRef } from '../../src/platform/ledger/account-refs';
+import { PayoutStatus } from '../../src/platform/payments/entities/payout-status.enum';
+import { Payout } from '../../src/platform/database/entities/payout.entity';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 

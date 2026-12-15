@@ -11,12 +11,12 @@ import request from 'supertest';
 import { Repository } from 'typeorm';
 import { io, Socket } from 'socket.io-client';
 import { AppModule } from '../../src/app.module';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { User } from '../../src/database/entities/user.entity';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 

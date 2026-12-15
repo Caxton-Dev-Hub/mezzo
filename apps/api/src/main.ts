@@ -4,8 +4,8 @@ import 'reflect-metadata';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { AppLoggerService } from './common/logger/app-logger.service';
-import { bootstrapTracing } from './observability/tracing-bootstrap';
+import { AppLoggerService } from './platform/common/logger/app-logger.service';
+import { bootstrapTracing } from './platform/observability/tracing-bootstrap';
 
 if (process.env.OTEL_ENABLED === 'true') {
   bootstrapTracing(process.env.OTEL_SERVICE_NAME ?? 'mezzo-api');

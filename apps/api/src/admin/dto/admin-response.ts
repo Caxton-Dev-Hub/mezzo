@@ -9,27 +9,27 @@ import {
   AuditEventResponse,
 } from '@mezzo/shared-types';
 import { PayoutResponse } from '@mezzo/shared-types';
-import { User } from '../../database/entities/user.entity';
-import { Dispute } from '../../database/entities/dispute.entity';
-import { Escrow } from '../../database/entities/escrow.entity';
-import { EscrowTerms } from '../../database/entities/escrow-terms.entity';
-import { EscrowParty } from '../../database/entities/escrow-party.entity';
-import { Payout } from '../../database/entities/payout.entity';
-import { PaymentIntent } from '../../database/entities/payment-intent.entity';
-import { KycVerification } from '../../database/entities/kyc-verification.entity';
-import { KycDocument } from '../../database/entities/kyc-document.entity';
-import { LedgerPosting } from '../../database/entities/ledger-posting.entity';
-import { LedgerEntry } from '../../database/entities/ledger-entry.entity';
-import { AuditEvent } from '../../database/entities/audit-event.entity';
-import { ArbitrationRecord } from '../../database/entities/arbitration-record.entity';
-import { toDisputeResponse } from '../../disputes/dto/dispute-response';
-import { toArbitrationRecordResponse } from '../../arbitration/dto/arbitration-response';
-import { UserRole } from '../../users/entities/user-role.enum';
-import { EscrowRole } from '../../escrow/entities/escrow-role.enum';
-import { KycTier } from '../../kyc/entities/kyc-tier.enum';
-import { KycVerificationStatus } from '../../kyc/entities/kyc-verification-status.enum';
-import { Currency } from '../../common/money/currency';
-import { EntryDirection } from '../../ledger/entities/entry-direction.enum';
+import { User } from '../../platform/database/entities/user.entity';
+import { Dispute } from '../../escrow/database/entities/dispute.entity';
+import { Escrow } from '../../escrow/database/entities/escrow.entity';
+import { EscrowTerms } from '../../escrow/database/entities/escrow-terms.entity';
+import { EscrowParty } from '../../escrow/database/entities/escrow-party.entity';
+import { Payout } from '../../platform/database/entities/payout.entity';
+import { PaymentIntent } from '../../platform/database/entities/payment-intent.entity';
+import { KycVerification } from '../../platform/database/entities/kyc-verification.entity';
+import { KycDocument } from '../../platform/database/entities/kyc-document.entity';
+import { LedgerPosting } from '../../platform/database/entities/ledger-posting.entity';
+import { LedgerEntry } from '../../platform/database/entities/ledger-entry.entity';
+import { AuditEvent } from '../../platform/database/entities/audit-event.entity';
+import { ArbitrationRecord } from '../../escrow/database/entities/arbitration-record.entity';
+import { toDisputeResponse } from '../../escrow/disputes/dto/dispute-response';
+import { toArbitrationRecordResponse } from '../../escrow/arbitration/dto/arbitration-response';
+import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
+import { EscrowRole } from '../../escrow/escrow/entities/escrow-role.enum';
+import { KycTier } from '../../platform/identity/kyc/entities/kyc-tier.enum';
+import { KycVerificationStatus } from '../../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { Currency } from '../../platform/common/money/currency';
+import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
 
 export interface WhatsappTransactionalSettingsResponse {
   whatsappTransactionalEnabled: boolean;

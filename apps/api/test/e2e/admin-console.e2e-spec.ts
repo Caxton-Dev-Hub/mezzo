@@ -6,16 +6,16 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { User } from '../../src/database/entities/user.entity';
-import { KycVerification } from '../../src/database/entities/kyc-verification.entity';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { KycVerificationStatus } from '../../src/kyc/entities/kyc-verification-status.enum';
-import { LedgerService } from '../../src/ledger/ledger.service';
-import { EntryDirection } from '../../src/ledger/entities/entry-direction.enum';
-import { treasuryRef, userWalletRef } from '../../src/ledger/account-refs';
-import { Money } from '../../src/common/money/money';
-import { RedisService } from '../../src/redis/redis.service';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { KycVerification } from '../../src/platform/database/entities/kyc-verification.entity';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { KycVerificationStatus } from '../../src/platform/identity/kyc/entities/kyc-verification-status.enum';
+import { LedgerService } from '../../src/platform/ledger/ledger.service';
+import { EntryDirection } from '../../src/platform/ledger/entities/entry-direction.enum';
+import { treasuryRef, userWalletRef } from '../../src/platform/ledger/account-refs';
+import { Money } from '../../src/platform/common/money/money';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 interface AuthTokensBody {
   accessToken: string;

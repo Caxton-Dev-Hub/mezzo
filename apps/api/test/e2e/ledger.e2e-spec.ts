@@ -4,20 +4,20 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { LedgerService } from '../../src/ledger/ledger.service';
-import { ReconciliationService } from '../../src/ledger/reconciliation.service';
-import { LedgerAccount } from '../../src/database/entities/ledger-account.entity';
-import { LedgerEntry } from '../../src/database/entities/ledger-entry.entity';
-import { EntryDirection } from '../../src/ledger/entities/entry-direction.enum';
+import { LedgerService } from '../../src/platform/ledger/ledger.service';
+import { ReconciliationService } from '../../src/platform/ledger/reconciliation.service';
+import { LedgerAccount } from '../../src/platform/database/entities/ledger-account.entity';
+import { LedgerEntry } from '../../src/platform/database/entities/ledger-entry.entity';
+import { EntryDirection } from '../../src/platform/ledger/entities/entry-direction.enum';
 import {
   escrowHoldingRef,
   platformFeeRevenueRef,
   providerClearingRef,
   userWalletRef,
-} from '../../src/ledger/account-refs';
-import { Money } from '../../src/common/money/money';
-import { CurrencyMismatchError } from '../../src/common/money/errors/currency-mismatch.error';
-import { UnbalancedPostingError } from '../../src/ledger/errors/unbalanced-posting.error';
+} from '../../src/platform/ledger/account-refs';
+import { Money } from '../../src/platform/common/money/money';
+import { CurrencyMismatchError } from '../../src/platform/common/money/errors/currency-mismatch.error';
+import { UnbalancedPostingError } from '../../src/platform/ledger/errors/unbalanced-posting.error';
 
 describe('Ledger (e2e)', () => {
   let app: INestApplication;

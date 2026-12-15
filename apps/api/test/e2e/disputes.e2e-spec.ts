@@ -6,27 +6,27 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { EscrowState } from '../../src/escrow/entities/escrow-state.enum';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { User } from '../../src/database/entities/user.entity';
-import { EvidenceItem } from '../../src/database/entities/evidence-item.entity';
-import { Dispute } from '../../src/database/entities/dispute.entity';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { DisputeReasonCode } from '../../src/disputes/entities/dispute-reason-code.enum';
-import { DisputeState } from '../../src/disputes/entities/dispute-state.enum';
-import { DisputeResolutionOutcome } from '../../src/disputes/entities/dispute-resolution-outcome.enum';
-import { DisputeService } from '../../src/disputes/dispute.service';
-import { SettlementService } from '../../src/escrow/settlement.service';
-import { LedgerService } from '../../src/ledger/ledger.service';
-import { ReconciliationService } from '../../src/ledger/reconciliation.service';
+import { EscrowState } from '../../src/escrow/escrow/entities/escrow-state.enum';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.entity';
+import { Dispute } from '../../src/escrow/database/entities/dispute.entity';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { DisputeReasonCode } from '../../src/escrow/disputes/entities/dispute-reason-code.enum';
+import { DisputeState } from '../../src/escrow/disputes/entities/dispute-state.enum';
+import { DisputeResolutionOutcome } from '../../src/escrow/disputes/entities/dispute-resolution-outcome.enum';
+import { DisputeService } from '../../src/escrow/disputes/dispute.service';
+import { SettlementService } from '../../src/escrow/escrow/settlement.service';
+import { LedgerService } from '../../src/platform/ledger/ledger.service';
+import { ReconciliationService } from '../../src/platform/ledger/reconciliation.service';
 import {
   escrowHoldingRef,
   userWalletRef,
   platformFeeRevenueRef,
-} from '../../src/ledger/account-refs';
-import { RedisService } from '../../src/redis/redis.service';
+} from '../../src/platform/ledger/account-refs';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 

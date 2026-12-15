@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { RedisService } from '../../src/redis/redis.service';
-import { FakeEmailVerificationMailer } from '../../src/auth/mailers/fake-email-verification.mailer';
+import { RedisService } from '../../src/platform/redis/redis.service';
+import { FakeEmailVerificationMailer } from '../../src/platform/identity/auth/mailers/fake-email-verification.mailer';
 
 interface UserResponseBody {
   id: string;

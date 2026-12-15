@@ -6,19 +6,19 @@ import { execSync } from 'node:child_process';
 
 const API_MODULES = [
   'admin',
-  'arbitration',
-  'auth',
-  'chat',
-  'disputes',
-  'escrow',
-  'evidence',
-  'kyc',
-  'ledger',
-  'notifications',
-  'payments',
-  'stellar',
-  'users',
-  'whatsapp',
+  'escrow/arbitration',
+  'escrow/chat',
+  'escrow/disputes',
+  'escrow/escrow',
+  'escrow/evidence',
+  'escrow/stellar',
+  'escrow/whatsapp',
+  'platform/identity/auth',
+  'platform/identity/kyc',
+  'platform/identity/users',
+  'platform/ledger',
+  'platform/notifications',
+  'platform/payments',
 ];
 
 const NON_LOGIC_PATTERN = /\/(dto|entities|errors)\/|\.module\.ts$/;
@@ -52,8 +52,7 @@ function getChangedFiles() {
 }
 
 function moduleOf(path) {
-  const match = path.match(/^apps\/api\/src\/([^/]+)\//);
-  return match && API_MODULES.includes(match[1]) ? match[1] : null;
+  return API_MODULES.find((mod) => path.startsWith(`apps/api/src/${mod}/`)) ?? null;
 }
 
 function main() {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KycTier } from '../../kyc/entities/kyc-tier.enum';
+import { KycTier } from '../../platform/identity/kyc/entities/kyc-tier.enum';
 
 export const postAdjustmentSchema = z.object({
   debitAccountRef: z.string().min(1),

@@ -16,7 +16,8 @@ section of the root README.
 - If you're touching a feature module (`auth`, `users`, `kyc`, `escrow`,
   `evidence`, `ledger`, `payments`, `disputes`, `arbitration`, `chat`,
   `notifications`, `admin`), read that module's `README.md` first
-  (`apps/api/src/<module>/README.md`). It documents the design decisions —
+  (`apps/api/src/<context>/<module>/README.md`, where `<context>` is
+  `platform`, `escrow` or `charge`). It documents the design decisions —
   races closed, invariants enforced, alternatives rejected — that the code
   alone won't tell you. A change that violates something the README calls
   out as deliberate is very likely a bug, not an improvement.
@@ -44,7 +45,7 @@ section of the root README.
 - **A module's logic files don't change without a spec file changing too.**
   The pre-commit hook and the `docs-and-tests-touched` CI job both run
   `scripts/check-touched-tests.mjs`, which fails the build if
-  `apps/api/src/<module>/**/*.ts` logic (service/controller/guard — not DTOs,
+  `apps/api/src/<context>/<module>/**/*.ts` logic (service/controller/guard — not DTOs,
   entities, or errors) changes with no `*.spec.ts` in that same module in
   the diff. This is a mechanical stand-in for "is it tested," not a
   replacement for it — passing the check with a trivial or unrelated spec

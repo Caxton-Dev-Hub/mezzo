@@ -255,11 +255,11 @@ secret under 32 characters, or a payment provider selected without its keys.
 
 **`PAYSTACK_SECRET_KEY is required when PAYMENT_PROVIDER is "fake"`** — you are on
 a build from before `PAYMENT_PROVIDER_CREDENTIALS` in
-`apps/api/src/config/env.schema.ts` was corrected to `fake: []`. Pull `main` and
+`apps/api/src/platform/config/env.schema.ts` was corrected to `fake: []`. Pull `main` and
 redeploy, or set any non-empty placeholder to get moving.
 
 **A blank variable crashes the boot** — fixed as of the `stringWithDefault`
-helper in `apps/api/src/config/env.schema.ts`: every defaulted string now runs
+helper in `apps/api/src/platform/config/env.schema.ts`: every defaulted string now runs
 through the blank-to-undefined preprocessor, so a present-but-empty value falls
 back to its default instead of failing `min(1)`. Before that fix a blank
 `RESEND_FROM_EMAIL` crash-looped the API on a real deployment. Coolify creates an

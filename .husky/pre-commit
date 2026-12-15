@@ -1,1 +1,1 @@
-pnpm lint && pnpm typecheck && node scripts/check-touched-tests.mjs --staged
+pnpm lint && pnpm typecheck && node scripts/check-boundaries.mjs && node scripts/check-touched-tests.mjs --staged

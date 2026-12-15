@@ -16,39 +16,39 @@ import {
   UpdateUserStatusResult,
   UpdateVerificationEnabledDto,
 } from '@mezzo/shared-types';
-import { EscrowService } from '../escrow/escrow.service';
-import { SettlementService } from '../escrow/settlement.service';
-import { EscrowState } from '../escrow/entities/escrow-state.enum';
-import { PayoutService } from '../payments/payout.service';
-import { PaymentsService } from '../payments/payments.service';
-import { ProviderFloatReport, ProviderFloatService } from '../payments/provider-float.service';
-import { PayoutStatus } from '../payments/entities/payout-status.enum';
-import { PaymentIntentStatus } from '../payments/entities/payment-intent-status.enum';
-import { SettingsService } from '../settings/settings.service';
-import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../settings/platform-flag-key';
+import { EscrowService } from '../escrow/escrow/escrow.service';
+import { SettlementService } from '../escrow/escrow/settlement.service';
+import { EscrowState } from '../escrow/escrow/entities/escrow-state.enum';
+import { PayoutService } from '../platform/payments/payout.service';
+import { PaymentsService } from '../platform/payments/payments.service';
+import { ProviderFloatReport, ProviderFloatService } from '../platform/payments/provider-float.service';
+import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
+import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
+import { SettingsService } from '../platform/settings/settings.service';
+import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../platform/settings/platform-flag-key';
 import { computeRiskItems } from './escrow-risk';
-import { DisputeService } from '../disputes/dispute.service';
-import { DisputeState } from '../disputes/entities/dispute-state.enum';
-import { ArbitrationService } from '../arbitration/arbitration.service';
-import { LedgerService, PostingLine } from '../ledger/ledger.service';
-import { ReconciliationService, ReconciliationReport } from '../ledger/reconciliation.service';
-import { EntryDirection } from '../ledger/entities/entry-direction.enum';
-import { LedgerAccountType } from '../ledger/entities/ledger-account-type.enum';
-import { Money } from '../common/money/money';
-import { treasuryRef, userWalletRef } from '../ledger/account-refs';
-import { KycService } from '../kyc/kyc.service';
-import { KycTier } from '../kyc/entities/kyc-tier.enum';
-import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
-import { UsersService } from '../users/users.service';
-import { UserRole } from '../users/entities/user-role.enum';
-import { UserStatus } from '../users/entities/user-status.enum';
-import { WaitlistService } from '../waitlist/waitlist.service';
-import { ChatService } from '../chat/chat.service';
-import { TokenService } from '../auth/token.service';
-import { AuditService } from '../audit/audit.service';
-import { RequestContextService } from '../common/context/request-context';
-import { AuthenticatedUser } from '../common/types/authenticated-user';
-import { toArbitrationRecordResponse } from '../arbitration/dto/arbitration-response';
+import { DisputeService } from '../escrow/disputes/dispute.service';
+import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
+import { ArbitrationService } from '../escrow/arbitration/arbitration.service';
+import { LedgerService, PostingLine } from '../platform/ledger/ledger.service';
+import { ReconciliationService, ReconciliationReport } from '../platform/ledger/reconciliation.service';
+import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum';
+import { LedgerAccountType } from '../platform/ledger/entities/ledger-account-type.enum';
+import { Money } from '../platform/common/money/money';
+import { treasuryRef, userWalletRef } from '../platform/ledger/account-refs';
+import { KycService } from '../platform/identity/kyc/kyc.service';
+import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
+import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { UsersService } from '../platform/identity/users/users.service';
+import { UserRole } from '../platform/identity/users/entities/user-role.enum';
+import { UserStatus } from '../platform/identity/users/entities/user-status.enum';
+import { WaitlistService } from '../escrow/waitlist/waitlist.service';
+import { ChatService } from '../escrow/chat/chat.service';
+import { TokenService } from '../platform/identity/auth/token.service';
+import { AuditService } from '../platform/audit/audit.service';
+import { RequestContextService } from '../platform/common/context/request-context';
+import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
+import { toArbitrationRecordResponse } from '../escrow/arbitration/dto/arbitration-response';
 import {
   AdminDisputeSummaryResponse,
   AdminEscrowResponse,
@@ -77,16 +77,16 @@ import {
   UpdateWhatsappTransactionalEnabledDto,
 } from './dto/admin.schemas';
 import { ReviewKycVerificationDto } from '@mezzo/shared-types';
-import { User } from '../database/entities/user.entity';
-import { Rental, RentalStatus } from '../database/entities/rental.entity';
-import { RentalPricing } from '../database/entities/rental-pricing.entity';
-import { AccessorySale } from '../database/entities/accessory-sale.entity';
-import { LedgerEntry } from '../database/entities/ledger-entry.entity';
-import { LedgerPosting } from '../database/entities/ledger-posting.entity';
-import { Powerbank } from '../database/entities/powerbank.entity';
-import { ShopsService } from '../shops/shops.service';
-import { PricingService } from '../rentals/pricing.service';
-import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
+import { User } from '../platform/database/entities/user.entity';
+import { Rental, RentalStatus } from '../charge/database/entities/rental.entity';
+import { RentalPricing } from '../charge/database/entities/rental-pricing.entity';
+import { AccessorySale } from '../charge/database/entities/accessory-sale.entity';
+import { LedgerEntry } from '../platform/database/entities/ledger-entry.entity';
+import { LedgerPosting } from '../platform/database/entities/ledger-posting.entity';
+import { Powerbank } from '../charge/database/entities/powerbank.entity';
+import { ShopsService } from '../charge/shops/shops.service';
+import { PricingService } from '../charge/rentals/pricing.service';
+import { VerificationSubmissionStatus } from '../charge/database/entities/verification-submission.entity';
 
 export type { AdminDisputePacketResponse };
 

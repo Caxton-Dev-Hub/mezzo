@@ -8,13 +8,13 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { EscrowState } from '../../src/escrow/entities/escrow-state.enum';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { User } from '../../src/database/entities/user.entity';
-import { EvidenceItem } from '../../src/database/entities/evidence-item.entity';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowState } from '../../src/escrow/escrow/entities/escrow-state.enum';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.entity';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 

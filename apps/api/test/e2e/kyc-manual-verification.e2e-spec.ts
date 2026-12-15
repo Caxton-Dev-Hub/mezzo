@@ -7,10 +7,10 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { User } from '../../src/database/entities/user.entity';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { RedisService } from '../../src/redis/redis.service';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 interface AuthTokensBody {
   accessToken: string;

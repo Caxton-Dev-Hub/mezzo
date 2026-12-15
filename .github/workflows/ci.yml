@@ -33,6 +33,7 @@ jobs:
       - run: pnpm --filter @mezzo/shared-types build
       - run: pnpm -r --if-present run lint
       - run: pnpm -r --if-present run typecheck
+      - run: node scripts/check-boundaries.mjs
 
   docs-and-tests-touched:
     name: Docs & tests touched

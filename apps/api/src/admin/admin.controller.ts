@@ -30,19 +30,19 @@ import {
   updatePricingSchema,
   UpdatePricingDto,
 } from '@mezzo/shared-types';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { Roles } from '../common/decorators/roles.decorator';
-import { AuthenticatedUser } from '../common/types/authenticated-user';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { UserRole } from '../users/entities/user-role.enum';
-import { DisputeState } from '../disputes/entities/dispute-state.enum';
-import { EscrowState } from '../escrow/entities/escrow-state.enum';
-import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
-import { PayoutStatus } from '../payments/entities/payout-status.enum';
-import { PaymentIntentStatus } from '../payments/entities/payment-intent-status.enum';
-import { ReconciliationReport } from '../ledger/reconciliation.service';
-import { ProviderFloatReport } from '../payments/provider-float.service';
-import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
+import { CurrentUser } from '../platform/common/decorators/current-user.decorator';
+import { Roles } from '../platform/common/decorators/roles.decorator';
+import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
+import { ZodValidationPipe } from '../platform/common/pipes/zod-validation.pipe';
+import { UserRole } from '../platform/identity/users/entities/user-role.enum';
+import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
+import { EscrowState } from '../escrow/escrow/entities/escrow-state.enum';
+import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
+import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
+import { ReconciliationReport } from '../platform/ledger/reconciliation.service';
+import { ProviderFloatReport } from '../platform/payments/provider-float.service';
+import { VerificationSubmissionStatus } from '../charge/database/entities/verification-submission.entity';
 import {
   AdminDisputeSummaryResponse,
   AdminEscrowResponse,

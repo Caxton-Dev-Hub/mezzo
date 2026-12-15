@@ -16,19 +16,19 @@ import {
   TransactionBuilder,
 } from '@stellar/stellar-sdk';
 import { Repository } from 'typeorm';
-import { EscrowState } from '../../src/escrow/entities/escrow-state.enum';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { SettlementService } from '../../src/escrow/settlement.service';
-import { User } from '../../src/database/entities/user.entity';
-import { AuditEvent } from '../../src/database/entities/audit-event.entity';
-import { EvidenceItem } from '../../src/database/entities/evidence-item.entity';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { LedgerService } from '../../src/ledger/ledger.service';
-import { escrowHoldingRef } from '../../src/ledger/account-refs';
-import { StellarEscrowStatus } from '../../src/stellar/entities/stellar-escrow-status.enum';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowState } from '../../src/escrow/escrow/entities/escrow-state.enum';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { SettlementService } from '../../src/escrow/escrow/settlement.service';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { AuditEvent } from '../../src/platform/database/entities/audit-event.entity';
+import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.entity';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { LedgerService } from '../../src/platform/ledger/ledger.service';
+import { escrowHoldingRef } from '../../src/platform/ledger/account-refs';
+import { StellarEscrowStatus } from '../../src/escrow/stellar/entities/stellar-escrow-status.enum';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 const ASSET_CODE = 'USDC';

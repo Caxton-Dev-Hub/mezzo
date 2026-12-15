@@ -7,16 +7,16 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { Notification } from '../../src/database/entities/notification.entity';
-import { User } from '../../src/database/entities/user.entity';
-import { NotificationEventType } from '../../src/notifications/entities/notification-event-type.enum';
-import { NotificationChannelType } from '../../src/notifications/entities/notification-channel-type.enum';
-import { NotificationStatus } from '../../src/notifications/entities/notification-status.enum';
-import { NotificationsService } from '../../src/notifications/notifications.service';
-import { FakeNotificationChannel } from '../../src/notifications/channels/fake-notification.channel';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { Notification } from '../../src/platform/database/entities/notification.entity';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { NotificationEventType } from '../../src/platform/notifications/entities/notification-event-type.enum';
+import { NotificationChannelType } from '../../src/platform/notifications/entities/notification-channel-type.enum';
+import { NotificationStatus } from '../../src/platform/notifications/entities/notification-status.enum';
+import { NotificationsService } from '../../src/platform/notifications/notifications.service';
+import { FakeNotificationChannel } from '../../src/platform/notifications/channels/fake-notification.channel';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 interface AuthTokensBody {
   accessToken: string;
@@ -262,7 +262,11 @@ describe('Notifications (e2e)', () => {
 
     await waitFor(async () => {
       const count = await notifications.count({
-        where: { userId: buyer.userId, status: NotificationStatus.SENT },
+        where: {
+          userId: buyer.userId,
+          eventType: NotificationEventType.AGREED,
+          status: NotificationStatus.SENT,
+        },
       });
       return count >= 2;
     });
