@@ -82,7 +82,7 @@ export default async function globalSetup(): Promise<void> {
 
   const redis = await new RedisContainer('redis:7-alpine').start();
 
-  const minio = await new GenericContainer('minio/minio:latest')
+  const minio = await new GenericContainer('cgr.dev/chainguard/minio:latest')
     .withCommand(['server', '/data'])
     .withEnvironment({ MINIO_ROOT_USER: 'mezzo', MINIO_ROOT_PASSWORD: 'mezzo-minio-secret' })
     .withExposedPorts(9000)
