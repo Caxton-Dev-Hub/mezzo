@@ -113,6 +113,10 @@ transaction; a failure on any line (e.g. a line's declared currency doesn't
 match the account's stored currency) rolls back the entire posting, and the
 `idempotencyKey` is free to be retried — a failed attempt never consumes it.
 
+### Balance reads can join a caller's transaction
+
+`getBalanceOrZero` takes an optional `EntityManager`. Without one, it reads committed data through the module's own repositories, so it cannot see entries a caller has posted but not yet committed. Charge's debt collection runs in the same transaction that credits a top-up. It read the wallet without the manager, saw the balance from before the top-up, and collected nothing unless the wallet had already held enough. Anything that posts and then reads a balance in one transaction must pass its manager.
+
 ## Reconciliation
 
 `ReconciliationService.reconcile()` asserts the global invariant

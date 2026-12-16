@@ -166,13 +166,18 @@ export class LedgerService {
     return { amount, currency: account.currency };
   }
 
-  async getBalanceOrZero(ref: string, currency: Currency): Promise<AccountBalance> {
-    const account = await this.accounts.findOne({ where: { ref } });
+  async getBalanceOrZero(
+    ref: string,
+    currency: Currency,
+    manager?: EntityManager,
+  ): Promise<AccountBalance> {
+    const accounts = manager ? manager.getRepository(LedgerAccount) : this.accounts;
+    const account = await accounts.findOne({ where: { ref } });
     if (!account || account.currency !== currency) {
       return { amount: 0, currency };
     }
 
-    const amount = await this.computeDerivedBalance(account.id, account.normalBalance);
+    const amount = await this.computeDerivedBalance(account.id, account.normalBalance, manager);
     return { amount, currency };
   }
 
@@ -253,8 +258,13 @@ export class LedgerService {
     return { amount, currency: account.currency };
   }
 
-  async computeDerivedBalance(accountId: string, normalBalance: EntryDirection): Promise<number> {
-    const rows = await this.entries
+  async computeDerivedBalance(
+    accountId: string,
+    normalBalance: EntryDirection,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const entries = manager ? manager.getRepository(LedgerEntry) : this.entries;
+    const rows = await entries
       .createQueryBuilder('entry')
       .select('entry.direction', 'direction')
       .addSelect('COALESCE(SUM(entry.amount), 0)', 'total')

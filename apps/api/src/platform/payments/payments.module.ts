@@ -5,7 +5,6 @@ import { PaymentIntent } from '../database/entities/payment-intent.entity';
 import { PaymentWebhookEvent } from '../database/entities/payment-webhook-event.entity';
 import { Payout } from '../database/entities/payout.entity';
 import { PayoutAccount } from '../database/entities/payout-account.entity';
-import { OutstandingBalance } from '../../charge/database/entities/outstanding-balance.entity';
 import { EscrowModule } from '../../escrow/escrow/escrow.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { KycModule } from '../identity/kyc/kyc.module';
@@ -21,6 +20,7 @@ import { PayoutService } from './payout.service';
 import { WalletController } from './wallet.controller';
 import { WalletService } from './wallet.service';
 import { WebhookSignatureService } from './webhook-signature.service';
+import { PaymentPurposeRegistry } from './payment-purpose.registry';
 import { PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.interface';
 import { FakePaystackProvider } from './providers/fake-paystack.provider';
 import { PaystackHttpProvider } from './providers/paystack-http.provider';
@@ -33,7 +33,6 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
       PaymentWebhookEvent,
       Payout,
       PayoutAccount,
-      OutstandingBalance,
     ]),
     EscrowModule,
     LedgerModule,
@@ -50,6 +49,7 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
     PayoutService,
     WalletService,
     WebhookSignatureService,
+    PaymentPurposeRegistry,
     FakePaystackProvider,
     PaystackHttpProvider,
     FlutterwaveHttpProvider,
@@ -79,6 +79,7 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
     ProviderFloatService,
     PayoutService,
     WalletService,
+    PaymentPurposeRegistry,
     FakePaystackProvider,
   ],
 })

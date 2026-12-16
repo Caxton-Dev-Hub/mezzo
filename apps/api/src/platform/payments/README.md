@@ -321,6 +321,13 @@ module owns; it reads ledger balances only through `LedgerService`'s
 public API. `PLATFORM_CURRENCY` is `NGN`: the wallet reports one currency
 at a time, and there is no second-currency product surface yet.
 
+## Products react to settled payments through `PaymentPurposeRegistry`
+
+Once a charge webhook has settled an intent, `PaymentsService` hands it to `PaymentPurposeRegistry.settle`. That call runs every handler registered for the intent's `fundingType`, inside the same transaction as the ledger post. Products register their handlers at module init. Charge's `OutstandingBalanceHandler` uses this to collect unpaid rental debt from a wallet top-up. Platform never imports product code to do this, which keeps it inside the boundary rules (see `docs/architecture/escrow-charge-separation.md`, section 3.2).
+
+- **Handlers run inside the webhook's transaction, not on events.** A crash between the wallet credit and the debt collection must not leave the money half-moved. An event emitter would run the handler after the commit.
+- **Debt is collected only on a wallet top-up.** This code used to clear rental debt after an escrow funding too. An escrow payment goes into escrow holding and never touches the wallet, so on that path it was spending wallet money the customer had not just added.
+
 ## Direct wallet top-up is validated by the shared schema
 
 `POST /wallet/fund` validates its body with `fundWalletSchema` from

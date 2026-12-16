@@ -13,10 +13,12 @@ import { LedgerModule } from '../../platform/ledger/ledger.module';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { ShopsModule } from '../shops/shops.module';
 import { UsersModule } from '../../platform/identity/users/users.module';
+import { PaymentsModule } from '../../platform/payments/payments.module';
 import { RentalsService } from './rentals.service';
 import { RentalsController } from './rentals.controller';
 import { OverdueAccrualProcessor } from './overdue-accrual.processor';
 import { PricingService } from './pricing.service';
+import { OutstandingBalanceHandler } from './outstanding-balance.handler';
 
 @Module({
   imports: [
@@ -34,8 +36,9 @@ import { PricingService } from './pricing.service';
     AuditModule,
     ShopsModule,
     UsersModule,
+    PaymentsModule,
   ],
-  providers: [RentalsService, PricingService, OverdueAccrualProcessor],
+  providers: [RentalsService, PricingService, OverdueAccrualProcessor, OutstandingBalanceHandler],
   controllers: [RentalsController],
   exports: [RentalsService, PricingService],
 })

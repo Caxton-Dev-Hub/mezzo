@@ -1,4 +1,4 @@
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { LedgerService } from './ledger.service';
 import { LedgerAccount } from '../database/entities/ledger-account.entity';
 import { LedgerPosting } from '../database/entities/ledger-posting.entity';
@@ -100,5 +100,47 @@ describe('LedgerService.postTransaction', () => {
     ).rejects.toBeInstanceOf(UnbalancedPostingError);
 
     expect(transactionSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('LedgerService.getBalanceOrZero', () => {
+  it('reads through the given transaction so it sees postings not yet committed', async () => {
+    const { service } = buildHarness();
+    const account = { id: 'account-1', currency: 'NGN', normalBalance: EntryDirection.CREDIT };
+    const queryBuilder = {
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([
+        { direction: EntryDirection.CREDIT, total: '50000' },
+        { direction: EntryDirection.DEBIT, total: '15000' },
+      ]),
+    };
+    const repositories = new Map<unknown, unknown>([
+      [LedgerAccount, { findOne: jest.fn().mockResolvedValue(account) }],
+      [LedgerEntry, { createQueryBuilder: () => queryBuilder }],
+    ]);
+    const manager = {
+      getRepository: (entity: unknown) => repositories.get(entity),
+    } as unknown as EntityManager;
+
+    await expect(service.getBalanceOrZero(userWalletRef('u1', 'NGN'), 'NGN', manager)).resolves.toEqual({
+      amount: 35_000,
+      currency: 'NGN',
+    });
+    expect(queryBuilder.where).toHaveBeenCalledWith('entry.accountId = :accountId', { accountId: 'account-1' });
+  });
+
+  it('reports zero when the account does not exist yet', async () => {
+    const { service } = buildHarness();
+    const manager = {
+      getRepository: () => ({ findOne: jest.fn().mockResolvedValue(null) }),
+    } as unknown as EntityManager;
+
+    await expect(service.getBalanceOrZero(userWalletRef('u1', 'NGN'), 'NGN', manager)).resolves.toEqual({
+      amount: 0,
+      currency: 'NGN',
+    });
   });
 });

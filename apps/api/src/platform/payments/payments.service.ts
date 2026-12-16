@@ -2,17 +2,16 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { PaymentIntent } from '../database/entities/payment-intent.entity';
 import { PaymentWebhookEvent } from '../database/entities/payment-webhook-event.entity';
-import { OutstandingBalance } from '../../charge/database/entities/outstanding-balance.entity';
 import { PaymentIntentStatus } from './entities/payment-intent-status.enum';
 import { EscrowService } from '../../escrow/escrow/escrow.service';
 import { EscrowStateMachine } from '../../escrow/escrow/escrow-state-machine';
 import { EscrowState } from '../../escrow/escrow/entities/escrow-state.enum';
 import { EscrowRole } from '../../escrow/escrow/entities/escrow-role.enum';
 import { LedgerService } from '../ledger/ledger.service';
-import { escrowHoldingRef, providerClearingRef, userWalletRef, rentalRevenueRef } from '../ledger/account-refs';
+import { escrowHoldingRef, providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { KycService } from '../identity/kyc/kyc.service';
 import { UsersService } from '../identity/users/users.service';
@@ -23,6 +22,7 @@ import { PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.
 import { TracingService } from '../observability/tracing.service';
 import { PayoutService } from './payout.service';
 import { WebhookSignatureService } from './webhook-signature.service';
+import { PaymentPurposeRegistry } from './payment-purpose.registry';
 import { FlutterwaveWebhookDto, PaystackWebhookDto } from './dto/payments.schemas';
 import {
   PaymentWebhookEventInput,
@@ -59,6 +59,7 @@ export class PaymentsService {
     @Inject(PAYMENT_PROVIDER)
     private readonly paymentProvider: PaymentProvider,
     private readonly webhookSignature: WebhookSignatureService,
+    private readonly purposeRegistry: PaymentPurposeRegistry,
   ) {}
 
   private async generatePaymentReference(): Promise<string> {
@@ -197,13 +198,11 @@ export class PaymentsService {
       return;
     }
 
-    // Handle wallet top-up
     if (intent.fundingType === 'WALLET') {
       await this.processWalletTopup(intent, event);
       return;
     }
 
-    // Handle escrow funding
     const { escrow: current, parties } = await this.escrowService.getDetail(intent.escrowId!);
     const amountMatches = event.amount === intent.amount && event.currency === intent.currency;
 
@@ -255,7 +254,7 @@ export class PaymentsService {
         }),
       );
 
-      await this.clearOutstandingBalances(intent.buyerId, intent.currency, manager);
+      await this.purposeRegistry.settle(intent, manager);
 
       return fundedEscrow;
     });
@@ -282,7 +281,6 @@ export class PaymentsService {
     }
 
     await this.dataSource.transaction(async (manager) => {
-      // Credit user wallet
       await this.ledgerService.postTransaction(
         [
           {
@@ -312,59 +310,8 @@ export class PaymentsService {
         }),
       );
 
-      // Clear any outstanding balances if wallet now has sufficient funds
-      await this.clearOutstandingBalances(intent.buyerId, intent.currency, manager);
+      await this.purposeRegistry.settle(intent, manager);
     });
-  }
-
-  private async clearOutstandingBalances(
-    userId: string,
-    currency: string,
-    manager: EntityManager,
-  ): Promise<void> {
-    const outstandingBalances = await manager.find(OutstandingBalance, {
-      where: {
-        userId,
-        clearedAt: IsNull(),
-      },
-      order: { createdAt: 'ASC' },
-    });
-
-    for (const balance of outstandingBalances) {
-      const walletBalance = await this.ledgerService.getBalanceOrZero(
-        userWalletRef(userId, currency as 'NGN' | 'USD'),
-        currency as 'NGN' | 'USD',
-      );
-
-      const balanceAmount = Number(balance.amount);
-
-      if (walletBalance.amount >= balanceAmount) {
-        await this.ledgerService.postTransaction(
-          [
-            {
-              accountRef: userWalletRef(userId, currency as 'NGN' | 'USD'),
-              direction: EntryDirection.DEBIT,
-              money: Money.of(balanceAmount, currency as 'NGN' | 'USD'),
-            },
-            {
-              accountRef: rentalRevenueRef(),
-              direction: EntryDirection.CREDIT,
-              money: Money.of(balanceAmount, currency as 'NGN' | 'USD'),
-            },
-          ],
-          {
-            idempotencyKey: `clear-balance:${balance.id}`,
-            correlationId: balance.id,
-          },
-          manager,
-        );
-
-        balance.clearedAt = new Date();
-        await manager.save(OutstandingBalance, balance);
-      } else {
-        break;
-      }
-    }
   }
 
   private async recordWebhookEvent(

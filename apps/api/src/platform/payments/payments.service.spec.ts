@@ -10,6 +10,7 @@ import { OnlyBuyerMayFundError } from './errors/only-buyer-may-fund.error';
 import { IntentNotQuarantinedError } from './errors/intent-not-quarantined.error';
 import { PaymentProvider } from './providers/payment-provider.interface';
 import { WebhookSignatureService } from './webhook-signature.service';
+import { PaymentPurposeRegistry } from './payment-purpose.registry';
 import { PayoutService } from './payout.service';
 import { EscrowService } from '../../escrow/escrow/escrow.service';
 import { EscrowStateMachine } from '../../escrow/escrow/escrow-state-machine';
@@ -87,6 +88,8 @@ interface Harness {
   handleTransferWebhook: jest.Mock;
   managerSave: jest.Mock;
   transactionSpy: jest.Mock;
+  manager: EntityManager;
+  settle: jest.Mock;
 }
 
 function buildHarness(
@@ -121,7 +124,6 @@ function buildHarness(
   const manager = {
     save: managerSave,
     create: (_entity: unknown, row: Record<string, unknown>) => row,
-    find: jest.fn().mockResolvedValue([]),
   } as unknown as EntityManager;
   const transactionSpy = jest
     .fn()
@@ -187,6 +189,9 @@ function buildHarness(
     verifyFlutterwave,
   } as unknown as WebhookSignatureService;
 
+  const settle = jest.fn().mockResolvedValue(undefined);
+  const purposeRegistry = { settle } as unknown as PaymentPurposeRegistry;
+
   const service = new PaymentsService(
     intents,
     webhookEvents,
@@ -202,6 +207,7 @@ function buildHarness(
     tracingService,
     paymentProvider,
     webhookSignature,
+    purposeRegistry,
   );
 
   return {
@@ -223,6 +229,8 @@ function buildHarness(
     handleTransferWebhook,
     managerSave,
     transactionSpy,
+    manager,
+    settle,
   };
 }
 
@@ -687,104 +695,54 @@ describe('PaymentsService.resolveQuarantinedIntent', () => {
   });
 });
 
-describe('PaymentsService - OutstandingBalance Clearing', () => {
-  it('clears outstanding balances in FIFO order after funding', async () => {
-    const harness = buildHarness({
-      terms: buildTerms(),
-      escrowState: EscrowState.AGREED,
-      existingIntent: buildIntent(),
-      buyer: { id: BUYER_ID, email: 'buyer@example.com' },
-    });
-
-    const balance1 = { id: 'b1', userId: BUYER_ID, amount: '5000', currency: 'NGN', clearedAt: null };
-    const balance2 = { id: 'b2', userId: BUYER_ID, amount: '3000', currency: 'NGN', clearedAt: null };
-
-    type MockManager = {
-      findOne: jest.Mock;
-      save: jest.Mock;
-      create: jest.Mock<Record<string, unknown>, [unknown, unknown]>;
-      find: jest.Mock;
+describe('PaymentsService settlement handlers', () => {
+  function paystackCharge(amount: number) {
+    return {
+      event: 'charge.success',
+      data: { id: 7, reference: 'ref-1', amount, currency: 'NGN', status: 'success' },
     };
+  }
 
-    const mockManager: MockManager = {
-      findOne: jest.fn(),
-      save: harness.managerSave,
-      create: jest.fn((_e: unknown, d: unknown): Record<string, unknown> => ({ ...(d as Record<string, unknown>) })),
-      find: jest.fn().mockResolvedValue([balance1, balance2]),
-    };
+  it('hands a settled wallet top-up to the registered handlers after crediting the wallet, in the same transaction', async () => {
+    const intent = buildIntent({ fundingType: 'WALLET', escrowId: null });
+    const harness = buildHarness({ existingIntent: intent });
+    const dto = paystackCharge(intent.amount);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
-    harness.transactionSpy.mockImplementation((runInTransaction: any) => runInTransaction(mockManager));
-     
-    harness.postTransaction.mockResolvedValue({ id: 'posting-1' });
+    await harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto);
 
-    const ledgerService = {
-      postTransaction: harness.postTransaction,
-      getBalanceOrZero: jest.fn()
-        .mockResolvedValueOnce({ amount: 10000, currency: 'NGN' })
-        .mockResolvedValueOnce({ amount: 5000, currency: 'NGN' }),
-    };
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-    (harness.service as any).ledgerService = ledgerService;
-
-    await harness.service.handleFlutterwaveWebhook('sig', {
-      event: 'charge.completed',
-      data: { id: 123, tx_ref: 'ref-1', amount: 1_000, currency: 'NGN', status: 'successful' },
-    });
-
-    expect(harness.postTransaction).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ idempotencyKey: 'clear-balance:b1' }),
-      mockManager,
+    expect(harness.transactionSpy).toHaveBeenCalledTimes(1);
+    expect(harness.settle).toHaveBeenCalledWith(
+      expect.objectContaining({ id: intent.id, fundingType: 'WALLET' }),
+      harness.manager,
+    );
+    expect(harness.postTransaction.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.settle.mock.invocationCallOrder[0],
     );
   });
 
-  it('stops clearing when wallet insufficient', async () => {
+  it('hands a settled escrow funding to the registry as an escrow purpose', async () => {
     const harness = buildHarness({
       terms: buildTerms(),
       escrowState: EscrowState.AGREED,
-      existingIntent: buildIntent(),
-      buyer: { id: BUYER_ID, email: 'buyer@example.com' },
+      existingIntent: buildIntent({ fundingType: 'ESCROW' }),
     });
+    const dto = paystackCharge(100_000);
 
-    const balance1 = { id: 'b1', userId: BUYER_ID, amount: '5000', currency: 'NGN', clearedAt: null };
-    const balance2 = { id: 'b2', userId: BUYER_ID, amount: '10000', currency: 'NGN', clearedAt: null };
+    await harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto);
 
-    type MockManager = {
-      findOne: jest.Mock;
-      save: jest.Mock;
-      create: jest.Mock<Record<string, unknown>, [unknown, unknown]>;
-      find: jest.Mock;
-    };
+    expect(harness.settle).toHaveBeenCalledWith(
+      expect.objectContaining({ fundingType: 'ESCROW' }),
+      harness.manager,
+    );
+  });
 
-    const mockManager: MockManager = {
-      findOne: jest.fn(),
-      save: harness.managerSave,
-      create: jest.fn((_entity: unknown, data: unknown): Record<string, unknown> => ({ ...(data as Record<string, unknown>) })),
-      find: jest.fn().mockResolvedValue([balance1, balance2]),
-    };
+  it('settles nothing when a top-up is quarantined for a mismatched amount', async () => {
+    const intent = buildIntent({ fundingType: 'WALLET', escrowId: null });
+    const harness = buildHarness({ existingIntent: intent });
+    const dto = paystackCharge(intent.amount + 1);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
-    harness.transactionSpy.mockImplementation((runInTransaction: any) => runInTransaction(mockManager));
-     
-    harness.postTransaction.mockResolvedValue({ id: 'posting-1' });
+    await harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto);
 
-    const ledgerService = {
-      postTransaction: harness.postTransaction,
-      getBalanceOrZero: jest.fn()
-        .mockResolvedValueOnce({ amount: 5000, currency: 'NGN' })
-        .mockResolvedValueOnce({ amount: 0, currency: 'NGN' }),
-    };
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-    (harness.service as any).ledgerService = ledgerService;
-
-    await harness.service.handleFlutterwaveWebhook('sig', {
-      event: 'charge.completed',
-      data: { id: 123, tx_ref: 'ref-1', amount: 1_000, currency: 'NGN', status: 'successful' },
-    });
-
-    expect(harness.postTransaction).toHaveBeenCalledTimes(2);
+    expect(harness.settle).not.toHaveBeenCalled();
   });
 });

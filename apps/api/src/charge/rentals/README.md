@@ -46,9 +46,13 @@ The accrual logic computes the total charge that should have been posted (`hours
 
 ### Replacement charges take what the wallet holds and record the rest as debt
 
-When a powerbank is marked lost or stolen, the replacement charge is recorded immediately whatever the wallet balance. Whatever the wallet holds, up to the replacement price, is debited straight away under `rental-replacement:<rentalId>`. Only the remaining deficit becomes an `OutstandingBalance`, which the payments module collects on the customer's next deposit. Recording the full price as debt even when the customer had part of it would have left money sitting in their wallet while checkout stayed blocked for a debt larger than they actually owed.
+When a powerbank is marked lost or stolen, the replacement charge is recorded immediately whatever the wallet balance. Whatever the wallet holds, up to the replacement price, is debited straight away under `rental-replacement:<rentalId>`. Only the remaining deficit becomes an `OutstandingBalance`, which is collected on the customer's next wallet top-up. Recording the full price as debt even when the customer had part of it would have left money sitting in their wallet while checkout stayed blocked for a debt larger than they actually owed.
 
 A replacement can only be charged on an `UNRETURNED` rental, and only once: a second attempt is rejected with a conflict, because each attempt would otherwise add another debt for the same unit.
+
+### Debts are collected by a handler registered with payments
+
+`OutstandingBalanceHandler` registers with platform's `PaymentPurposeRegistry` for `WALLET` intents. When a top-up settles, it collects open debts in the top-up's currency, oldest first, from the wallet. It reads the balance inside the top-up's transaction, so the new credit counts. It stops at the first debt the wallet cannot cover in full rather than skipping ahead, so debts are always cleared in the order they were incurred. Each collection posts wallet → `platform:rental_revenue` under `clear-balance:<debtId>`, so a replayed webhook cannot collect the same debt twice. Escrow payments do not trigger collection, because they never pass through the customer's wallet.
 
 ### Reversal refunds exactly what was paid
 
