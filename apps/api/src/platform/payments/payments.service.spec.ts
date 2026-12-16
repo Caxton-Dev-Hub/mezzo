@@ -121,6 +121,7 @@ function buildHarness(
   const manager = {
     save: managerSave,
     create: (_entity: unknown, row: Record<string, unknown>) => row,
+    find: jest.fn().mockResolvedValue([]),
   } as unknown as EntityManager;
   const transactionSpy = jest
     .fn()
@@ -729,7 +730,7 @@ describe('PaymentsService - OutstandingBalance Clearing', () => {
 
     await harness.service.handleFlutterwaveWebhook('sig', {
       event: 'charge.completed',
-      data: { id: 123, tx_ref: 'ref-1', amount: 100000, currency: 'NGN', status: 'successful' },
+      data: { id: 123, tx_ref: 'ref-1', amount: 1_000, currency: 'NGN', status: 'successful' },
     });
 
     expect(harness.postTransaction).toHaveBeenCalledWith(
@@ -781,7 +782,7 @@ describe('PaymentsService - OutstandingBalance Clearing', () => {
 
     await harness.service.handleFlutterwaveWebhook('sig', {
       event: 'charge.completed',
-      data: { id: 123, tx_ref: 'ref-1', amount: 100000, currency: 'NGN', status: 'successful' },
+      data: { id: 123, tx_ref: 'ref-1', amount: 1_000, currency: 'NGN', status: 'successful' },
     });
 
     expect(harness.postTransaction).toHaveBeenCalledTimes(2);

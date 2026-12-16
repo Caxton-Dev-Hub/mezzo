@@ -45,6 +45,7 @@ function buildIntent(overrides: Partial<PaymentIntent> = {}): PaymentIntent {
     amount: 20_000,
     currency: 'NGN',
     status: PaymentIntentStatus.FUNDED,
+    fundingType: 'ESCROW',
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,
   } as PaymentIntent;
@@ -242,6 +243,12 @@ describe('WalletService.listActivity', () => {
         amount: { amount: 20_000, currency: 'NGN' },
       }),
     );
+  });
+
+  it('leaves wallet top-ups out, since the ledger credit already shows them', async () => {
+    const harness = buildHarness({ fundings: [buildIntent({ fundingType: 'WALLET', escrowId: null })] });
+
+    await expect(harness.service.listActivity(USER_ID)).resolves.toEqual([]);
   });
 
   it('counts only funded intents the user paid for', async () => {
