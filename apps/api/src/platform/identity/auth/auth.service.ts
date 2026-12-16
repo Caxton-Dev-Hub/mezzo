@@ -24,7 +24,7 @@ export class AuthService {
 
   async register(dto: RegisterDto): Promise<UserResponse> {
     const passwordHash = await this.passwordService.hash(dto.password);
-    const user = await this.usersService.create(dto.email, passwordHash);
+    const user = await this.usersService.create(dto.email, passwordHash, dto.referralCode);
     await this.emailVerificationService.sendCode(user);
     return toUserResponse(user);
   }
@@ -61,7 +61,11 @@ export class AuthService {
       throw new GoogleEmailNotVerifiedError();
     }
 
-    const user = await this.usersService.linkOrCreateGoogleUser(identity.sub, identity.email);
+    const user = await this.usersService.linkOrCreateGoogleUser(
+      identity.sub,
+      identity.email,
+      dto.referralCode,
+    );
 
     if (user.status === UserStatus.SUSPENDED) {
       throw new UserSuspendedError();

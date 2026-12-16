@@ -89,6 +89,8 @@ function buildUser(id: string, email: string): User {
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
     isPremium: false,
+    referralCode: 'ABCD2345',
+    referredById: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

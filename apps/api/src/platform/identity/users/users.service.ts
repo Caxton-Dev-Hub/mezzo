@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -7,6 +8,7 @@ import { UserRole } from './entities/user-role.enum';
 import { UserStatus } from './entities/user-status.enum';
 import { KycTier } from '../kyc/entities/kyc-tier.enum';
 import { EmailAlreadyRegisteredError } from './errors/email-already-registered.error';
+import { InvalidReferralCodeError } from './errors/invalid-referral-code.error';
 import { STORAGE_PROVIDER, StorageProvider } from '../../storage/storage-provider.interface';
 
 export interface UserSearchQuery {
@@ -22,6 +24,14 @@ export interface UserSearchResult {
   items: User[];
   total: number;
 }
+
+export interface ReferralSummary {
+  referralCode: string;
+  referredCount: number;
+}
+
+const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REFERRAL_CODE_LENGTH = 8;
 
 @Injectable()
 export class UsersService {
@@ -42,7 +52,7 @@ export class UsersService {
     );
   }
 
-  async create(email: string, passwordHash: string): Promise<User> {
+  async create(email: string, passwordHash: string, referralCode?: string): Promise<User> {
     const normalizedEmail = email.toLowerCase();
     const existing = await this.usersRepository.findOne({ where: { email: normalizedEmail } });
 
@@ -54,12 +64,14 @@ export class UsersService {
       email: normalizedEmail,
       passwordHash,
       role: this.bootstrapAdminEmails.has(normalizedEmail) ? UserRole.ADMIN : UserRole.USER,
+      referralCode: generateReferralCode(),
+      referredById: await this.resolveReferrerId(referralCode),
     });
 
     return this.usersRepository.save(user);
   }
 
-  async linkOrCreateGoogleUser(googleSub: string, email: string): Promise<User> {
+  async linkOrCreateGoogleUser(googleSub: string, email: string, referralCode?: string): Promise<User> {
     const linked = await this.usersRepository.findOne({ where: { googleSub } });
 
     if (linked) {
@@ -81,6 +93,8 @@ export class UsersService {
       googleSub,
       emailVerifiedAt: new Date(),
       role: this.bootstrapAdminEmails.has(normalizedEmail) ? UserRole.ADMIN : UserRole.USER,
+      referralCode: generateReferralCode(),
+      referredById: await this.resolveReferrerId(referralCode),
     });
 
     return this.usersRepository.save(user);
@@ -181,6 +195,20 @@ export class UsersService {
     await this.usersRepository.save(user);
   }
 
+  findByIds(ids: string[]): Promise<User[]> {
+    if (ids.length === 0) {
+      return Promise.resolve([]);
+    }
+
+    return this.usersRepository.find({ where: { id: In(ids) } });
+  }
+
+  async getReferralSummary(userId: string): Promise<ReferralSummary> {
+    const user = await this.getById(userId);
+    const referredCount = await this.usersRepository.count({ where: { referredById: user.id } });
+    return { referralCode: user.referralCode, referredCount };
+  }
+
   async findEmailsByIds(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) {
       return new Map();
@@ -201,4 +229,27 @@ export class UsersService {
 
     return this.storage.getPresignedDownloadUrl(user.avatarKey);
   }
+
+  private async resolveReferrerId(referralCode: string | undefined): Promise<string | null> {
+    if (!referralCode) {
+      return null;
+    }
+
+    const referrer = await this.usersRepository.findOne({
+      where: { referralCode: referralCode.toUpperCase() },
+    });
+
+    if (!referrer) {
+      throw new InvalidReferralCodeError();
+    }
+
+    return referrer.id;
+  }
+}
+
+function generateReferralCode(): string {
+  return Array.from(
+    { length: REFERRAL_CODE_LENGTH },
+    () => REFERRAL_CODE_ALPHABET[randomInt(REFERRAL_CODE_ALPHABET.length)],
+  ).join('');
 }

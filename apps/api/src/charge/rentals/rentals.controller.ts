@@ -19,6 +19,7 @@ import {
   ReverseReplacementDto,
   reverseReplacementSchema,
 } from './dto/rentals.schemas';
+import { UnreturnedRental } from '@mezzo/shared-types';
 import {
   CheckoutResponse,
   RentalListResponse,
@@ -88,6 +89,12 @@ export class RentalsController {
   async listRentals(@CurrentUser() user: AuthenticatedUser): Promise<RentalListResponse> {
     const rentals = await this.rentalsService.listRentals(user);
     return { rentals: rentals.map(toRentalDetailResponse) };
+  }
+
+  @Get('unreturned')
+  @Roles(UserRole.ADMIN)
+  listUnreturned(): Promise<UnreturnedRental[]> {
+    return this.rentalsService.listUnreturned();
   }
 
   @Get(':id')

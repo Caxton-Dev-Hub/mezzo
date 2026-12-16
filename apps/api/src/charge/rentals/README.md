@@ -30,6 +30,10 @@ The base charge is held in `holding:rental:<id>` while a rental is open, so it c
 
 Listing, reading, checking in and marking a rental unreturned are limited to the shops a staff member is assigned to. Customers only see their own rentals, and admins see everything. Scoping lives in the service rather than a guard because the shop is only known after the rental is loaded.
 
+### Unreturned rentals are listed with the customer's referrer
+
+`GET /rentals/unreturned` (admin only) lists every `UNRETURNED` rental, oldest due date first, with the powerbank number, the customer and the user who referred them (see the referrals section of the users README). Recovering a unit usually starts with someone who knows the customer, and the referrer is the one link to them that the system records. The lookups are batched: one query each for powerbanks, customers and referrer emails, whatever the number of rentals.
+
 ### Overdue accrual runs hourly vs real-time
 
 The overdue accrual job runs every hour via BullMQ repeatable job (`0 * * * *`) rather than computing charges in real-time on every request. This balances responsiveness with database and ledger load: hourly granularity provides acceptable latency for customers (fees are transparent and capped) while avoiding the overhead of per-request accrual checks across all active rentals. Real-time accrual would require either expensive queries on every rental read or complex event-driven triggers.

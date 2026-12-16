@@ -112,6 +112,8 @@ describe('TokenService', () => {
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
     isPremium: false,
+    referralCode: 'ABCD2345',
+    referredById: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

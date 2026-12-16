@@ -29,6 +29,7 @@ describe('RentalsController', () => {
             listRentals: jest.fn(),
             getRental: jest.fn(),
             markUnreturned: jest.fn(),
+            listUnreturned: jest.fn(),
             chargeReplacement: jest.fn(),
             reverseReplacement: jest.fn(),
           },
@@ -121,6 +122,15 @@ describe('RentalsController', () => {
         mockUser.id,
         dto.reason,
       );
+    });
+  });
+
+  describe('GET /rentals/unreturned', () => {
+    it('returns unreturned rentals with their referrers', async () => {
+      service.listUnreturned.mockResolvedValue([]);
+
+      await expect(controller.listUnreturned()).resolves.toEqual([]);
+      expect(service.listUnreturned).toHaveBeenCalled();
     });
   });
 });

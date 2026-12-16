@@ -39,6 +39,8 @@ function buildUser(overrides: Partial<User> = {}): User {
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
     isPremium: false,
+    referralCode: 'ABCD2345',
+    referredById: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,

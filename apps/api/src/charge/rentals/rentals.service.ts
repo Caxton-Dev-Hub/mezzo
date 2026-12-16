@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { UnreturnedRental } from '@mezzo/shared-types';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { RentalCharge, RentalChargeType } from '../database/entities/rental-charge.entity';
 import { Powerbank, PowerbankStatus } from '../database/entities/powerbank.entity';
@@ -48,6 +49,8 @@ export class RentalsService {
   constructor(
     @InjectRepository(Rental)
     private readonly rentals: Repository<Rental>,
+    @InjectRepository(Powerbank)
+    private readonly powerbanks: Repository<Powerbank>,
     @InjectRepository(OutstandingBalance)
     private readonly outstandingBalances: Repository<OutstandingBalance>,
     @InjectRepository(VerificationSubmission)
@@ -287,6 +290,46 @@ export class RentalsService {
     }
 
     return rental;
+  }
+
+  async listUnreturned(): Promise<UnreturnedRental[]> {
+    const rentals = await this.rentals.find({
+      where: { status: RentalStatus.UNRETURNED },
+      order: { dueAt: 'ASC' },
+    });
+
+    if (rentals.length === 0) {
+      return [];
+    }
+
+    const [powerbanks, customers] = await Promise.all([
+      this.powerbanks.find({ where: { id: In(rentals.map((rental) => rental.powerbankId)) } }),
+      this.usersService.findByIds([...new Set(rentals.map((rental) => rental.userId))]),
+    ]);
+    const referrerIds = customers
+      .map((customer) => customer.referredById)
+      .filter((id): id is string => id !== null);
+    const referrerEmails = await this.usersService.findEmailsByIds([...new Set(referrerIds)]);
+
+    const powerbankNumbers = new Map(powerbanks.map((powerbank) => [powerbank.id, powerbank.number]));
+    const customersById = new Map(customers.map((customer) => [customer.id, customer]));
+
+    return rentals.map((rental) => {
+      const customer = customersById.get(rental.userId);
+      const referrerId = customer?.referredById ?? null;
+      const referrerEmail = referrerId ? referrerEmails.get(referrerId) : undefined;
+
+      return {
+        rentalId: rental.id,
+        powerbankId: rental.powerbankId,
+        powerbankNumber: powerbankNumbers.get(rental.powerbankId) ?? null,
+        shopId: rental.shopId,
+        startedAt: rental.startedAt.toISOString(),
+        dueAt: rental.dueAt.toISOString(),
+        customer: customer ? { id: customer.id, email: customer.email } : null,
+        referredBy: referrerId && referrerEmail ? { id: referrerId, email: referrerEmail } : null,
+      };
+    });
   }
 
   async markUnreturned(rentalId: string, actor: AuthenticatedUser, reason?: string): Promise<Rental> {

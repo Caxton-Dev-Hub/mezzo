@@ -18,6 +18,7 @@ export const queryKeys = {
   adminPricing: ['pricing', 'admin'] as const,
   rentals: ['rentals'] as const,
   rental: (id: string) => ['rentals', id] as const,
+  unreturnedRentals: ['rentals', 'unreturned'] as const,
   wallet: ['wallet', 'balance'] as const,
   walletActivity: ['wallet', 'activity'] as const,
   availablePowerbanks: (shopId?: string) => ['powerbanks', 'available', shopId ?? 'all'] as const,
@@ -31,6 +32,7 @@ export const queryKeys = {
   accessories: ['accessories'] as const,
   profile: ['profile'] as const,
   me: ['users', 'me'] as const,
+  referral: ['users', 'me', 'referral'] as const,
   dashboard: ['admin-dashboard'] as const,
 };
 

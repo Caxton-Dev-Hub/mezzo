@@ -20,6 +20,7 @@ describe('UsersController', () => {
             findAll: jest.fn(),
             search: jest.fn(),
             resolveAvatarUrl: jest.fn(),
+            getReferralSummary: jest.fn(),
           },
         },
       ],
@@ -194,6 +195,18 @@ describe('UsersController', () => {
 
       expect(result.phoneVerified).toBe(expected);
       expect(result.phone).toBe('+2348030000000');
+    });
+  });
+
+  describe('me/referral', () => {
+    it("returns the signed-in user's referral summary", async () => {
+      usersService.getReferralSummary.mockResolvedValue({ referralCode: 'ABCD2345', referredCount: 3 });
+
+      await expect(controller.referral({ id: 'user-1', role: UserRole.USER })).resolves.toEqual({
+        referralCode: 'ABCD2345',
+        referredCount: 3,
+      });
+      expect(usersService.getReferralSummary).toHaveBeenCalledWith('user-1');
     });
   });
 });

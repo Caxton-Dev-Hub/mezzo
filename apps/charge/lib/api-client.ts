@@ -17,10 +17,12 @@ import type {
   SubmitVerificationDto,
   ProfileResponse,
   RecordSaleDto,
+  ReferralSummary,
   RegisterDto,
   RegisterResponse,
   ResendPhoneVerificationDto,
   ResendVerificationDto,
+  UnreturnedRental,
   UpdateAccessoryDto,
   UpdatePricingDto,
   UserResponse,
@@ -243,6 +245,10 @@ export function checkout(data: CheckoutDto): Promise<{ rental: RentalResponse }>
 
 export function checkin(rentalId: string): Promise<RentalResponse> {
   return post(`/rentals/${rentalId}/checkin`);
+}
+
+export function getUnreturnedRentals(): Promise<UnreturnedRental[]> {
+  return fetchApi('/rentals/unreturned');
 }
 
 export function markRentalUnreturned(rentalId: string, reason?: string): Promise<RentalResponse> {
@@ -526,6 +532,10 @@ export async function uploadProfilePhoto(file: File, mimeType: PresignAvatarDto[
 
 export function getMe(): Promise<UserResponse> {
   return fetchApi('/users/me');
+}
+
+export function getReferralSummary(): Promise<ReferralSummary> {
+  return fetchApi('/users/me/referral');
 }
 
 export function getProfile(): Promise<ProfileResponse> {

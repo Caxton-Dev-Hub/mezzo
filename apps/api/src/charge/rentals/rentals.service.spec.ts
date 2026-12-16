@@ -55,6 +55,7 @@ describe('RentalsService', () => {
   let auditService: jest.Mocked<AuditService>;
   let usersService: jest.Mocked<UsersService>;
   let shopsService: jest.Mocked<ShopsService>;
+  let powerbanksRepo: jest.Mocked<Repository<Powerbank>>;
 
   const mockEntityManager = {
     findOne: jest.fn() as jest.MockedFunction<(entity: unknown, options?: unknown) => Promise<unknown>>,
@@ -89,6 +90,7 @@ describe('RentalsService', () => {
         {
           provide: getRepositoryToken(Powerbank),
           useValue: {
+            find: jest.fn(),
             findOne: jest.fn(),
             save: jest.fn(),
           },
@@ -125,6 +127,8 @@ describe('RentalsService', () => {
           provide: UsersService,
           useValue: {
             findByEmail: jest.fn(),
+            findByIds: jest.fn(),
+            findEmailsByIds: jest.fn(),
           },
         },
         {
@@ -173,6 +177,7 @@ describe('RentalsService', () => {
     auditService = module.get(AuditService);
     usersService = module.get(UsersService);
     shopsService = module.get(ShopsService);
+    powerbanksRepo = module.get(getRepositoryToken(Powerbank));
 
     jest.clearAllMocks();
   });
@@ -828,6 +833,72 @@ describe('RentalsService', () => {
       await expect(service.checkin('rental-id', { id: 'staff-id', role: UserRole.STAFF })).rejects.toThrow(
         ShopAccessDeniedError,
       );
+    });
+  });
+
+  describe('listUnreturned', () => {
+    const unreturned = (id: string, userId: string, powerbankId: string): Rental =>
+      ({
+        id,
+        userId,
+        powerbankId,
+        shopId: 'shop-1',
+        status: RentalStatus.UNRETURNED,
+        startedAt: new Date('2026-12-01T10:00:00Z'),
+        dueAt: new Date('2026-12-02T10:00:00Z'),
+      }) as Rental;
+
+    it('names the customer and whoever referred them for each unreturned rental', async () => {
+      rentalsRepo.find.mockResolvedValue([
+        unreturned('rental-1', 'customer-1', 'pb-1'),
+        unreturned('rental-2', 'customer-2', 'pb-2'),
+      ]);
+      powerbanksRepo.find.mockResolvedValue([
+        { id: 'pb-1', number: '7' },
+        { id: 'pb-2', number: '12' },
+      ] as Powerbank[]);
+      usersService.findByIds.mockResolvedValue([
+        { id: 'customer-1', email: 'c1@example.com', referredById: 'referrer-1' },
+        { id: 'customer-2', email: 'c2@example.com', referredById: null },
+      ] as User[]);
+      usersService.findEmailsByIds.mockResolvedValue(new Map([['referrer-1', 'ref@example.com']]));
+
+      const result = await service.listUnreturned();
+
+      expect(rentalsRepo.find).toHaveBeenCalledWith({
+        where: { status: RentalStatus.UNRETURNED },
+        order: { dueAt: 'ASC' },
+      });
+      expect(usersService.findEmailsByIds).toHaveBeenCalledWith(['referrer-1']);
+      expect(result).toEqual([
+        {
+          rentalId: 'rental-1',
+          powerbankId: 'pb-1',
+          powerbankNumber: '7',
+          shopId: 'shop-1',
+          startedAt: '2026-12-01T10:00:00.000Z',
+          dueAt: '2026-12-02T10:00:00.000Z',
+          customer: { id: 'customer-1', email: 'c1@example.com' },
+          referredBy: { id: 'referrer-1', email: 'ref@example.com' },
+        },
+        {
+          rentalId: 'rental-2',
+          powerbankId: 'pb-2',
+          powerbankNumber: '12',
+          shopId: 'shop-1',
+          startedAt: '2026-12-01T10:00:00.000Z',
+          dueAt: '2026-12-02T10:00:00.000Z',
+          customer: { id: 'customer-2', email: 'c2@example.com' },
+          referredBy: null,
+        },
+      ]);
+    });
+
+    it('skips the lookups when nothing is unreturned', async () => {
+      rentalsRepo.find.mockResolvedValue([]);
+
+      await expect(service.listUnreturned()).resolves.toEqual([]);
+      expect(usersService.findByIds).not.toHaveBeenCalled();
     });
   });
 

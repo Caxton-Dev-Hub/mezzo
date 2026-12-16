@@ -34,3 +34,21 @@ export const reverseReplacementSchema = z.object({
 });
 
 export type ReverseReplacementDto = z.infer<typeof reverseReplacementSchema>;
+
+const referralPartySchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+});
+
+export const unreturnedRentalSchema = z.object({
+  rentalId: z.string().uuid(),
+  powerbankId: z.string().uuid(),
+  powerbankNumber: z.string().nullable(),
+  shopId: z.string().uuid(),
+  startedAt: z.string(),
+  dueAt: z.string(),
+  customer: referralPartySchema.nullable(),
+  referredBy: referralPartySchema.nullable(),
+});
+
+export type UnreturnedRental = z.infer<typeof unreturnedRentalSchema>;

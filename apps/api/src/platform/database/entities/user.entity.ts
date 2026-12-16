@@ -62,6 +62,14 @@ export class User {
   @Column({ name: 'is_premium', type: 'boolean', default: false })
   isPremium!: boolean;
 
+  @Index({ unique: true })
+  @Column({ name: 'referral_code', type: 'varchar', length: 8 })
+  referralCode!: string;
+
+  @Index()
+  @Column({ name: 'referred_by_id', type: 'uuid', nullable: true })
+  referredById!: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

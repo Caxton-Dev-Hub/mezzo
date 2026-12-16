@@ -34,13 +34,21 @@ function RegisterContent() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({ resolver: zodResolver(registerFormSchema) });
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(registerFormSchema),
+    defaultValues: { referralCode: searchParams.get('ref') ?? undefined },
+  });
 
   const onSubmit = async (data: RegisterForm) => {
     setError(null);
     try {
-      const response = await registerUser({ email: data.email, password: data.password });
+      const response = await registerUser({
+        email: data.email,
+        password: data.password,
+        referralCode: data.referralCode,
+      });
       const params = new URLSearchParams({ email: response.email });
       if (redirectTo !== '/dashboard') {
         params.set('redirectTo', redirectTo);
@@ -89,12 +97,30 @@ function RegisterContent() {
             {...register('confirmPassword')}
           />
         </Field>
+        <Field
+          label="Referral code"
+          htmlFor="referralCode"
+          error={errors.referralCode?.message}
+          hint="Optional. From the person who invited you"
+        >
+          <Input
+            id="referralCode"
+            autoComplete="off"
+            autoCapitalize="characters"
+            maxLength={8}
+            className="uppercase"
+            aria-invalid={Boolean(errors.referralCode)}
+            {...register('referralCode', {
+              setValueAs: (value: string) => (value.trim() === '' ? undefined : value),
+            })}
+          />
+        </Field>
         <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
           Create account
         </Button>
       </form>
       <div className="mt-5">
-        <GoogleSignInButton redirectTo={redirectTo} />
+        <GoogleSignInButton redirectTo={redirectTo} referralCode={watch('referralCode')} />
       </div>
     </AuthCard>
   );

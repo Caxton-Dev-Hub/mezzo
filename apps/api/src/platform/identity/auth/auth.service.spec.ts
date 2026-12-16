@@ -30,6 +30,8 @@ function buildUser(overrides: Partial<User> = {}): User {
     emailVerifiedAt: new Date(),
     phoneVerifiedAt: null,
     isPremium: false,
+    referralCode: 'ABCD2345',
+    referredById: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -151,6 +153,20 @@ describe('AuthService', () => {
 
       expect(emailVerificationService.sendCode).toHaveBeenCalledWith(created);
     });
+
+    it('passes the referral code on to account creation', async () => {
+      const { authService, usersService, passwordService } = buildHarness();
+      usersService.create.mockResolvedValue(buildUser({ emailVerifiedAt: null }));
+      passwordService.hash.mockResolvedValue('argon2-hash');
+
+      await authService.register({
+        email: 'buyer@example.com',
+        password: 'secret123',
+        referralCode: 'ABCD2345',
+      });
+
+      expect(usersService.create).toHaveBeenCalledWith('buyer@example.com', 'argon2-hash', 'ABCD2345');
+    });
   });
 
   describe('loginWithGoogle', () => {
@@ -166,10 +182,25 @@ describe('AuthService', () => {
       expect(usersService.linkOrCreateGoogleUser).toHaveBeenCalledWith(
         'google-user-1',
         'buyer@example.com',
+        undefined,
       );
       expect(result.accessToken).toBe('access');
       expect(result.refreshToken).toBe('refresh');
       expect(result.user.email).toBe('buyer@example.com');
+    });
+
+    it('passes the referral code on for a first-time Google sign-in', async () => {
+      const { authService, usersService, googleTokenVerifier } = buildHarness();
+      googleTokenVerifier.verify.mockResolvedValue(googleIdentity());
+      usersService.linkOrCreateGoogleUser.mockResolvedValue(buildUser());
+
+      await authService.loginWithGoogle({ idToken: 'google-id-token', referralCode: 'ABCD2345' });
+
+      expect(usersService.linkOrCreateGoogleUser).toHaveBeenCalledWith(
+        'google-user-1',
+        'buyer@example.com',
+        'ABCD2345',
+      );
     });
 
     it('refuses a Google account whose email is unverified', async () => {

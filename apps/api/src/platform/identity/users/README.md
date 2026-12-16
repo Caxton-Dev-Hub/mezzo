@@ -130,3 +130,13 @@ still null (Google already verified the address).
   partial-profile mode — either the full profile stack is wired in, or none
   of it is, so there's no code path that has to reason about a profile
   service running against a store that can't support `EscrowParty` joins.
+
+## Referrals
+
+Every account gets an eight-character `referralCode` when it is created, and an account created with someone's code stores that person in `referredById`. The point is accountability rather than rewards: when a customer keeps a powerbank, operations can follow the chain back to whoever vouched for them, and `GET /rentals/unreturned` shows that referrer next to each unreturned unit.
+
+- **Codes come from an alphabet without look-alikes.** `0`, `O`, `1` and `I` are left out because codes are read aloud and typed from posters at the counter. Eight characters from 32 symbols leaves collisions vanishingly unlikely, and the unique index catches any that happen. Codes are matched without regard to case.
+- **A referrer is fixed at sign-up.** Only `create` and the account-creating branch of `linkOrCreateGoogleUser` accept a code. Signing in with Google to an account that already exists ignores the code, so nobody can re-attribute an existing customer to themselves.
+- **An unknown code fails the sign-up.** `InvalidReferralCodeError` (400) is thrown before anything is saved. Dropping a mistyped code silently would leave the customer with no referrer, which is exactly the gap the referral exists to close.
+- **No foreign key on `referred_by_id`.** Users are suspended, never deleted, so the column cannot point at a missing row. This matches how the charge tables reference users.
+- **The migration backfills codes for existing users** from an `md5` of a random value and the id, so the column can be `NOT NULL` from the start. Those codes are hexadecimal, so they can contain `0` and `1`. They still work, because codes are only ever compared, never parsed.

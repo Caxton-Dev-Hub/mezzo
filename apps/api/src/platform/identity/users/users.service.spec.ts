@@ -6,6 +6,7 @@ import { UserRole } from './entities/user-role.enum';
 import { UserStatus } from './entities/user-status.enum';
 import { KycTier } from '../kyc/entities/kyc-tier.enum';
 import { StorageProvider } from '../../storage/storage-provider.interface';
+import { InvalidReferralCodeError } from './errors/invalid-referral-code.error';
 
 function buildUser(overrides: Partial<User> = {}): User {
   return {
@@ -25,6 +26,8 @@ function buildUser(overrides: Partial<User> = {}): User {
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
     isPremium: false,
+    referralCode: 'ABCD2345',
+    referredById: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -39,6 +42,14 @@ class InMemoryUserRepository {
       Object.entries(where).every(([key, value]) => row[key as keyof User] === value),
     );
     return Promise.resolve(match ?? null);
+  }
+
+  count({ where }: { where: Partial<User> }): Promise<number> {
+    return Promise.resolve(
+      this.rows.filter((row) =>
+        Object.entries(where).every(([key, value]) => row[key as keyof User] === value),
+      ).length,
+    );
   }
 
   create(entity: Partial<User>): User {
@@ -131,6 +142,71 @@ describe('UsersService.linkOrCreateGoogleUser', () => {
     const user = await usersService.linkOrCreateGoogleUser('google-1', 'Admin@Mezzo.app');
 
     expect(user.role).toBe(UserRole.ADMIN);
+  });
+});
+
+describe('UsersService referrals', () => {
+  it('gives every new account its own referral code and no referrer', async () => {
+    const { usersService } = buildUsersService();
+
+    const first = await usersService.create('one@example.com', 'hash');
+    const second = await usersService.linkOrCreateGoogleUser('google-1', 'two@example.com');
+
+    expect(first.referralCode).toMatch(/^[A-Z2-9]{8}$/);
+    expect(second.referralCode).toMatch(/^[A-Z2-9]{8}$/);
+    expect(first.referredById).toBeNull();
+    expect(second.referredById).toBeNull();
+  });
+
+  it('records the referrer when signing up with their code, in any case', async () => {
+    const { usersService, repository } = buildUsersService();
+    repository.rows.push(buildUser({ id: 'referrer-1', referralCode: 'ABCD2345' }));
+
+    const user = await usersService.create('new@example.com', 'hash', 'abcd2345');
+
+    expect(user.referredById).toBe('referrer-1');
+  });
+
+  it('records the referrer for a first-time Google user', async () => {
+    const { usersService, repository } = buildUsersService();
+    repository.rows.push(buildUser({ id: 'referrer-1', referralCode: 'ABCD2345' }));
+
+    const user = await usersService.linkOrCreateGoogleUser('google-1', 'new@example.com', 'ABCD2345');
+
+    expect(user.referredById).toBe('referrer-1');
+  });
+
+  it('ignores a referral code when a Google sign-in links an existing account', async () => {
+    const { usersService, repository } = buildUsersService();
+    repository.rows.push(buildUser({ id: 'referrer-1', email: 'ref@example.com', referralCode: 'ABCD2345' }));
+    repository.rows.push(buildUser({ id: 'user-2', email: 'buyer@example.com', referralCode: 'WXYZ6789' }));
+
+    const user = await usersService.linkOrCreateGoogleUser('google-1', 'buyer@example.com', 'ABCD2345');
+
+    expect(user.id).toBe('user-2');
+    expect(user.referredById).toBeNull();
+  });
+
+  it('rejects an unknown referral code without creating the account', async () => {
+    const { usersService, repository } = buildUsersService();
+
+    await expect(usersService.create('new@example.com', 'hash', 'NOPE2345')).rejects.toBeInstanceOf(
+      InvalidReferralCodeError,
+    );
+    expect(repository.rows).toHaveLength(0);
+  });
+
+  it('reports the code and how many people signed up with it', async () => {
+    const { usersService, repository } = buildUsersService();
+    repository.rows.push(buildUser({ id: 'referrer-1', referralCode: 'ABCD2345' }));
+    repository.rows.push(buildUser({ id: 'user-2', referredById: 'referrer-1' }));
+    repository.rows.push(buildUser({ id: 'user-3', referredById: 'referrer-1' }));
+    repository.rows.push(buildUser({ id: 'user-4', referredById: null }));
+
+    await expect(usersService.getReferralSummary('referrer-1')).resolves.toEqual({
+      referralCode: 'ABCD2345',
+      referredCount: 2,
+    });
   });
 });
 

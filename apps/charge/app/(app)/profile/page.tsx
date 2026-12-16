@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProfileResponse } from '@mezzo/shared-types';
-import { CalendarDays, IdCard, Mail, MapPin, Phone, ShieldCheck, Store } from 'lucide-react';
+import { CalendarDays, Copy, Gift, IdCard, Mail, MapPin, Phone, ShieldCheck, Store } from 'lucide-react';
 import { LazyPhoneVerificationModal } from '@/components/lazy';
 import { ProfilePhotoUpload } from '@/components/profile-photo-upload';
 import { Alert } from '@/components/ui/alert';
@@ -12,10 +12,53 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toast';
 import { queryKeys } from '@/hooks/queries';
-import { getMe, getProfile } from '@/lib/api-client';
+import { getMe, getProfile, getReferralSummary } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { siteUrl } from '@/lib/site';
 import { formatDate } from '@/lib/utils';
+
+function InviteCard() {
+  const referral = useQuery({ queryKey: queryKeys.referral, queryFn: getReferralSummary });
+
+  const copyLink = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(`${siteUrl()}/register?ref=${code}`);
+      toast.success('Invite link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
+  };
+
+  return (
+    <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-mint">
+        <Gift className="h-5 w-5" />
+      </div>
+      <div className="flex-1">
+        <p className="font-medium">Invite friends</p>
+        {referral.isLoading ? (
+          <Skeleton className="mt-1.5 h-4 w-48" />
+        ) : referral.data ? (
+          <p className="text-sm text-fog">
+            Your code is <span className="font-mono font-medium text-vellum">{referral.data.referralCode}</span>
+            {' · '}
+            {referral.data.referredCount === 1 ? '1 person' : `${referral.data.referredCount} people`} joined with it
+          </p>
+        ) : (
+          <p className="text-sm text-fog">Your invite code is unavailable right now.</p>
+        )}
+      </div>
+      {referral.data ? (
+        <Button variant="secondary" onClick={() => void copyLink(referral.data.referralCode)}>
+          <Copy className="h-4 w-4" />
+          Copy invite link
+        </Button>
+      ) : null}
+    </Card>
+  );
+}
 
 export default function ProfilePage() {
   const queryClient = useQueryClient();
@@ -141,6 +184,8 @@ export default function ProfilePage() {
               </Button>
             ) : null}
           </Card>
+
+          <InviteCard />
 
           <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-mint">
