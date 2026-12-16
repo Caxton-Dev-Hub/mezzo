@@ -14,6 +14,22 @@ This check applies to all rentals, not just the first one: if a user's phoneVeri
 
 Checkout requires users to have zero uncleared outstanding balances before renting a new powerbank. This prevents accumulation of uncollectable debt and ensures customers settle previous charges before creating new rental obligations. The alternative (allowing rentals with outstanding balances) would increase financial risk, particularly for high-volume repeat customers.
 
+### Checkout requires the base rate up front
+
+Checkout refuses to start a rental when the wallet holds less than the base rate. The base charge moves wallet funds into the rental's holding account inside the same transaction that creates the rental, and the ledger does not stop a wallet going negative on its own, so without this check a customer could rent with an empty wallet and the shortfall would never be collected.
+
+### Checkout trusts the token, not the request body
+
+A customer can only start a rental for their own account, and staff can only start rentals at shops they are assigned to. The powerbank must belong to the shop named in the request. The `customerEmail` and `shopId` fields exist for staff-assisted checkout at the counter, so without these checks any signed-in user could charge another person's wallet or book a unit at a shop it is not in.
+
+### Revenue is recognised when a rental closes
+
+The base charge is held in `holding:rental:<id>` while a rental is open, so it can still be reversed if something goes wrong at the counter. Check-in and mark-unreturned move it to `platform:rental_revenue` under the idempotency key `rental-base-recognize:<id>`, which is what the revenue dashboard reads. Both actions only apply to `ACTIVE` or `OVERDUE` rentals, so checking in twice cannot overwrite the return time or post revenue twice.
+
+### Staff see only their shops
+
+Listing, reading, checking in and marking a rental unreturned are limited to the shops a staff member is assigned to. Customers only see their own rentals, and admins see everything. Scoping lives in the service rather than a guard because the shop is only known after the rental is loaded.
+
 ### Overdue accrual runs hourly vs real-time
 
 The overdue accrual job runs every hour via BullMQ repeatable job (`0 * * * *`) rather than computing charges in real-time on every request. This balances responsiveness with database and ledger load: hourly granularity provides acceptable latency for customers (fees are transparent and capped) while avoiding the overhead of per-request accrual checks across all active rentals. Real-time accrual would require either expensive queries on every rental read or complex event-driven triggers.
@@ -24,11 +40,15 @@ Each overage charge posts to the ledger with an idempotency key of `rental-overa
 
 The accrual logic computes the total charge that should have been posted (`hoursOverdue * HOURLY_OVERAGE_KOBO`, capped at `MAX_OVERAGE_KOBO`) and subtracts the sum of existing overage charges to derive the delta. This ensures late or skipped job runs catch up correctly: if the job doesn't run at hour 3 but runs at hour 4, it posts 10000 kobo (4 * 2500) minus any previously posted charges.
 
-### Replacement charges create outstanding balance for deficit
+### Replacement charges take what the wallet holds and record the rest as debt
 
-When a powerbank is marked lost or stolen, the replacement charge is recorded immediately regardless of wallet balance. If the wallet has sufficient funds, the charge posts to the ledger. If not, an `OutstandingBalance` is created for the deficit. This approach ensures the debt is recorded and visible to admins without blocking the charge action itself. Collection happens automatically on the customer's next wallet deposit (handled by the payments module), allowing the business to track and recover losses even when customers lack immediate funds.
+When a powerbank is marked lost or stolen, the replacement charge is recorded immediately whatever the wallet balance. Whatever the wallet holds, up to the replacement price, is debited straight away under `rental-replacement:<rentalId>`. Only the remaining deficit becomes an `OutstandingBalance`, which the payments module collects on the customer's next deposit. Recording the full price as debt even when the customer had part of it would have left money sitting in their wallet while checkout stayed blocked for a debt larger than they actually owed.
 
-Reversal of a replacement charge posts a compensating ledger entry crediting the user's wallet and clears any associated outstanding balance, restoring the customer's account state as if the charge never occurred.
+A replacement can only be charged on an `UNRETURNED` rental, and only once: a second attempt is rejected with a conflict, because each attempt would otherwise add another debt for the same unit.
+
+### Reversal refunds exactly what was paid
+
+A reversal refunds what was paid upfront from the wallet, plus the deficit if a later deposit has already collected it. A deficit that is still unpaid is simply cleared, because the customer never paid it. The charge is stamped with `reversedAt`, and a second reversal is rejected. Without that stamp, a repeat reversal would see the debt as already cleared, treat it as collected, and refund it a second time.
 
 ## Pricing
 

@@ -37,7 +37,7 @@ function LoginContent() {
     setError(null);
     try {
       const response = await login(data);
-      setAuth(response.accessToken, {
+      setAuth(response.accessToken, response.refreshToken, {
         id: response.user.id,
         email: response.user.email,
         role: response.user.role,

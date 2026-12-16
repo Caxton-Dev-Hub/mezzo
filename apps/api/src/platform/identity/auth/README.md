@@ -86,6 +86,14 @@ it to the literal bytes the server actually handed out for that `jti`,
 so nothing that merely carries a valid signature and a matching `jti`
 claim can substitute for the real token.
 
+## Why suspension and role changes cut off access tokens immediately
+
+Access tokens are stateless JWTs that live for `JWT_ACCESS_TTL_SECONDS`, so revoking refresh tokens alone leaves a suspended user working, or a demoted admin still acting as admin, until the access token expires. `TokenService.cutOffAccessTokens` writes `auth:access-cutoff:<userId>` = now (in seconds) to Redis, with a TTL equal to the access-token lifetime, since no older token can outlive that. `JwtAuthGuard` rejects any token whose `iat` is earlier than the cutoff.
+
+Suspension revokes refresh tokens and cuts off access tokens, so the next request gets a 401, the refresh is refused with `USER_SUSPENDED`, and the client signs out. A role change cuts off access tokens but keeps refresh tokens, so the client refreshes silently and the new token carries the new role. Before this, a newly appointed staff member had to log out and back in. A token issued in the same second as the cutoff is accepted, so the token from that immediate refresh is never rejected and the client cannot get stuck in a refresh loop.
+
+Like the rate limiter, the cutoff check fails open when Redis is unavailable. Failing closed would sign out every user during a Redis outage, while failing open only brings back the old behaviour for those minutes, where a cut-off token lasts until it expires.
+
 ## Why login checks `emailVerifiedAt` but Google login doesn't need to
 
 `AuthService.login()` explicitly throws `EmailNotVerifiedError` when

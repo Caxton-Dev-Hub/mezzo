@@ -321,6 +321,16 @@ module owns; it reads ledger balances only through `LedgerService`'s
 public API. `PLATFORM_CURRENCY` is `NGN`: the wallet reports one currency
 at a time, and there is no second-currency product surface yet.
 
+## Direct wallet top-up is validated by the shared schema
+
+`POST /wallet/fund` validates its body with `fundWalletSchema` from
+`@mezzo/shared-types`: an integer kobo amount between ₦100 and ₦100,000.
+The charge app's add-funds form imports the same schema. The bounds used to
+be checked inside `WalletService` with plain `Error`s, which the exception
+filter turned into 500s, and a missing amount slipped through to the
+provider. Validating at the boundary gives the client a 400 with field
+errors, and the service only ever sees a well-formed amount.
+
 ## Provider float reconciliation
 
 `ProviderFloatService` answers one question: does the money Paystack and

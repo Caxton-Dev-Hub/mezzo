@@ -33,6 +33,14 @@ export function rentalRevenueRef(): string {
   return `platform:rental_revenue:NGN`;
 }
 
+export function shopCashRef(shopId: string, currency: Currency): string {
+  return `shop:${shopId}:cash:${currency}`;
+}
+
+export function accessoryRevenueRef(currency: Currency): string {
+  return `platform:accessory_revenue:${currency}`;
+}
+
 export interface ParsedAccountRef {
   type: LedgerAccountType;
   normalBalance: EntryDirection;
@@ -76,6 +84,16 @@ const REF_PATTERNS: readonly RefPattern[] = [
   {
     regex: /^platform:rental_revenue:NGN$/,
     type: LedgerAccountType.RENTAL_REVENUE,
+    normalBalance: EntryDirection.CREDIT,
+  },
+  {
+    regex: new RegExp(`^shop:[^:]+:cash:${CURRENCY_SUFFIX}$`),
+    type: LedgerAccountType.SHOP_CASH,
+    normalBalance: EntryDirection.DEBIT,
+  },
+  {
+    regex: new RegExp(`^platform:accessory_revenue:${CURRENCY_SUFFIX}$`),
+    type: LedgerAccountType.ACCESSORY_REVENUE,
     normalBalance: EntryDirection.CREDIT,
   },
 ];

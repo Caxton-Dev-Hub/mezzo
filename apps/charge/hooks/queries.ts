@@ -6,12 +6,11 @@ import {
   getAvailablePowerbanks,
   getPublicPricing,
   getRentals,
+  getShopDirectory,
   getShops,
   getWalletActivity,
   getWalletBalance,
-  type ShopResponse,
 } from '@/lib/api-client';
-import { useAuth } from '@/lib/auth';
 import { shortRef } from '@/lib/utils';
 
 export const queryKeys = {
@@ -24,12 +23,14 @@ export const queryKeys = {
   availablePowerbanks: (shopId?: string) => ['powerbanks', 'available', shopId ?? 'all'] as const,
   powerbanks: ['powerbanks', 'all'] as const,
   shops: ['shops'] as const,
+  shopDirectory: ['shops', 'directory'] as const,
   shopStaff: (shopId: string) => ['shops', shopId, 'staff'] as const,
   verifications: (status: string) => ['verifications', status] as const,
   users: ['users'] as const,
   userSearch: (query: string) => ['users', 'search', query] as const,
   accessories: ['accessories'] as const,
   profile: ['profile'] as const,
+  me: ['users', 'me'] as const,
   dashboard: ['admin-dashboard'] as const,
 };
 
@@ -63,11 +64,10 @@ export function useShops(enabled = true) {
 }
 
 export function useShopDirectory() {
-  const { isStaff } = useAuth();
-  const { data } = useShops(isStaff);
+  const { data } = useQuery({ queryKey: queryKeys.shopDirectory, queryFn: getShopDirectory, staleTime: 10 * 60_000 });
   const shopName = useCallback(
     (shopId: string): string => {
-      const shop = data?.find((item: ShopResponse) => item.id === shopId);
+      const shop = data?.find((item) => item.id === shopId);
       return shop ? shop.name : `Station ${shortRef(shopId).slice(0, 4)}`;
     },
     [data],

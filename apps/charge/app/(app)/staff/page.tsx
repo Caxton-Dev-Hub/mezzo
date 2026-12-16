@@ -16,6 +16,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Tabs } from '@/components/ui/tabs';
 import { useRentals } from '@/hooks/queries';
 import { useNow } from '@/hooks/use-now';
+import { useAuthStore } from '@/lib/auth';
 import { isOpenRental, rentalTimeline } from '@/lib/rental';
 
 type Tab = 'rentals' | 'checkout' | 'sales';
@@ -24,6 +25,7 @@ export default function StaffPage() {
   const [tab, setTab] = useState<Tab>('rentals');
   const now = useNow();
   const rentals = useRentals();
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
 
   const open = (rentals.data?.rentals ?? [])
     .filter(isOpenRental)
@@ -127,7 +129,7 @@ export default function StaffPage() {
 
       <p className="mt-10 flex items-center gap-2 text-xs text-mute">
         <ShoppingBag className="h-3.5 w-3.5" />
-        Rentals shown are for the shops you are assigned to.
+        {isAdmin ? 'You are seeing rentals across every shop.' : 'Rentals shown are for the shops you are assigned to.'}
       </p>
     </>
   );

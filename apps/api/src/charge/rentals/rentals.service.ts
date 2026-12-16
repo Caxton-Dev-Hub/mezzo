@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { RentalCharge, RentalChargeType } from '../database/entities/rental-charge.entity';
 import { Powerbank, PowerbankStatus } from '../database/entities/powerbank.entity';
@@ -28,8 +28,20 @@ import {
   ReplacementChargeNotFoundError,
   CustomerNotFoundError,
   PhoneNotVerifiedError,
+  InsufficientWalletBalanceError,
+  CheckoutNotPermittedError,
+  ShopAccessDeniedError,
+  PowerbankShopMismatchError,
+  RentalNotActiveError,
+  RentalNotUnreturnedError,
+  ReplacementAlreadyChargedError,
+  ReplacementAlreadyReversedError,
 } from './rentals.errors';
 import { CheckoutDto } from './dto/rentals.schemas';
+import { ShopsService } from '../shops/shops.service';
+import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
+
+const OPEN_STATUSES: readonly RentalStatus[] = [RentalStatus.ACTIVE, RentalStatus.OVERDUE];
 
 @Injectable()
 export class RentalsService {
@@ -44,22 +56,26 @@ export class RentalsService {
     private readonly auditService: AuditService,
     private readonly usersService: UsersService,
     private readonly pricingService: PricingService,
+    private readonly shopsService: ShopsService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
 
-  async checkout(_actorId: string, dto: CheckoutDto): Promise<Rental> {
-    // Look up the customer by email
+  async checkout(actor: AuthenticatedUser, dto: CheckoutDto): Promise<Rental> {
     const customer = await this.usersService.findByEmail(dto.customerEmail);
-    
+
+    if (actor.role === UserRole.USER && customer?.id !== actor.id) {
+      throw new CheckoutNotPermittedError();
+    }
+
     if (!customer) {
       throw new CustomerNotFoundError(dto.customerEmail);
     }
 
-    // Use the customer's ID for verification and balance checks
+    await this.assertShopAccess(actor, dto.shopId);
+
     const customerId = customer.id;
 
-    // Check phone verification - required before first rental
     if (!customer.phoneVerifiedAt) {
       throw new PhoneNotVerifiedError();
     }
@@ -98,6 +114,18 @@ export class RentalsService {
 
       if (!powerbank || powerbank.status !== PowerbankStatus.AVAILABLE) {
         throw new PowerbankNotAvailableError(dto.powerbankId);
+      }
+
+      if (powerbank.shopId !== dto.shopId) {
+        throw new PowerbankShopMismatchError(dto.powerbankId);
+      }
+
+      const walletBalance = await this.ledgerService.getBalanceOrZero(
+        userWalletRef(customerId, 'NGN'),
+        'NGN',
+      );
+      if (walletBalance.amount < baseRateKobo) {
+        throw new InsufficientWalletBalanceError();
       }
 
       const now = new Date();
@@ -161,7 +189,7 @@ export class RentalsService {
     });
   }
 
-  async checkin(rentalId: string, actorId: string): Promise<Rental> {
+  async checkin(rentalId: string, actor: AuthenticatedUser): Promise<Rental> {
     return this.dataSource.transaction(async (manager) => {
       const rental = await manager.findOne(Rental, {
         where: { id: rentalId },
@@ -171,6 +199,14 @@ export class RentalsService {
       if (!rental) {
         throw new RentalNotFoundError(rentalId);
       }
+
+      await this.assertShopAccess(actor, rental.shopId);
+
+      if (!OPEN_STATUSES.includes(rental.status)) {
+        throw new RentalNotActiveError(rentalId);
+      }
+
+      const previousStatus = rental.status;
 
       const powerbank = await manager.findOne(Powerbank, {
         where: { id: rental.powerbankId },
@@ -187,14 +223,15 @@ export class RentalsService {
 
       await manager.save(Rental, rental);
       await manager.save(Powerbank, powerbank);
+      await this.recognizeBaseCharge(rental, manager);
 
       await this.auditService.record(
         {
-          actorId,
+          actorId: actor.id,
           action: 'rental.checkin',
           entityType: 'Rental',
           entityId: rental.id,
-          before: { status: RentalStatus.ACTIVE },
+          before: { status: previousStatus },
           after: { status: RentalStatus.RETURNED, returnedAt: rental.returnedAt },
         },
         manager,
@@ -204,47 +241,55 @@ export class RentalsService {
     });
   }
 
-  async listRentals(
-    userId: string,
-    role: UserRole,
-    allowedShopIds: string[] | null,
-  ): Promise<Rental[]> {
-    if (role === UserRole.ADMIN) {
+  async listRentals(actor: AuthenticatedUser): Promise<Rental[]> {
+    if (actor.role === UserRole.ADMIN) {
       return this.rentals.find({ order: { startedAt: 'DESC' } });
     }
 
-    if (role === UserRole.STAFF && allowedShopIds) {
+    if (actor.role === UserRole.STAFF) {
+      const shopIds = await this.shopsService.getStaffShopIds(actor.id);
+      if (shopIds.length === 0) {
+        return [];
+      }
       return this.rentals.find({
-        where: { shopId: In(allowedShopIds) },
+        where: { shopId: In(shopIds) },
         order: { startedAt: 'DESC' },
       });
     }
 
     return this.rentals.find({
-      where: { userId },
+      where: { userId: actor.id },
       order: { startedAt: 'DESC' },
     });
   }
 
-  async getRental(id: string, userId: string, role: UserRole): Promise<Rental> {
+  async getRental(id: string, actor: AuthenticatedUser): Promise<Rental> {
     const rental = await this.rentals.findOne({ where: { id } });
 
     if (!rental) {
       throw new RentalNotFoundError(id);
     }
 
-    if (role === UserRole.ADMIN) {
+    if (actor.role === UserRole.ADMIN) {
       return rental;
     }
 
-    if (role === UserRole.USER && rental.userId !== userId) {
+    if (actor.role === UserRole.STAFF) {
+      const shopIds = await this.shopsService.getStaffShopIds(actor.id);
+      if (!shopIds.includes(rental.shopId)) {
+        throw new RentalNotFoundError(id);
+      }
+      return rental;
+    }
+
+    if (rental.userId !== actor.id) {
       throw new RentalNotFoundError(id);
     }
 
     return rental;
   }
 
-  async markUnreturned(rentalId: string, actorId: string, reason?: string): Promise<Rental> {
+  async markUnreturned(rentalId: string, actor: AuthenticatedUser, reason?: string): Promise<Rental> {
     return this.dataSource.transaction(async (manager) => {
       const rental = await manager.findOne(Rental, {
         where: { id: rentalId },
@@ -253,6 +298,12 @@ export class RentalsService {
 
       if (!rental) {
         throw new RentalNotFoundError(rentalId);
+      }
+
+      await this.assertShopAccess(actor, rental.shopId);
+
+      if (!OPEN_STATUSES.includes(rental.status)) {
+        throw new RentalNotActiveError(rentalId);
       }
 
       const powerbank = await manager.findOne(Powerbank, {
@@ -269,10 +320,11 @@ export class RentalsService {
 
       await manager.save(Rental, rental);
       await manager.save(Powerbank, powerbank);
+      await this.recognizeBaseCharge(rental, manager);
 
       await this.auditService.record(
         {
-          actorId,
+          actorId: actor.id,
           action: 'rental.mark_unreturned',
           entityType: 'Rental',
           entityId: rental.id,
@@ -297,6 +349,17 @@ export class RentalsService {
         throw new RentalNotFoundError(rentalId);
       }
 
+      if (rental.status !== RentalStatus.UNRETURNED) {
+        throw new RentalNotUnreturnedError(rentalId);
+      }
+
+      const existingCharge = await manager.findOne(RentalCharge, {
+        where: { rentalId: rental.id, chargeType: RentalChargeType.REPLACEMENT },
+      });
+      if (existingCharge) {
+        throw new ReplacementAlreadyChargedError(rentalId);
+      }
+
       const powerbank = await manager.findOne(Powerbank, {
         where: { id: rental.powerbankId },
       });
@@ -307,40 +370,43 @@ export class RentalsService {
 
       const replacementAmount = Number(powerbank.replacementPriceAmount);
       const currency = powerbank.replacementPriceCurrency as 'NGN' | 'USD';
-      const replacementMoney = Money.of(replacementAmount, currency);
 
       const walletBalance = await this.ledgerService.getBalanceOrZero(
         userWalletRef(rental.userId, currency),
         currency,
       );
+      const paidNow = Math.min(Math.max(walletBalance.amount, 0), replacementAmount);
+      const deficit = replacementAmount - paidNow;
 
-      let posting;
-      if (walletBalance.amount >= replacementAmount) {
-        posting = await this.ledgerService.postTransaction(
-          [
-            {
-              accountRef: userWalletRef(rental.userId, currency),
-              direction: EntryDirection.DEBIT,
-              money: replacementMoney,
-            },
-            {
-              accountRef: rentalRevenueRef(),
-              direction: EntryDirection.CREDIT,
-              money: replacementMoney,
-            },
-          ],
-          {
-            idempotencyKey: `rental-replacement:${rentalId}`,
-            correlationId: rentalId,
-          },
-          manager,
-        );
-      } else {
+      const posting =
+        paidNow > 0
+          ? await this.ledgerService.postTransaction(
+              [
+                {
+                  accountRef: userWalletRef(rental.userId, currency),
+                  direction: EntryDirection.DEBIT,
+                  money: Money.of(paidNow, currency),
+                },
+                {
+                  accountRef: rentalRevenueRef(),
+                  direction: EntryDirection.CREDIT,
+                  money: Money.of(paidNow, currency),
+                },
+              ],
+              {
+                idempotencyKey: `rental-replacement:${rentalId}`,
+                correlationId: rentalId,
+              },
+              manager,
+            )
+          : null;
+
+      if (deficit > 0) {
         await manager.save(
           OutstandingBalance,
           manager.create(OutstandingBalance, {
             userId: rental.userId,
-            amount: replacementAmount.toString(),
+            amount: deficit.toString(),
             currency,
             reason: OutstandingBalanceReason.REPLACEMENT_CHARGE,
             rentalId: rental.id,
@@ -359,6 +425,7 @@ export class RentalsService {
           chargedAt: new Date(),
           ledgerPostingId: posting?.id ?? null,
           reason,
+          reversedAt: null,
         }),
       );
 
@@ -369,7 +436,7 @@ export class RentalsService {
           entityType: 'Rental',
           entityId: rental.id,
           reason,
-          after: { replacementAmount, currency },
+          after: { replacementAmount, paidNow, deficit, currency },
         },
         manager,
       );
@@ -397,43 +464,54 @@ export class RentalsService {
         throw new ReplacementChargeNotFoundError(rentalId);
       }
 
+      if (replacementCharge.reversedAt) {
+        throw new ReplacementAlreadyReversedError(rentalId);
+      }
+
       const amount = Number(replacementCharge.amount);
       const currency = replacementCharge.currency as 'NGN' | 'USD';
-      const reversalMoney = Money.of(amount, currency);
-
-      await this.ledgerService.postTransaction(
-        [
-          {
-            accountRef: userWalletRef(rental.userId, currency),
-            direction: EntryDirection.CREDIT,
-            money: reversalMoney,
-          },
-          {
-            accountRef: rentalRevenueRef(),
-            direction: EntryDirection.DEBIT,
-            money: reversalMoney,
-          },
-        ],
-        {
-          idempotencyKey: `rental-replacement-reversal:${rentalId}`,
-          correlationId: rentalId,
-        },
-        manager,
-      );
 
       const outstandingBalance = await manager.findOne(OutstandingBalance, {
         where: {
           userId: rental.userId,
           rentalId: rental.id,
           reason: OutstandingBalanceReason.REPLACEMENT_CHARGE,
-          clearedAt: IsNull(),
         },
       });
+      const deficit = outstandingBalance ? Number(outstandingBalance.amount) : 0;
+      const paidUpFront = replacementCharge.ledgerPostingId ? amount - deficit : 0;
+      const collectedLater = outstandingBalance?.clearedAt ? deficit : 0;
+      const refund = paidUpFront + collectedLater;
 
-      if (outstandingBalance) {
+      if (refund > 0) {
+        await this.ledgerService.postTransaction(
+          [
+            {
+              accountRef: userWalletRef(rental.userId, currency),
+              direction: EntryDirection.CREDIT,
+              money: Money.of(refund, currency),
+            },
+            {
+              accountRef: rentalRevenueRef(),
+              direction: EntryDirection.DEBIT,
+              money: Money.of(refund, currency),
+            },
+          ],
+          {
+            idempotencyKey: `rental-replacement-reversal:${rentalId}`,
+            correlationId: rentalId,
+          },
+          manager,
+        );
+      }
+
+      if (outstandingBalance && !outstandingBalance.clearedAt) {
         outstandingBalance.clearedAt = new Date();
         await manager.save(OutstandingBalance, outstandingBalance);
       }
+
+      replacementCharge.reversedAt = new Date();
+      await manager.save(RentalCharge, replacementCharge);
 
       await this.auditService.record(
         {
@@ -442,7 +520,7 @@ export class RentalsService {
           entityType: 'Rental',
           entityId: rental.id,
           reason,
-          after: { reversedAmount: amount, currency },
+          after: { chargedAmount: amount, refundedAmount: refund, currency },
         },
         manager,
       );
@@ -592,5 +670,38 @@ export class RentalsService {
         await manager.save(Rental, lockedRental);
       });
     }
+  }
+
+  private async assertShopAccess(actor: AuthenticatedUser, shopId: string): Promise<void> {
+    if (actor.role !== UserRole.STAFF) {
+      return;
+    }
+    const shopIds = await this.shopsService.getStaffShopIds(actor.id);
+    if (!shopIds.includes(shopId)) {
+      throw new ShopAccessDeniedError();
+    }
+  }
+
+  private async recognizeBaseCharge(rental: Rental, manager: EntityManager): Promise<void> {
+    const baseMoney = Money.of(Number(rental.baseChargeAmount), rental.baseChargeCurrency as 'NGN' | 'USD');
+    await this.ledgerService.postTransaction(
+      [
+        {
+          accountRef: rentalHoldingRef(rental.id),
+          direction: EntryDirection.DEBIT,
+          money: baseMoney,
+        },
+        {
+          accountRef: rentalRevenueRef(),
+          direction: EntryDirection.CREDIT,
+          money: baseMoney,
+        },
+      ],
+      {
+        idempotencyKey: `rental-base-recognize:${rental.id}`,
+        correlationId: rental.id,
+      },
+      manager,
+    );
   }
 }

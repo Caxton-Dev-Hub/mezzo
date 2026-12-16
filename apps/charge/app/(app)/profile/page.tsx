@@ -1,8 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProfileResponse } from '@mezzo/shared-types';
-import { CalendarDays, IdCard, Mail, MapPin, ShieldCheck, Store } from 'lucide-react';
+import { CalendarDays, IdCard, Mail, MapPin, Phone, ShieldCheck, Store } from 'lucide-react';
+import { LazyPhoneVerificationModal } from '@/components/lazy';
 import { ProfilePhotoUpload } from '@/components/profile-photo-upload';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +13,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { queryKeys } from '@/hooks/queries';
-import { getProfile } from '@/lib/api-client';
+import { getMe, getProfile } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/utils';
 
@@ -19,6 +21,8 @@ export default function ProfilePage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const profile = useQuery({ queryKey: queryKeys.profile, queryFn: getProfile });
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: getMe });
+  const [phoneOpen, setPhoneOpen] = useState(false);
 
   const handleUploaded = (avatarUrl: string) => {
     queryClient.setQueryData<ProfileResponse>(queryKeys.profile, (current) =>
@@ -110,6 +114,36 @@ export default function ProfilePage() {
 
           <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-mint">
+              <Phone className="h-5 w-5" />
+            </div>
+            <div className="flex-1">
+              <p className="flex items-center gap-2 font-medium">
+                Phone number
+                {me.data ? (
+                  <Badge tone={me.data.phoneVerified ? 'mint' : 'amber'} dot>
+                    {me.data.phoneVerified ? 'Verified' : 'Not verified'}
+                  </Badge>
+                ) : null}
+              </p>
+              {me.isLoading ? (
+                <Skeleton className="mt-1.5 h-4 w-40" />
+              ) : (
+                <p className="text-sm text-fog">
+                  {me.data?.phoneVerified && me.data.phone
+                    ? me.data.phone
+                    : 'We text you a one-time code. Required before your first rental.'}
+                </p>
+              )}
+            </div>
+            {me.data && !me.data.phoneVerified ? (
+              <Button variant="secondary" onClick={() => setPhoneOpen(true)}>
+                Verify phone
+              </Button>
+            ) : null}
+          </Card>
+
+          <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-mint">
               <IdCard className="h-5 w-5" />
             </div>
             <div className="flex-1">
@@ -122,6 +156,16 @@ export default function ProfilePage() {
           </Card>
         </div>
       )}
+      {phoneOpen ? (
+        <LazyPhoneVerificationModal
+          open
+          onClose={() => setPhoneOpen(false)}
+          onVerified={() => {
+            setPhoneOpen(false);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

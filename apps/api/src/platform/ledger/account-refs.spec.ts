@@ -7,6 +7,8 @@ import {
   userWalletRef,
   rentalHoldingRef,
   rentalRevenueRef,
+  shopCashRef,
+  accessoryRevenueRef,
 } from './account-refs';
 import { LedgerAccountType } from './entities/ledger-account-type.enum';
 import { EntryDirection } from './entities/entry-direction.enum';
@@ -58,6 +60,21 @@ describe('parseAccountRef', () => {
   it('resolves a rental revenue ref to a credit-normal RENTAL_REVENUE account', () => {
     expect(parseAccountRef(rentalRevenueRef())).toEqual({
       type: LedgerAccountType.RENTAL_REVENUE,
+      normalBalance: EntryDirection.CREDIT,
+    });
+  });
+
+  it('resolves a shop cash ref to a debit-normal SHOP_CASH account', () => {
+    expect(shopCashRef('s1', 'NGN')).toBe('shop:s1:cash:NGN');
+    expect(parseAccountRef(shopCashRef('s1', 'NGN'))).toEqual({
+      type: LedgerAccountType.SHOP_CASH,
+      normalBalance: EntryDirection.DEBIT,
+    });
+  });
+
+  it('resolves the accessory revenue ref to a credit-normal ACCESSORY_REVENUE account', () => {
+    expect(parseAccountRef(accessoryRevenueRef('NGN'))).toEqual({
+      type: LedgerAccountType.ACCESSORY_REVENUE,
       normalBalance: EntryDirection.CREDIT,
     });
   });

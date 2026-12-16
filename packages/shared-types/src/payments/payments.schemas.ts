@@ -116,3 +116,12 @@ export const walletActivityResponseSchema = z.object({
 });
 
 export type WalletActivityResponse = z.infer<typeof walletActivityResponseSchema>;
+
+export const FUND_WALLET_MIN_KOBO = 10_000;
+export const FUND_WALLET_MAX_KOBO = 10_000_000;
+
+export const fundWalletSchema = z.object({
+  amountKobo: z.number().int().min(FUND_WALLET_MIN_KOBO).max(FUND_WALLET_MAX_KOBO),
+});
+
+export type FundWalletDto = z.infer<typeof fundWalletSchema>;

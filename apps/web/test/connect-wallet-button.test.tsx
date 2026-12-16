@@ -58,6 +58,7 @@ function authenticate() {
       createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
     },
   } as never);
 }

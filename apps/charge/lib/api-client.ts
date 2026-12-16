@@ -1,5 +1,8 @@
 import type {
+  CheckoutDto,
   ConfirmAvatarDto,
+  CreateAccessoryDto,
+  CreateShopDto,
   CreatePowerbankDto,
   GoogleLoginDto,
   LoginDto,
@@ -8,16 +11,24 @@ import type {
   PowerbankListResponse,
   PresignAvatarDto,
   PresignAvatarResponse,
+  PresignVerificationPhotoDto,
+  PresignVerificationPhotoResponse,
+  ShopDirectoryEntry,
+  SubmitVerificationDto,
   ProfileResponse,
+  RecordSaleDto,
   RegisterDto,
   RegisterResponse,
   ResendPhoneVerificationDto,
   ResendVerificationDto,
+  UpdateAccessoryDto,
   UpdatePricingDto,
+  UserResponse,
   VerifyEmailDto,
   VerifyPhoneDto,
 } from '@mezzo/shared-types';
 import { useAuthStore } from './auth';
+import { refreshSession, type SessionStore, type SessionTokens } from './session-refresh';
 
 export type { PowerbankDto };
 
@@ -47,8 +58,42 @@ async function readErrorBody(response: Response): Promise<ErrorBody> {
   }
 }
 
-async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = useAuthStore.getState().token;
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function exchangeRefreshToken(refreshToken: string): Promise<SessionTokens | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const tokens = (await response.json()) as { accessToken: string; refreshToken: string };
+    return { token: tokens.accessToken, refreshToken: tokens.refreshToken };
+  } catch {
+    return null;
+  }
+}
+
+const sessionStore: SessionStore = {
+  reload: () => Promise.resolve(useAuthStore.persist.rehydrate()),
+  current: () => {
+    const { token, refreshToken } = useAuthStore.getState();
+    return { token, refreshToken };
+  },
+  save: ({ token, refreshToken }) => useAuthStore.getState().setTokens(token, refreshToken),
+};
+
+function refreshOnce(staleToken: string): Promise<boolean> {
+  refreshInFlight ??= refreshSession(staleToken, sessionStore, exchangeRefreshToken).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function send(endpoint: string, options: RequestInit, token: string | null): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -56,17 +101,25 @@ async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-
-  let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+    return await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
   }
+}
+
+async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = useAuthStore.getState().token;
+  let response = await send(endpoint, options, token);
 
   if (response.status === 401 && token) {
-    useAuthStore.getState().clearAuth();
-    throw new ApiError(401, 'Your session has expired. Please log in again.', 'SESSION_EXPIRED');
+    if (await refreshOnce(token)) {
+      response = await send(endpoint, options, useAuthStore.getState().token);
+    }
+    if (response.status === 401) {
+      useAuthStore.getState().clearAuth();
+      throw new ApiError(401, 'Your session has expired. Please log in again.', 'SESSION_EXPIRED');
+    }
   }
 
   if (!response.ok) {
@@ -135,7 +188,7 @@ export function getShops(): Promise<ShopResponse[]> {
   return fetchApi('/shops');
 }
 
-export function createShop(data: { name: string; location: string }): Promise<ShopResponse> {
+export function createShop(data: CreateShopDto): Promise<ShopResponse> {
   return post('/shops', data);
 }
 
@@ -184,13 +237,7 @@ export function getRental(id: string): Promise<RentalResponse> {
   return fetchApi(`/rentals/${id}`);
 }
 
-interface CheckoutRequest {
-  powerbankId: string;
-  shopId: string;
-  customerEmail: string;
-}
-
-export function checkout(data: CheckoutRequest): Promise<{ rental: RentalResponse }> {
+export function checkout(data: CheckoutDto): Promise<{ rental: RentalResponse }> {
   return post('/rentals/checkout', data);
 }
 
@@ -245,11 +292,7 @@ export interface VerificationResponse {
   reviewNotes: string | null;
 }
 
-export function submitVerification(data: {
-  fullName: string;
-  phoneNumber: string;
-  photoStorageKey: string;
-}): Promise<VerificationResponse> {
+export function submitVerification(data: SubmitVerificationDto): Promise<VerificationResponse> {
   return post('/shops/verifications', data);
 }
 
@@ -266,14 +309,8 @@ export function rejectVerification(id: string, notes?: string): Promise<Verifica
 }
 
 export async function getVerificationPhotoUrl(id: string): Promise<string> {
-  const token = useAuthStore.getState().token;
-  const response = await fetch(`${API_BASE_URL}/shops/verifications/${id}/photo`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!response.ok) {
-    throw new ApiError(response.status, 'Could not load the ID photo');
-  }
-  return URL.createObjectURL(await response.blob());
+  const { url } = await fetchApi<{ url: string }>(`/shops/verifications/${id}/photo`);
+  return url;
 }
 
 async function putToStorage(uploadUrl: string, file: File): Promise<void> {
@@ -292,16 +329,26 @@ async function putToStorage(uploadUrl: string, file: File): Promise<void> {
   }
 }
 
-export async function uploadFile(file: File): Promise<string> {
-  const { uploadUrl, storageKey } = await post<{ uploadUrl: string; storageKey: string }>(
-    '/evidence/presigned-upload',
-    { filename: file.name, contentType: file.type },
-  );
+export async function uploadVerificationPhoto(
+  file: File,
+  mimeType: PresignVerificationPhotoDto['mimeType'],
+): Promise<string> {
+  const { uploadUrl, key } = await post<PresignVerificationPhotoResponse>('/shops/verifications/presign', {
+    mimeType,
+  });
   await putToStorage(uploadUrl, file);
-  return storageKey;
+  return key;
 }
 
-interface AccessoryResponse {
+export function getMyVerification(): Promise<{ verification: VerificationResponse | null }> {
+  return fetchApi('/shops/verifications/me');
+}
+
+export function getShopDirectory(): Promise<ShopDirectoryEntry[]> {
+  return fetchApi('/shops/directory');
+}
+
+export interface AccessoryResponse {
   id: string;
   shopId: string;
   name: string;
@@ -316,6 +363,14 @@ export function getAccessories(): Promise<{ items: AccessoryResponse[] }> {
   return fetchApi('/accessories');
 }
 
+export function createAccessory(data: CreateAccessoryDto): Promise<AccessoryResponse> {
+  return post('/accessories', data);
+}
+
+export function updateAccessory(id: string, data: UpdateAccessoryDto): Promise<AccessoryResponse> {
+  return patch(`/accessories/${id}`, data);
+}
+
 interface SaleResponse {
   id: string;
   accessoryId: string;
@@ -326,12 +381,12 @@ interface SaleResponse {
   soldAt: string;
 }
 
-export function recordSale(data: { accessoryId: string; quantity: number }): Promise<SaleResponse> {
+export function recordSale(data: RecordSaleDto): Promise<SaleResponse> {
   return post('/accessories/sales', data);
 }
 
 interface MoneyAmount {
-  amount: string;
+  amount: number;
   currency: string;
 }
 
@@ -376,19 +431,44 @@ export function fundWallet(data: {
 
 export type UserRole = 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
 
+export type UserStatus = 'ACTIVE' | 'SUSPENDED';
+
 export interface UserListResponse {
   id: string;
   email: string;
   role: UserRole;
+  status: UserStatus;
   emailVerified: boolean;
   isPremium: boolean;
   createdAt: string;
-  avatarUrl: string | null;
   nickname?: string | null;
 }
 
-export function getUsers(): Promise<UserListResponse[]> {
-  return fetchApi('/users');
+interface AdminUserPage {
+  items: UserListResponse[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function getUsers(role?: UserRole): Promise<UserListResponse[]> {
+  const users: UserListResponse[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await fetchApi<AdminUserPage>(
+      `/admin/users?page=${page}&pageSize=100${role ? `&role=${role}` : ''}`,
+    );
+    users.push(...result.items);
+    if (users.length >= result.total || result.items.length === 0) {
+      return users;
+    }
+  }
+}
+
+export function setUserStatus(
+  userId: string,
+  data: { status: UserStatus; reason: string },
+): Promise<unknown> {
+  return patch(`/admin/users/${userId}/status`, data);
 }
 
 export interface UserSearchResult {
@@ -414,10 +494,6 @@ export function verifyUserEmail(userId: string): Promise<{ emailVerifiedAt: stri
 
 export function toggleUserPremium(userId: string, isPremium: boolean): Promise<{ isPremium: boolean }> {
   return patch(`/admin/users/${userId}/premium`, { isPremium });
-}
-
-export function deleteUser(userId: string, reason: string): Promise<{ status: string }> {
-  return fetchApi(`/admin/users/${userId}`, { method: 'DELETE', body: JSON.stringify({ reason }) });
 }
 
 export function updateUserNickname(
@@ -446,6 +522,10 @@ export async function uploadProfilePhoto(file: File, mimeType: PresignAvatarDto[
   const { uploadUrl, key } = await presignProfilePhoto({ mimeType });
   await putToStorage(uploadUrl, file);
   return confirmProfilePhoto({ key, declaredMime: mimeType });
+}
+
+export function getMe(): Promise<UserResponse> {
+  return fetchApi('/users/me');
 }
 
 export function getProfile(): Promise<ProfileResponse> {

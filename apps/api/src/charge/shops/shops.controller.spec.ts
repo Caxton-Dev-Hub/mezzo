@@ -97,7 +97,7 @@ describe('ShopsController', () => {
 
       shopsService.listShops.mockResolvedValue(shops);
 
-      const result = await controller.listShops();
+      const result = await controller.listShops({ id: 'admin-id', role: UserRole.ADMIN });
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe('shop-1');

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, IdCard, Phone, X } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -23,35 +23,16 @@ type Decision = 'approve' | 'reject';
 const STATUS_TONE = { PENDING: 'amber', APPROVED: 'mint', REJECTED: 'danger' } as const;
 
 function IdPhoto({ verificationId }: { verificationId: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const query = useQuery({
+    queryKey: ['verifications', 'photo', verificationId],
+    queryFn: () => getVerificationPhotoUrl(verificationId),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const [imageFailed, setImageFailed] = useState(false);
+  const url = query.data ?? null;
 
-  useEffect(() => {
-    let objectUrl: string | null = null;
-    let cancelled = false;
-    getVerificationPhotoUrl(verificationId)
-      .then((result) => {
-        objectUrl = result;
-        if (cancelled) {
-          URL.revokeObjectURL(result);
-        } else {
-          setUrl(result);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
-  }, [verificationId]);
-
-  if (failed) {
+  if (query.isError || imageFailed) {
     return <p className="rounded-xl bg-surface-2 p-6 text-center text-sm text-fog">The ID photo could not be loaded.</p>;
   }
   if (!url) {
@@ -59,7 +40,12 @@ function IdPhoto({ verificationId }: { verificationId: string }) {
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="Submitted ID document" className="w-full animate-fade-in rounded-xl border border-line object-contain" />
+    <img
+      src={url}
+      alt="Submitted ID document"
+      onError={() => setImageFailed(true)}
+      className="w-full animate-fade-in rounded-xl border border-line object-contain"
+    />
   );
 }
 

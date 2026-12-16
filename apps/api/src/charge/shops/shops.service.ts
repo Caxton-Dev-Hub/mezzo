@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, Repository } from 'typeorm';
@@ -16,7 +17,15 @@ import {
   VerificationNotFoundError,
   VerificationNotPendingError,
   VerificationAlreadyExistsError,
+  StaffRoleRequiredError,
+  InvalidVerificationPhotoKeyError,
 } from './shops.errors';
+import {
+  type PresignVerificationPhotoDto,
+  type PresignVerificationPhotoResponse,
+} from '@mezzo/shared-types';
+import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
+import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 import {
   CreateShopDto,
   SubmitVerificationDto,
@@ -36,6 +45,8 @@ export class ShopsService {
     private readonly verificationSubmissions: Repository<VerificationSubmission>,
     private readonly auditService: AuditService,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(STORAGE_PROVIDER)
+    private readonly storage: StorageProvider,
   ) {}
 
   async createShop(dto: CreateShopDto): Promise<Shop> {
@@ -46,10 +57,21 @@ export class ShopsService {
     return this.shops.save(shop);
   }
 
-  async listShops(): Promise<Shop[]> {
+  async listShops(actor: AuthenticatedUser): Promise<Shop[]> {
+    if (actor.role === UserRole.STAFF) {
+      const shopIds = await this.getStaffShopIds(actor.id);
+      if (shopIds.length === 0) {
+        return [];
+      }
+      return this.shops.find({ where: { id: In(shopIds) }, order: { createdAt: 'DESC' } });
+    }
     return this.shops.find({
       order: { createdAt: 'DESC' },
     });
+  }
+
+  async listDirectory(): Promise<Shop[]> {
+    return this.shops.find({ order: { name: 'ASC' } });
   }
 
   async getShop(id: string): Promise<Shop> {
@@ -62,6 +84,7 @@ export class ShopsService {
 
   async assignStaff(shopId: string, userId: string): Promise<StaffAssignment> {
     const shop = await this.getShop(shopId);
+    await this.getUserForAssignment(userId);
 
     const existing = await this.staffAssignments.findOne({
       where: { shopId: shop.id, userId },
@@ -81,8 +104,8 @@ export class ShopsService {
 
   async getUserForAssignment(userId: string): Promise<User> {
     const user = await this.users.findOne({ where: { id: userId } });
-    if (!user) {
-      throw new Error(`User not found: ${userId}`);
+    if (!user || user.role !== UserRole.STAFF || !user.emailVerifiedAt) {
+      throw new StaffRoleRequiredError();
     }
     return user;
   }
@@ -147,6 +170,10 @@ export class ShopsService {
       throw new VerificationAlreadyExistsError();
     }
 
+    if (!dto.photoStorageKey.startsWith(`verifications/${userId}/`)) {
+      throw new InvalidVerificationPhotoKeyError();
+    }
+
     const submission = this.verificationSubmissions.create({
       userId,
       fullName: dto.fullName,
@@ -160,6 +187,22 @@ export class ShopsService {
     });
 
     return this.verificationSubmissions.save(submission);
+  }
+
+  async presignVerificationPhoto(
+    userId: string,
+    dto: PresignVerificationPhotoDto,
+  ): Promise<PresignVerificationPhotoResponse> {
+    const key = `verifications/${userId}/${randomUUID()}`;
+    const uploadUrl = await this.storage.getPresignedUploadUrl(key, dto.mimeType);
+    return { uploadUrl, key };
+  }
+
+  async getLatestVerification(userId: string): Promise<VerificationSubmission | null> {
+    return this.verificationSubmissions.findOne({
+      where: { userId },
+      order: { submittedAt: 'DESC' },
+    });
   }
 
   async listVerificationSubmissions(

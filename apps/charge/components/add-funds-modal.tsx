@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { FUND_WALLET_MAX_KOBO, FUND_WALLET_MIN_KOBO, fundWalletSchema } from '@mezzo/shared-types';
 import { Lock, Plus } from 'lucide-react';
 import { Modal } from './ui/modal';
 import { Button } from './ui/button';
@@ -10,8 +11,6 @@ import { fundWallet } from '@/lib/api-client';
 import { formatKoboCompact, parseNairaToKobo } from '@/lib/money';
 import { cn, errorMessage } from '@/lib/utils';
 
-const MIN_KOBO = 100_00;
-const MAX_KOBO = 100_000_00;
 const QUICK_AMOUNTS = [500_00, 1_000_00, 2_000_00, 5_000_00];
 
 interface AddFundsModalProps {
@@ -39,12 +38,15 @@ export function AddFundsModal({ open, onClose }: AddFundsModalProps) {
       setError('Enter a valid amount.');
       return;
     }
-    if (kobo < MIN_KOBO || kobo > MAX_KOBO) {
-      setError(`Amount must be between ${formatKoboCompact(MIN_KOBO)} and ${formatKoboCompact(MAX_KOBO)}.`);
+    const parsed = fundWalletSchema.safeParse({ amountKobo: kobo });
+    if (!parsed.success) {
+      setError(
+        `Amount must be between ${formatKoboCompact(FUND_WALLET_MIN_KOBO)} and ${formatKoboCompact(FUND_WALLET_MAX_KOBO)}.`,
+      );
       return;
     }
     setError(null);
-    fundMutation.mutate({ amountKobo: kobo });
+    fundMutation.mutate(parsed.data);
   };
 
   const busy = fundMutation.isPending || fundMutation.isSuccess;
@@ -84,7 +86,7 @@ export function AddFundsModal({ open, onClose }: AddFundsModalProps) {
             />
           </div>
           <p className="mt-1.5 text-xs text-mute">
-            Between {formatKoboCompact(MIN_KOBO)} and {formatKoboCompact(MAX_KOBO)}
+            Between {formatKoboCompact(FUND_WALLET_MIN_KOBO)} and {formatKoboCompact(FUND_WALLET_MAX_KOBO)}
           </p>
         </div>
 

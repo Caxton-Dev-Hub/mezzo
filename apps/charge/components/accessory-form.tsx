@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { recordSaleSchema, type RecordSaleDto } from '@mezzo/shared-types';
 import { Minus, Plus, ShoppingBag } from 'lucide-react';
 import { Alert } from './ui/alert';
 import { Button } from './ui/button';
@@ -14,13 +14,6 @@ import { queryKeys } from '@/hooks/queries';
 import { getAccessories, recordSale } from '@/lib/api-client';
 import { formatKobo } from '@/lib/money';
 import { errorMessage } from '@/lib/utils';
-
-const saleSchema = z.object({
-  accessoryId: z.string().uuid('Choose an accessory'),
-  quantity: z.number().int().min(1, 'At least 1').max(99),
-});
-
-type SaleForm = z.infer<typeof saleSchema>;
 
 export function AccessoryForm() {
   const queryClient = useQueryClient();
@@ -33,8 +26,8 @@ export function AccessoryForm() {
     watch,
     setValue,
     formState: { errors },
-  } = useForm<SaleForm>({
-    resolver: zodResolver(saleSchema),
+  } = useForm<RecordSaleDto>({
+    resolver: zodResolver(recordSaleSchema),
     defaultValues: { accessoryId: '', quantity: 1 },
   });
 

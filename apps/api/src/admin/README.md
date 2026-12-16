@@ -34,6 +34,10 @@ dispute and persisted on `Dispute.resolvedArbitrationRecordId`, so the
 executed decision always references the recommendation it was based on (or
 `null` for a resolution made without one).
 
+## Revenue figures are net and cover every revenue account
+
+The dashboard, the monthly and daily series, and the by-type breakdown all read `RENTAL_REVENUE` and `ACCESSORY_REVENUE`, and sum credits minus debits. Counting credits alone meant a reversed replacement charge, which debits revenue, still showed up as income. Reading rental revenue alone meant counter sales of accessories never showed up at all. The `months` and `limit` query parameters are validated by shared Zod schemas, and the month window is bound as a SQL parameter through `make_interval`, never spliced into the query text.
+
 ## Where the first privileged account comes from
 
 Every route above is `@Roles(ARBITER, ADMIN)` or `@Roles(ADMIN)`, and the only

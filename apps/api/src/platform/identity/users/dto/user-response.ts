@@ -12,5 +12,6 @@ export function toUserResponse(user: User, avatarUrl: string | null = null): Use
     createdAt: user.createdAt,
     avatarUrl,
     phone: user.phone,
+    phoneVerified: user.phoneVerifiedAt !== null,
   };
 }

@@ -8,5 +8,6 @@ export const AppDataSource = new DataSource({
   url: process.env.DATABASE_URL,
   entities: [`${__dirname}/../../**/database/entities/*.entity{.ts,.js}`],
   migrations: [`${__dirname}/migrations/**/*{.ts,.js}`],
+  migrationsTransactionMode: 'each',
   synchronize: false,
 });

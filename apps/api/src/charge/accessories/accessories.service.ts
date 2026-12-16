@@ -4,6 +4,11 @@ import { DataSource, In, Repository } from 'typeorm';
 import { Accessory } from '../database/entities/accessory.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { LedgerService } from '../../platform/ledger/ledger.service';
+import { accessoryRevenueRef, shopCashRef } from '../../platform/ledger/account-refs';
+import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
+import { Money } from '../../platform/common/money/money';
+import { Currency } from '../../platform/common/money/currency';
 import { ShopsService } from '../shops/shops.service';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import {
@@ -26,6 +31,7 @@ export class AccessoriesService {
     private readonly accessorySales: Repository<AccessorySale>,
     private readonly shopsService: ShopsService,
     private readonly auditService: AuditService,
+    private readonly ledgerService: LedgerService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -114,8 +120,22 @@ export class AccessoriesService {
           totalAmount: totalAmount.toString(),
           totalCurrency: lockedAccessory.priceCurrency,
           soldAt: new Date(),
+          ledgerPostingId: null,
         }),
       );
+
+      const currency = lockedAccessory.priceCurrency as Currency;
+      const money = Money.of(totalAmount, currency);
+      const posting = await this.ledgerService.postTransaction(
+        [
+          { accountRef: shopCashRef(sale.shopId, currency), direction: EntryDirection.DEBIT, money },
+          { accountRef: accessoryRevenueRef(currency), direction: EntryDirection.CREDIT, money },
+        ],
+        { idempotencyKey: `accessory-sale:${sale.id}`, correlationId: sale.id },
+        manager,
+      );
+      sale.ledgerPostingId = posting.id;
+      await manager.save(AccessorySale, sale);
 
       await this.auditService.record(
         {

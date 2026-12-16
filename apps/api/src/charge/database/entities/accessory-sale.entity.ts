@@ -25,4 +25,7 @@ export class AccessorySale {
 
   @Column({ name: 'sold_at', type: 'timestamptz' })
   soldAt!: Date;
+
+  @Column({ name: 'ledger_posting_id', type: 'uuid', nullable: true })
+  ledgerPostingId!: string | null;
 }

@@ -29,6 +29,10 @@ import {
   DeleteUserDto,
   updatePricingSchema,
   UpdatePricingDto,
+  monthlyRevenueQuerySchema,
+  MonthlyRevenueQuery,
+  recentTransactionsQuerySchema,
+  RecentTransactionsQuery,
 } from '@mezzo/shared-types';
 import { CurrentUser } from '../platform/common/decorators/current-user.decorator';
 import { Roles } from '../platform/common/decorators/roles.decorator';
@@ -430,21 +434,10 @@ export class AdminController {
 
   @Get('dashboard/revenue/monthly')
   @Roles(UserRole.ADMIN)
-  async getMonthlyRevenue(@Query('months') months?: string) {
-    let validatedMonths = 12; // default value
-    
-    if (months !== undefined) {
-      const parsed = Number(months);
-      
-      // Validate: must be a valid number, positive integer, and within reasonable bounds (1-120)
-      if (isNaN(parsed) || !Number.isInteger(parsed) || parsed < 1 || parsed > 120) {
-        throw new Error(`Invalid months parameter: must be an integer between 1 and 120, received: ${months}`);
-      }
-      
-      validatedMonths = parsed;
-    }
-    
-    return this.adminService.getMonthlyRevenue(validatedMonths);
+  async getMonthlyRevenue(
+    @Query(new ZodValidationPipe(monthlyRevenueQuerySchema)) query: MonthlyRevenueQuery,
+  ) {
+    return this.adminService.getMonthlyRevenue(query.months);
   }
 
   @Get('dashboard/revenue/daily')
@@ -455,8 +448,10 @@ export class AdminController {
 
   @Get('dashboard/transactions/recent')
   @Roles(UserRole.ADMIN)
-  async getRecentTransactions(@Query('limit') limit?: string) {
-    return this.adminService.getRecentTransactions(limit ? Number(limit) : 50);
+  async getRecentTransactions(
+    @Query(new ZodValidationPipe(recentTransactionsQuerySchema)) query: RecentTransactionsQuery,
+  ) {
+    return this.adminService.getRecentTransactions(query.limit);
   }
 
   @Get('dashboard/revenue/by-type')

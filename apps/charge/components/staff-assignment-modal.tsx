@@ -21,7 +21,7 @@ interface StaffAssignmentModalProps {
 export function StaffAssignmentModal({ shop, assignedUserIds, onClose }: StaffAssignmentModalProps) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-  const users = useQuery({ queryKey: queryKeys.users, queryFn: getUsers });
+  const users = useQuery({ queryKey: [...queryKeys.users, 'STAFF'], queryFn: () => getUsers('STAFF') });
 
   const mutation = useMutation({
     mutationFn: (userId: string) => assignStaffToShop(shop.id, userId),
@@ -34,7 +34,7 @@ export function StaffAssignmentModal({ shop, assignedUserIds, onClose }: StaffAs
   });
 
   const candidates = (users.data ?? []).filter(
-    (user) => user.role === 'STAFF' && user.emailVerified && !assignedUserIds.includes(user.id),
+    (user) => user.status === 'ACTIVE' && user.emailVerified && !assignedUserIds.includes(user.id),
   );
 
   return (

@@ -9,16 +9,22 @@ import {
   Param,
   Post,
   Query,
-  Redirect,
 } from '@nestjs/common';
 import { ShopsService } from './shops.service';
 import { CurrentUser } from '../../platform/common/decorators/current-user.decorator';
 import { Roles } from '../../platform/common/decorators/roles.decorator';
+import { Public } from '../../platform/common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../platform/common/pipes/zod-validation.pipe';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
 import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
+import {
+  presignVerificationPhotoSchema,
+  type PresignVerificationPhotoDto,
+  type PresignVerificationPhotoResponse,
+  type ShopDirectoryEntry,
+} from '@mezzo/shared-types';
 import {
   createShopSchema,
   CreateShopDto,
@@ -58,12 +64,34 @@ export class ShopsController {
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.STAFF)
-  async listShops(): Promise<ShopResponse[]> {
-    const shops = await this.shopsService.listShops();
+  async listShops(@CurrentUser() currentUser: AuthenticatedUser): Promise<ShopResponse[]> {
+    const shops = await this.shopsService.listShops(currentUser);
     return shops.map(toShopResponse);
   }
 
-  // Verifications routes MUST come before :id route to avoid ambiguity
+  @Public()
+  @Get('directory')
+  async listDirectory(): Promise<ShopDirectoryEntry[]> {
+    const shops = await this.shopsService.listDirectory();
+    return shops.map((shop) => ({ id: shop.id, name: shop.name, location: shop.location }));
+  }
+
+  @Post('verifications/presign')
+  @HttpCode(HttpStatus.OK)
+  presignVerificationPhoto(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Body(new ZodValidationPipe(presignVerificationPhotoSchema)) dto: PresignVerificationPhotoDto,
+  ): Promise<PresignVerificationPhotoResponse> {
+    return this.shopsService.presignVerificationPhoto(currentUser.id, dto);
+  }
+
+  @Get('verifications/me')
+  async getOwnVerification(
+    @CurrentUser() currentUser: AuthenticatedUser,
+  ): Promise<{ verification: VerificationSubmissionResponse | null }> {
+    const submission = await this.shopsService.getLatestVerification(currentUser.id);
+    return { verification: submission ? toVerificationSubmissionResponse(submission) : null };
+  }
   @Post('verifications')
   @HttpCode(HttpStatus.CREATED)
   async submitVerification(
@@ -119,7 +147,6 @@ export class ShopsController {
 
   @Get('verifications/:id/photo')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
-  @Redirect()
   async getVerificationPhoto(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('id') id: string,
@@ -155,8 +182,6 @@ export class ShopsController {
     @Body(new ZodValidationPipe(assignStaffSchema)) dto: AssignStaffDto,
   ): Promise<StaffAssignmentResponse> {
     const assignment = await this.shopsService.assignStaff(shopId, dto.userId);
-    // Fetch user to get email - we need to inject UsersService for this
-    // For now, we can pass the userId and the service can be extended
     const user = await this.shopsService.getUserForAssignment(dto.userId);
     return toStaffAssignmentResponse(assignment, user.email);
   }

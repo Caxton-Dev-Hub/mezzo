@@ -173,4 +173,27 @@ describe('UsersController', () => {
       });
     });
   });
+
+  describe('me', () => {
+    it.each([
+      [new Date(), true],
+      [null, false],
+    ])('reports phoneVerified from phoneVerifiedAt=%p', async (phoneVerifiedAt, expected) => {
+      usersService.findById.mockResolvedValue({
+        id: 'user-1',
+        email: 'me@example.com',
+        role: UserRole.USER,
+        emailVerifiedAt: new Date(),
+        phone: '+2348030000000',
+        phoneVerifiedAt,
+        createdAt: new Date(),
+      } as User);
+      usersService.resolveAvatarUrl.mockResolvedValue(null);
+
+      const result = await controller.me({ id: 'user-1', role: UserRole.USER });
+
+      expect(result.phoneVerified).toBe(expected);
+      expect(result.phone).toBe('+2348030000000');
+    });
+  });
 });

@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RentalsController } from './rentals.controller';
 import { RentalsService } from './rentals.service';
+import { PricingService } from './pricing.service';
 import { OperationRateLimitGuard } from '../../platform/common/guards/operation-rate-limit.guard';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
@@ -32,6 +33,10 @@ describe('RentalsController', () => {
             reverseReplacement: jest.fn(),
           },
         },
+        {
+          provide: PricingService,
+          useValue: { getActivePricing: jest.fn() },
+        },
       ],
     })
       .overrideGuard(OperationRateLimitGuard)
@@ -43,7 +48,7 @@ describe('RentalsController', () => {
   });
 
   describe('POST /rentals/checkout', () => {
-    it('should call service.checkout with user id and dto', async () => {
+    it('should call service.checkout with the actor and dto', async () => {
       const dto = { powerbankId: 'pb-id', shopId: 'shop-id', customerEmail: 'customer@example.com' };
       const rental = {
         id: 'rental-id',
@@ -61,12 +66,12 @@ describe('RentalsController', () => {
 
       await controller.checkout(mockUser, dto);
 
-      expect(service.checkout).toHaveBeenCalledWith(mockUser.id, dto);
+      expect(service.checkout).toHaveBeenCalledWith(mockUser, dto);
     });
   });
 
   describe('POST /rentals/:id/checkin', () => {
-    it('should call service.checkin with rental id and actor id', async () => {
+    it('should call service.checkin with rental id and actor', async () => {
       const rentalId = 'rental-id';
       const rental = {
         id: rentalId,
@@ -83,7 +88,7 @@ describe('RentalsController', () => {
 
       await controller.checkin(mockUser, rentalId);
 
-      expect(service.checkin).toHaveBeenCalledWith(rentalId, mockUser.id);
+      expect(service.checkin).toHaveBeenCalledWith(rentalId, mockUser);
     });
   });
 

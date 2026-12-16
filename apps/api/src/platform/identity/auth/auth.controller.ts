@@ -1,4 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
@@ -42,6 +53,7 @@ export class AuthController {
     private readonly emailVerificationService: EmailVerificationService,
     private readonly phoneVerificationService: PhoneVerificationService,
     private readonly fakeMailer: FakeEmailVerificationMailer,
+    private readonly configService: ConfigService,
   ) {}
 
   @Public()
@@ -139,7 +151,9 @@ export class AuthController {
   @Get('debug/verification-codes')
   @HttpCode(HttpStatus.OK)
   getVerificationCodes(@Query('email') email?: string) {
-    // Debug endpoint - returns all sent verification codes (dev only)
+    if (this.configService.get<string>('NODE_ENV') === 'production') {
+      throw new NotFoundException();
+    }
     if (email) {
       return {
         email,

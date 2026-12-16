@@ -3,7 +3,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { checkoutSchema, type CheckoutDto } from '@mezzo/shared-types';
 import { BatteryCharging } from 'lucide-react';
 import { UserSearchInput } from './user-search-input';
 import { PowerbankSelector } from './powerbank-selector';
@@ -16,14 +16,6 @@ import { useInvalidateRentalData, useShops } from '@/hooks/queries';
 import { checkout } from '@/lib/api-client';
 import { classifyCheckoutError, type CheckoutProblem } from '@/lib/checkout-errors';
 import { errorMessage, shortRef } from '@/lib/utils';
-
-const checkoutSchema = z.object({
-  shopId: z.string().uuid('Choose a shop'),
-  powerbankId: z.string().uuid('Choose a powerbank'),
-  customerEmail: z.string().email('Enter the customer’s email'),
-});
-
-type CheckoutForm = z.infer<typeof checkoutSchema>;
 
 const STAFF_COPY: Partial<Record<CheckoutProblem, string>> = {
   PHONE_NOT_VERIFIED: 'The customer must verify their phone number in the app before renting.',
@@ -43,7 +35,7 @@ export function StaffCheckoutForm() {
     control,
     watch,
     formState: { errors },
-  } = useForm<CheckoutForm>({
+  } = useForm<CheckoutDto>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: { shopId: '', powerbankId: '', customerEmail: '' },
   });

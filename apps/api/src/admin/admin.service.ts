@@ -90,6 +90,11 @@ import { VerificationSubmissionStatus } from '../charge/database/entities/verifi
 
 export type { AdminDisputePacketResponse };
 
+const REVENUE_ACCOUNT_TYPES = [LedgerAccountType.RENTAL_REVENUE, LedgerAccountType.ACCESSORY_REVENUE];
+const NET_REVENUE_SQL =
+  'COALESCE(SUM(CASE WHEN entry.direction = :credit THEN CAST(entry.amount AS BIGINT) ELSE -CAST(entry.amount AS BIGINT) END), 0)';
+const SALES_COUNT_SQL = 'COUNT(*) FILTER (WHERE entry.direction = :credit)';
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -329,6 +334,10 @@ export class AdminService {
   ): Promise<UpdateUserRoleResult> {
     const correlationId = this.requestContext.correlationId();
     const { before, after } = await this.usersService.updateRole(userId, dto.role as UserRole);
+
+    if (before !== after) {
+      await this.tokenService.cutOffAccessTokens(userId);
+    }
 
     await this.auditService.record({
       actorId,
@@ -767,36 +776,15 @@ export class AdminService {
       totalTransactionsCount,
       totalPowerbanksCount,
     ] = await Promise.all([
-      // Total revenue all time from rental revenue accounts
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-        .getRawOne(),
-      
-      // Monthly revenue (current month)
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-        .andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)')
-        .getRawOne(),
-      
-      // Daily revenue (today)
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+      this.revenueQuery().select(NET_REVENUE_SQL, 'total').getRawOne<{ total: string }>(),
+      this.revenueQuery()
+        .select(NET_REVENUE_SQL, 'total')
+        .andWhere("entry.created_at >= date_trunc('month', CURRENT_DATE)")
+        .getRawOne<{ total: string }>(),
+      this.revenueQuery()
+        .select(NET_REVENUE_SQL, 'total')
         .andWhere('entry.created_at >= CURRENT_DATE')
-        .getRawOne(),
-      
-      // Active rentals count
+        .getRawOne<{ total: string }>(),
       this.rentals.count({ where: { status: RentalStatus.ACTIVE } }),
       
       // Total users count
@@ -809,9 +797,9 @@ export class AdminService {
       this.powerbanks.count(),
     ]);
 
-    const totalRevenue = Number(totalRevenueResult.total);
-    const monthlyRevenue = Number(monthlyRevenueResult.total);
-    const dailyRevenue = Number(dailyRevenueResult.total);
+    const totalRevenue = Number(totalRevenueResult?.total ?? 0);
+    const monthlyRevenue = Number(monthlyRevenueResult?.total ?? 0);
+    const dailyRevenue = Number(dailyRevenueResult?.total ?? 0);
     const averageTransactionValue = totalTransactionsCount > 0 ? Math.round(totalRevenue / totalTransactionsCount) : 0;
 
     return {
@@ -827,20 +815,18 @@ export class AdminService {
   }
 
   async getMonthlyRevenue(months = 12) {
-    const result = await this.ledgerEntries
-      .createQueryBuilder('entry')
-      .innerJoin('entry.account', 'account')
-      .select('TO_CHAR(entry.created_at, \'YYYY-MM\')', 'month')
-      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+    const result = await this.revenueQuery()
+      .select("TO_CHAR(entry.created_at, 'YYYY-MM')", 'month')
+      .addSelect(NET_REVENUE_SQL, 'revenueAmount')
       .addSelect('entry.currency', 'revenueCurrency')
-      .addSelect('COUNT(*)', 'transactionCount')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-      .andWhere(`entry.created_at >= date_trunc('month', CURRENT_DATE - interval '${months} months')`)
-      .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM\')')
+      .addSelect(SALES_COUNT_SQL, 'transactionCount')
+      .andWhere("entry.created_at >= date_trunc('month', CURRENT_DATE - make_interval(months => :months))", {
+        months,
+      })
+      .groupBy("TO_CHAR(entry.created_at, 'YYYY-MM')")
       .addGroupBy('entry.currency')
       .orderBy('month', 'DESC')
-      .getRawMany();
+      .getRawMany<{ month: string; revenueAmount: string; revenueCurrency: string; transactionCount: string }>();
 
     return result.map((row) => ({
       month: row.month,
@@ -851,15 +837,11 @@ export class AdminService {
   }
 
   async getDailyRevenue(currentMonthOnly = true) {
-    const query = this.ledgerEntries
-      .createQueryBuilder('entry')
-      .innerJoin('entry.account', 'account')
-      .select('TO_CHAR(entry.created_at, \'YYYY-MM-DD\')', 'date')
-      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+    const query = this.revenueQuery()
+      .select("TO_CHAR(entry.created_at, 'YYYY-MM-DD')", 'date')
+      .addSelect(NET_REVENUE_SQL, 'revenueAmount')
       .addSelect('entry.currency', 'revenueCurrency')
-      .addSelect('COUNT(*)', 'transactionCount')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT });
+      .addSelect(SALES_COUNT_SQL, 'transactionCount');
 
     if (currentMonthOnly) {
       query.andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)');
@@ -889,13 +871,13 @@ export class AdminService {
         'entry.amount',
         'entry.currency',
         'entry.direction',
-        'entry.created_at',
+        'entry.createdAt',
         'account.ref',
         'account.type',
         'user.id',
         'user.email',
       ])
-      .orderBy('entry.created_at', 'DESC')
+      .orderBy('entry.createdAt', 'DESC')
       .limit(limit)
       .getRawMany();
 
@@ -912,26 +894,32 @@ export class AdminService {
   }
 
   async getRevenueByType() {
-    // Get total revenue for percentage calculation
-    const totalResult = await this.ledgerEntries
+    const rows = await this.revenueQuery()
+      .select('account.type', 'type')
+      .addSelect(NET_REVENUE_SQL, 'amount')
+      .groupBy('account.type')
+      .getRawMany<{ type: LedgerAccountType; amount: string }>();
+
+    const amountFor = (type: LedgerAccountType) => Number(rows.find((row) => row.type === type)?.amount ?? 0);
+    const breakdown = [
+      { type: 'Rentals', amount: amountFor(LedgerAccountType.RENTAL_REVENUE) },
+      { type: 'Accessories', amount: amountFor(LedgerAccountType.ACCESSORY_REVENUE) },
+    ];
+    const total = breakdown.reduce((sum, entry) => sum + entry.amount, 0);
+
+    return breakdown.map((entry) => ({
+      ...entry,
+      currency: 'NGN',
+      percentage: total > 0 ? Math.round((entry.amount / total) * 100) : 0,
+    }));
+  }
+
+  private revenueQuery() {
+    return this.ledgerEntries
       .createQueryBuilder('entry')
       .innerJoin('entry.account', 'account')
-      .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-      .getRawOne();
-
-    const total = Number(totalResult.total);
-
-    // For now, return rental revenue as 100% (can be expanded to include base charges, overages, replacements)
-    return [
-      {
-        type: 'Rental Revenue',
-        amount: total,
-        currency: 'NGN',
-        percentage: 100,
-      },
-    ];
+      .where('account.type IN (:...revenueTypes)', { revenueTypes: REVENUE_ACCOUNT_TYPES })
+      .setParameter('credit', EntryDirection.CREDIT);
   }
 
   async creditUserAccount(adminId: string, userId: string, amountKobo: number, reason: string) {

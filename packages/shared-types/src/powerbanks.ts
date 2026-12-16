@@ -18,11 +18,6 @@ export interface PowerbankDto {
   updatedAt: Date;
 }
 
-export interface CreatePowerbankDto {
-  shopId: string;
-  number: string;
-}
-
 export interface PowerbankListResponse {
   items: PowerbankDto[];
 }

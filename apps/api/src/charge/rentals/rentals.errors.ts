@@ -1,4 +1,4 @@
-import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 export class RentalNotFoundError extends NotFoundException {
   constructor(rentalId: string) {
@@ -45,5 +45,47 @@ export class CustomerNotFoundError extends NotFoundException {
 export class PhoneNotVerifiedError extends ForbiddenException {
   constructor() {
     super('Phone number must be verified before renting a powerbank');
+  }
+}
+
+export class InsufficientWalletBalanceError extends BadRequestException {
+  constructor() {
+    super('Insufficient wallet balance for this rental. Top up your wallet and try again');
+  }
+}
+
+export class CheckoutNotPermittedError extends ForbiddenException {
+  constructor() {
+    super('You can only start rentals for your own account');
+  }
+}
+
+export class ShopAccessDeniedError extends ForbiddenException {
+  constructor() {
+    super('You do not have access to this shop');
+  }
+}
+
+export class PowerbankShopMismatchError extends BadRequestException {
+  constructor(powerbankId: string) {
+    super(`Powerbank ${powerbankId} does not belong to the selected shop`);
+  }
+}
+
+export class RentalNotUnreturnedError extends BadRequestException {
+  constructor(rentalId: string) {
+    super(`Rental ${rentalId} must be marked unreturned before charging a replacement`);
+  }
+}
+
+export class ReplacementAlreadyChargedError extends ConflictException {
+  constructor(rentalId: string) {
+    super(`A replacement charge already exists for rental ${rentalId}`);
+  }
+}
+
+export class ReplacementAlreadyReversedError extends ConflictException {
+  constructor(rentalId: string) {
+    super(`The replacement charge for rental ${rentalId} has already been reversed`);
   }
 }

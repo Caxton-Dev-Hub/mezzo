@@ -11,6 +11,8 @@ import { UserStatus } from '../users/entities/user-status.enum';
 import { InvalidRefreshTokenError } from './errors/invalid-refresh-token.error';
 import { RefreshTokenReusedError } from './errors/refresh-token-reused.error';
 import { UserSuspendedError } from './errors/user-suspended.error';
+import { RedisService } from '../../redis/redis.service';
+import { accessTokenCutoffKey } from '../../common/auth/access-token-cutoff';
 
 interface AccessTokenPayload {
   sub: string;
@@ -37,6 +39,7 @@ export class TokenService {
     private readonly users: Repository<User>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly redis: RedisService,
   ) {}
 
   async issueTokenPair(user: User): Promise<TokenPair> {
@@ -79,6 +82,17 @@ export class TokenService {
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.refreshTokens.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.cutOffAccessTokens(userId);
+  }
+
+  async cutOffAccessTokens(userId: string): Promise<void> {
+    const accessTtlSeconds = this.configService.getOrThrow<number>('JWT_ACCESS_TTL_SECONDS');
+    await this.redis.set(
+      accessTokenCutoffKey(userId),
+      Math.floor(Date.now() / 1000).toString(),
+      'EX',
+      accessTtlSeconds,
+    );
   }
 
   private async issueTokenPairForFamily(user: User, familyId: string): Promise<TokenPair> {

@@ -21,6 +21,7 @@ import type { LedgerPosting } from '../../platform/database/entities/ledger-post
 import { AuditService } from '../../platform/audit/audit.service';
 import { UsersService } from '../../platform/identity/users/users.service';
 import { PricingService } from './pricing.service';
+import { ShopsService } from '../shops/shops.service';
 import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { Money } from '../../platform/common/money/money';
@@ -30,6 +31,14 @@ import {
   PowerbankNotAvailableError,
   CustomerNotFoundError,
   PhoneNotVerifiedError,
+  InsufficientWalletBalanceError,
+  CheckoutNotPermittedError,
+  ShopAccessDeniedError,
+  PowerbankShopMismatchError,
+  RentalNotActiveError,
+  RentalNotUnreturnedError,
+  ReplacementAlreadyChargedError,
+  ReplacementAlreadyReversedError,
 } from './rentals.errors';
 import {
   BASE_RATE_KOBO,
@@ -45,6 +54,7 @@ describe('RentalsService', () => {
   let ledgerService: jest.Mocked<LedgerService>;
   let auditService: jest.Mocked<AuditService>;
   let usersService: jest.Mocked<UsersService>;
+  let shopsService: jest.Mocked<ShopsService>;
 
   const mockEntityManager = {
     findOne: jest.fn() as jest.MockedFunction<(entity: unknown, options?: unknown) => Promise<unknown>>,
@@ -139,6 +149,12 @@ describe('RentalsService', () => {
           },
         },
         {
+          provide: ShopsService,
+          useValue: {
+            getStaffShopIds: jest.fn(),
+          },
+        },
+        {
           provide: DataSource,
           useValue: {
             transaction: jest.fn().mockImplementation(async (callback: (manager: typeof mockEntityManager) => Promise<unknown>) => {
@@ -156,6 +172,7 @@ describe('RentalsService', () => {
     ledgerService = module.get(LedgerService);
     auditService = module.get(AuditService);
     usersService = module.get(UsersService);
+    shopsService = module.get(ShopsService);
 
     jest.clearAllMocks();
   });
@@ -175,7 +192,7 @@ describe('RentalsService', () => {
     it('should throw CustomerNotFoundError if customer email not found', async () => {
       usersService.findByEmail.mockResolvedValue(null);
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(CustomerNotFoundError);
+      await expect(service.checkout({ id: 'admin-id', role: UserRole.ADMIN }, dto)).rejects.toThrow(CustomerNotFoundError);
     });
 
     it('should throw PhoneNotVerifiedError if user phone is unverified', async () => {
@@ -186,14 +203,14 @@ describe('RentalsService', () => {
       
       usersService.findByEmail.mockResolvedValue(unverifiedCustomer);
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(PhoneNotVerifiedError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(PhoneNotVerifiedError);
     });
 
     it('should throw UserNotVerifiedError if user lacks APPROVED verification', async () => {
       usersService.findByEmail.mockResolvedValue(mockCustomer);
       verificationsRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(UserNotVerifiedError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(UserNotVerifiedError);
     });
 
     it('should throw OutstandingBalanceExistsError if user has uncleared balances', async () => {
@@ -215,7 +232,7 @@ describe('RentalsService', () => {
         } as OutstandingBalance,
       ]);
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(OutstandingBalanceExistsError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(OutstandingBalanceExistsError);
     });
 
     it('should charge BASE_RATE_KOBO from wallet and create rental', async () => {
@@ -249,11 +266,12 @@ describe('RentalsService', () => {
       } as Rental;
 
       mockEntityManager.findOne.mockResolvedValue(powerbank);
+      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: BASE_RATE_KOBO, currency: 'NGN' });
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockReturnValue(rental);
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
 
-      const result = await service.checkout(userId, dto);
+      const result = await service.checkout({ id: userId, role: UserRole.USER }, dto);
 
       expect(result).toEqual(rental);
       expect(ledgerService.postTransaction).toHaveBeenCalledWith(
@@ -288,7 +306,7 @@ describe('RentalsService', () => {
         status: PowerbankStatus.RENTED,
       });
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(PowerbankNotAvailableError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(PowerbankNotAvailableError);
     });
   });
 
@@ -519,99 +537,358 @@ describe('RentalsService', () => {
         } as OutstandingBalance,
       ]);
 
-      await expect(service.checkout(userId, dto)).rejects.toThrow(OutstandingBalanceExistsError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(OutstandingBalanceExistsError);
     });
   });
 
   describe('chargeReplacement', () => {
-    it('should create OutstandingBalance if wallet has insufficient funds', async () => {
-      const rental = {
-        id: 'rental-id',
-        userId: 'user-id',
-        powerbankId: 'pb-id',
-        status: RentalStatus.UNRETURNED,
-      } as Rental;
+    const rental = {
+      id: 'rental-id',
+      userId: 'user-id',
+      powerbankId: 'pb-id',
+      status: RentalStatus.UNRETURNED,
+    } as Rental;
+    const powerbank = {
+      id: 'pb-id',
+      replacementPriceAmount: '50000',
+      replacementPriceCurrency: 'NGN',
+    } as Powerbank;
 
-      const powerbank = {
-        id: 'pb-id',
-        replacementPriceAmount: '50000',
-        replacementPriceCurrency: 'NGN',
-      } as Powerbank;
-
+    const chargeWithWallet = async (walletKobo: number) => {
       mockEntityManager.findOne
         .mockResolvedValueOnce(rental)
+        .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(powerbank);
       mockEntityManager.save.mockResolvedValue({});
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 10000, currency: 'NGN' });
+      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: walletKobo, currency: 'NGN' });
+      ledgerService.postTransaction.mockResolvedValue({ id: 'posting-1', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
       auditService.record.mockResolvedValue({} as never);
-
       await service.chargeReplacement('rental-id', 'admin-id', 'Lost powerbank');
+    };
 
+    it('debits the full price when the wallet covers it', async () => {
+      await chargeWithWallet(80000);
+
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ accountRef: 'user:user-id:wallet:NGN', money: Money.of(50000, 'NGN') }),
+        ]),
+        expect.objectContaining({ idempotencyKey: 'rental-replacement:rental-id' }),
+        mockEntityManager,
+      );
+      expect(mockEntityManager.save).not.toHaveBeenCalledWith(OutstandingBalance, expect.anything());
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        RentalCharge,
+        expect.objectContaining({ amount: '50000', ledgerPostingId: 'posting-1' }),
+      );
+    });
+
+    it('debits what the wallet holds and records only the deficit as outstanding', async () => {
+      await chargeWithWallet(10000);
+
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ accountRef: 'user:user-id:wallet:NGN', money: Money.of(10000, 'NGN') }),
+        ]),
+        expect.objectContaining({ idempotencyKey: 'rental-replacement:rental-id' }),
+        mockEntityManager,
+      );
       expect(mockEntityManager.save).toHaveBeenCalledWith(
         OutstandingBalance,
         expect.objectContaining({
           userId: 'user-id',
-          amount: '50000',
+          amount: '40000',
           currency: 'NGN',
           reason: OutstandingBalanceReason.REPLACEMENT_CHARGE,
         }),
+      );
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        RentalCharge,
+        expect.objectContaining({ amount: '50000', ledgerPostingId: 'posting-1' }),
+      );
+    });
+
+    it('records the whole price as outstanding when the wallet is empty', async () => {
+      await chargeWithWallet(0);
+
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        OutstandingBalance,
+        expect.objectContaining({ amount: '50000' }),
+      );
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        RentalCharge,
+        expect.objectContaining({ ledgerPostingId: null }),
       );
     });
   });
 
   describe('reverseReplacement', () => {
-    it('should clear outstanding balance and post compensating entry', async () => {
-      const rental = {
-        id: 'rental-id',
-        userId: 'user-id',
-        powerbankId: 'pb-id',
-      } as Rental;
-
-      const replacementCharge = {
+    const rental = { id: 'rental-id', userId: 'user-id', powerbankId: 'pb-id' } as Rental;
+    const charge = (ledgerPostingId: string | null, reversedAt: Date | null = null) =>
+      ({
         id: 'charge-id',
         rentalId: 'rental-id',
         chargeType: RentalChargeType.REPLACEMENT,
         amount: '50000',
         currency: 'NGN',
-      } as RentalCharge;
-
-      const outstandingBalance = {
+        ledgerPostingId,
+        reversedAt,
+      }) as RentalCharge;
+    const debt = (amount: string, clearedAt: Date | null) =>
+      ({
         id: 'ob-id',
         userId: 'user-id',
         rentalId: 'rental-id',
+        amount,
         reason: OutstandingBalanceReason.REPLACEMENT_CHARGE,
-        clearedAt: null,
-      } as OutstandingBalance;
+        clearedAt,
+      }) as OutstandingBalance;
 
+    const reverse = async (replacementCharge: RentalCharge, outstanding: OutstandingBalance | null) => {
       mockEntityManager.findOne
         .mockResolvedValueOnce(rental)
         .mockResolvedValueOnce(replacementCharge)
-        .mockResolvedValueOnce(outstandingBalance);
+        .mockResolvedValueOnce(outstanding);
       mockEntityManager.save.mockResolvedValue({});
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
       auditService.record.mockResolvedValue({} as never);
-
       await service.reverseReplacement('rental-id', 'admin-id', 'Powerbank returned');
+    };
 
+    const expectRefund = (kobo: number) =>
       expect(ledgerService.postTransaction).toHaveBeenCalledWith(
         expect.arrayContaining([
-          expect.objectContaining({
-            accountRef: 'user:user-id:wallet:NGN',
-            money: Money.of(50000, 'NGN'),
-          }),
+          expect.objectContaining({ accountRef: 'user:user-id:wallet:NGN', money: Money.of(kobo, 'NGN') }),
         ]),
-        expect.objectContaining({
-          idempotencyKey: 'rental-replacement-reversal:rental-id',
-        }),
+        expect.objectContaining({ idempotencyKey: 'rental-replacement-reversal:rental-id' }),
         mockEntityManager,
       );
 
+    it('refunds the full price when the wallet paid it all', async () => {
+      await reverse(charge('posting-1'), null);
+
+      expectRefund(50000);
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        RentalCharge,
+        expect.objectContaining({ reversedAt: expect.any(Date) }),
+      );
+    });
+
+    it('refunds only the upfront part and forgives the unpaid deficit', async () => {
+      const outstanding = debt('40000', null);
+      await reverse(charge('posting-1'), outstanding);
+
+      expectRefund(10000);
       expect(mockEntityManager.save).toHaveBeenCalledWith(
         OutstandingBalance,
-        expect.objectContaining({
-          clearedAt: expect.any(Date),
-        }),
+        expect.objectContaining({ id: 'ob-id', clearedAt: expect.any(Date) }),
+      );
+    });
+
+    it('also refunds a deficit that was later collected from a top-up', async () => {
+      await reverse(charge('posting-1'), debt('40000', new Date('2026-01-01')));
+
+      expectRefund(50000);
+      expect(mockEntityManager.save).not.toHaveBeenCalledWith(OutstandingBalance, expect.anything());
+    });
+
+    it('refunds a fully deferred charge once it has been collected', async () => {
+      await reverse(charge(null), debt('50000', new Date('2026-01-01')));
+
+      expectRefund(50000);
+    });
+
+    it('refuses to reverse the same replacement twice', async () => {
+      mockEntityManager.findOne
+        .mockResolvedValueOnce(rental)
+        .mockResolvedValueOnce(charge('posting-1', new Date()));
+
+      await expect(service.reverseReplacement('rental-id', 'admin-id')).rejects.toThrow(
+        ReplacementAlreadyReversedError,
+      );
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkout safeguards', () => {
+    const customer = {
+      id: 'customer-id',
+      email: 'customer@example.com',
+      role: UserRole.USER,
+      emailVerifiedAt: new Date(),
+      phoneVerifiedAt: new Date(),
+    } as User;
+    const dto = { powerbankId: 'pb-id', shopId: 'shop-id', customerEmail: customer.email };
+
+    const readyCustomer = () => {
+      usersService.findByEmail.mockResolvedValue(customer);
+      verificationsRepo.findOne.mockResolvedValue({
+        id: 'v1',
+        userId: customer.id,
+        status: VerificationSubmissionStatus.APPROVED,
+      } as VerificationSubmission);
+      outstandingBalancesRepo.find.mockResolvedValue([]);
+    };
+
+    it('rejects a customer starting a rental for someone else', async () => {
+      readyCustomer();
+
+      await expect(service.checkout({ id: 'other-user', role: UserRole.USER }, dto)).rejects.toThrow(
+        CheckoutNotPermittedError,
+      );
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects staff checking out at a shop they are not assigned to', async () => {
+      readyCustomer();
+      shopsService.getStaffShopIds.mockResolvedValue(['another-shop']);
+
+      await expect(service.checkout({ id: 'staff-id', role: UserRole.STAFF }, dto)).rejects.toThrow(
+        ShopAccessDeniedError,
+      );
+    });
+
+    it('rejects a powerbank that belongs to a different shop', async () => {
+      readyCustomer();
+      mockEntityManager.findOne.mockResolvedValue({
+        id: 'pb-id',
+        status: PowerbankStatus.AVAILABLE,
+        shopId: 'elsewhere',
+      });
+
+      await expect(service.checkout({ id: customer.id, role: UserRole.USER }, dto)).rejects.toThrow(
+        PowerbankShopMismatchError,
+      );
+    });
+
+    it('rejects checkout when the wallet cannot cover the base charge', async () => {
+      readyCustomer();
+      mockEntityManager.findOne.mockResolvedValue({
+        id: 'pb-id',
+        status: PowerbankStatus.AVAILABLE,
+        shopId: 'shop-id',
+      });
+      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: BASE_RATE_KOBO - 1, currency: 'NGN' });
+
+      await expect(service.checkout({ id: customer.id, role: UserRole.USER }, dto)).rejects.toThrow(
+        InsufficientWalletBalanceError,
+      );
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+      expect(mockEntityManager.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkin', () => {
+    const activeRental = () =>
+      ({
+        id: 'rental-id',
+        userId: 'customer-id',
+        shopId: 'shop-id',
+        powerbankId: 'pb-id',
+        status: RentalStatus.ACTIVE,
+        baseChargeAmount: BASE_RATE_KOBO.toString(),
+        baseChargeCurrency: 'NGN',
+      }) as Rental;
+
+    it('returns the powerbank and recognises the held base charge as revenue', async () => {
+      mockEntityManager.findOne
+        .mockResolvedValueOnce(activeRental())
+        .mockResolvedValueOnce({ id: 'pb-id', status: PowerbankStatus.RENTED });
+      mockEntityManager.save.mockResolvedValue({});
+      ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
+
+      const result = await service.checkin('rental-id', { id: 'admin-id', role: UserRole.ADMIN });
+
+      expect(result.status).toBe(RentalStatus.RETURNED);
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ accountRef: 'holding:rental:rental-id:NGN', direction: 'DEBIT' }),
+          expect.objectContaining({ accountRef: 'platform:rental_revenue:NGN', direction: 'CREDIT' }),
+        ],
+        expect.objectContaining({ idempotencyKey: 'rental-base-recognize:rental-id' }),
+        mockEntityManager,
+      );
+    });
+
+    it('refuses to check in a rental that is already returned', async () => {
+      mockEntityManager.findOne.mockResolvedValueOnce({ ...activeRental(), status: RentalStatus.RETURNED });
+
+      await expect(service.checkin('rental-id', { id: 'admin-id', role: UserRole.ADMIN })).rejects.toThrow(
+        RentalNotActiveError,
+      );
+      expect(mockEntityManager.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses staff from another shop', async () => {
+      mockEntityManager.findOne.mockResolvedValueOnce(activeRental());
+      shopsService.getStaffShopIds.mockResolvedValue(['another-shop']);
+
+      await expect(service.checkin('rental-id', { id: 'staff-id', role: UserRole.STAFF })).rejects.toThrow(
+        ShopAccessDeniedError,
+      );
+    });
+  });
+
+  describe('listRentals', () => {
+    it('scopes staff to the shops they are assigned to', async () => {
+      shopsService.getStaffShopIds.mockResolvedValue(['shop-a']);
+      rentalsRepo.find.mockResolvedValue([]);
+
+      await service.listRentals({ id: 'staff-id', role: UserRole.STAFF });
+
+      expect(rentalsRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { shopId: expect.objectContaining({ _value: ['shop-a'] }) } }),
+      );
+    });
+
+    it('returns nothing for staff without assignments', async () => {
+      shopsService.getStaffShopIds.mockResolvedValue([]);
+
+      await expect(service.listRentals({ id: 'staff-id', role: UserRole.STAFF })).resolves.toEqual([]);
+      expect(rentalsRepo.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('replacement safeguards', () => {
+    it('refuses to charge a replacement unless the rental is unreturned', async () => {
+      mockEntityManager.findOne.mockResolvedValueOnce({ id: 'rental-id', status: RentalStatus.ACTIVE });
+
+      await expect(service.chargeReplacement('rental-id', 'admin-id')).rejects.toThrow(RentalNotUnreturnedError);
+    });
+
+    it('refuses to charge the same replacement twice', async () => {
+      mockEntityManager.findOne
+        .mockResolvedValueOnce({ id: 'rental-id', status: RentalStatus.UNRETURNED })
+        .mockResolvedValueOnce({ id: 'charge-id', chargeType: RentalChargeType.REPLACEMENT });
+
+      await expect(service.chargeReplacement('rental-id', 'admin-id')).rejects.toThrow(
+        ReplacementAlreadyChargedError,
+      );
+      expect(mockEntityManager.save).not.toHaveBeenCalled();
+    });
+
+    it('only clears the debt when reversing a replacement the wallet never paid', async () => {
+      mockEntityManager.findOne
+        .mockResolvedValueOnce({ id: 'rental-id', userId: 'user-id' })
+        .mockResolvedValueOnce({
+          id: 'charge-id',
+          chargeType: RentalChargeType.REPLACEMENT,
+          amount: '50000',
+          currency: 'NGN',
+          ledgerPostingId: null,
+          reversedAt: null,
+        })
+        .mockResolvedValueOnce({ id: 'ob-id', amount: '50000', clearedAt: null });
+      mockEntityManager.save.mockResolvedValue({});
+
+      await service.reverseReplacement('rental-id', 'admin-id', 'Found it');
+
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        OutstandingBalance,
+        expect.objectContaining({ clearedAt: expect.any(Date) }),
       );
     });
   });

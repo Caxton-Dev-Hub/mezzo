@@ -1,33 +1,97 @@
 'use client';
 
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CheckCircle2, ImagePlus, RefreshCw } from 'lucide-react';
+import { submitVerificationSchema } from '@mezzo/shared-types';
+import { BadgeCheck, Hourglass, ImagePlus, RefreshCw } from 'lucide-react';
 import { Alert } from './ui/alert';
 import { Button, ButtonLink } from './ui/button';
 import { Card, CardBody } from './ui/card';
 import { Field, Input } from './ui/field';
-import { submitVerification, uploadFile } from '@/lib/api-client';
-import { cn, errorMessage } from '@/lib/utils';
+import { Skeleton } from './ui/skeleton';
+import {
+  getMyVerification,
+  submitVerification,
+  uploadVerificationPhoto,
+  type VerificationResponse,
+} from '@/lib/api-client';
+import { cn, errorMessage, formatDateTime } from '@/lib/utils';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const ACCEPTED_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+type AcceptedType = (typeof ACCEPTED_TYPES)[number];
 
-const verificationSchema = z.object({
-  fullName: z.string().trim().min(1, 'Enter your full name').max(255),
-  phoneNumber: z.string().trim().min(7, 'Enter a valid phone number').max(32),
+function isAcceptedType(type: string): type is AcceptedType {
+  return (ACCEPTED_TYPES as readonly string[]).includes(type);
+}
+
+const MY_VERIFICATION_KEY = ['verifications', 'me'] as const;
+
+const verificationSchema = submitVerificationSchema.pick({ fullName: true, phoneNumber: true }).extend({
   photo: z
     .custom<File>((value) => typeof File !== 'undefined' && value instanceof File, 'Add a photo of your ID')
     .refine((file) => file.size <= MAX_FILE_SIZE, 'The photo must be smaller than 10 MB')
-    .refine((file) => ACCEPTED_TYPES.includes(file.type), 'Use a JPEG, PNG or WebP image'),
+    .refine((file) => isAcceptedType(file.type), 'Use a JPEG, PNG or WebP image'),
 });
 
 type VerificationForm = z.infer<typeof verificationSchema>;
 
+function StatusCard({ verification }: { verification: VerificationResponse }) {
+  const approved = verification.status === 'APPROVED';
+  return (
+    <Card className="animate-scale-in">
+      <CardBody className="flex flex-col items-center py-12 text-center">
+        <div
+          className={cn(
+            'flex h-16 w-16 items-center justify-center rounded-full',
+            approved ? 'bg-mint/10 text-mint' : 'bg-seller/10 text-seller',
+          )}
+        >
+          {approved ? <BadgeCheck className="h-8 w-8" /> : <Hourglass className="h-8 w-8" />}
+        </div>
+        <h2 className="mt-5 font-display text-3xl">{approved ? 'You are verified' : 'Under review'}</h2>
+        <p className="mt-2 max-w-sm text-fog">
+          {approved
+            ? 'Your identity is confirmed. You can rent powerbanks at any Mezzo Charge station.'
+            : `We received your ID on ${formatDateTime(verification.submittedAt)}. You can start renting as soon as it is approved.`}
+        </p>
+        <ButtonLink href={approved ? '/browse' : '/dashboard'} className="mt-6">
+          {approved ? 'Rent a powerbank' : 'Back to dashboard'}
+        </ButtonLink>
+      </CardBody>
+    </Card>
+  );
+}
+
 export function VerificationForm() {
-  const [submitted, setSubmitted] = useState(false);
+  const query = useQuery({ queryKey: MY_VERIFICATION_KEY, queryFn: getMyVerification });
+
+  if (query.isLoading) {
+    return <Skeleton className="h-[34rem] w-full rounded-2xl" />;
+  }
+
+  const verification = query.data?.verification ?? null;
+  if (verification && verification.status !== 'REJECTED') {
+    return <StatusCard verification={verification} />;
+  }
+
+  return (
+    <div className="space-y-4">
+      {verification ? (
+        <Alert tone="danger" title="Your last submission was not approved">
+          {verification.reviewNotes ?? 'Please submit a clearer photo of a valid ID.'}
+        </Alert>
+      ) : null}
+      <VerificationFields />
+    </div>
+  );
+}
+
+function VerificationFields() {
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -58,33 +122,16 @@ export function VerificationForm() {
   const onSubmit = async (data: VerificationForm) => {
     setError(null);
     try {
-      const photoStorageKey = await uploadFile(data.photo);
+      if (!isAcceptedType(data.photo.type)) {
+        return;
+      }
+      const photoStorageKey = await uploadVerificationPhoto(data.photo, data.photo.type);
       await submitVerification({ fullName: data.fullName, phoneNumber: data.phoneNumber, photoStorageKey });
-      setSubmitted(true);
+      await queryClient.invalidateQueries({ queryKey: MY_VERIFICATION_KEY });
     } catch (err) {
       setError(errorMessage(err, 'We could not submit your verification. Please try again.'));
     }
   };
-
-  if (submitted) {
-    return (
-      <Card className="animate-scale-in">
-        <CardBody className="flex flex-col items-center py-12 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-mint/10 text-mint">
-            <CheckCircle2 className="h-8 w-8" />
-          </div>
-          <h2 className="mt-5 font-display text-3xl">Submitted for review</h2>
-          <p className="mt-2 max-w-sm text-fog">
-            Our team usually reviews new verifications within a few hours. You can start renting as soon as it is
-            approved.
-          </p>
-          <ButtonLink href="/dashboard" className="mt-6">
-            Back to dashboard
-          </ButtonLink>
-        </CardBody>
-      </Card>
-    );
-  }
 
   return (
     <Card>

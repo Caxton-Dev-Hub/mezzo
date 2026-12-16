@@ -1,5 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Request } from 'express';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import { Roles } from '../../platform/common/decorators/roles.decorator';
 import { CurrentUser } from '../../platform/common/decorators/current-user.decorator';
 import { Public } from '../../platform/common/decorators/public.decorator';
@@ -27,10 +26,6 @@ import {
   toRentalDetailResponse,
 } from './dto/rentals-response';
 
-interface RequestWithShopScope extends Request {
-  allowedShopIds?: string[] | null;
-}
-
 @Controller('rentals')
 export class RentalsController {
   constructor(
@@ -51,7 +46,7 @@ export class RentalsController {
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(checkoutSchema)) dto: CheckoutDto,
   ): Promise<CheckoutResponse> {
-    const rental = await this.rentalsService.checkout(user.id, dto);
+    const rental = await this.rentalsService.checkout(user, dto);
     return { rental: toRentalDetailResponse(rental) };
   }
 
@@ -85,17 +80,13 @@ export class RentalsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', UuidValidationPipe) rentalId: string,
   ): Promise<RentalDetailResponse> {
-    const rental = await this.rentalsService.checkin(rentalId, user.id);
+    const rental = await this.rentalsService.checkin(rentalId, user);
     return toRentalDetailResponse(rental);
   }
 
   @Get()
-  async listRentals(
-    @CurrentUser() user: AuthenticatedUser,
-    @Req() request: RequestWithShopScope,
-  ): Promise<RentalListResponse> {
-    const allowedShopIds = request.allowedShopIds ?? null;
-    const rentals = await this.rentalsService.listRentals(user.id, user.role, allowedShopIds);
+  async listRentals(@CurrentUser() user: AuthenticatedUser): Promise<RentalListResponse> {
+    const rentals = await this.rentalsService.listRentals(user);
     return { rentals: rentals.map(toRentalDetailResponse) };
   }
 
@@ -104,7 +95,7 @@ export class RentalsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', UuidValidationPipe) id: string,
   ): Promise<RentalDetailResponse> {
-    const rental = await this.rentalsService.getRental(id, user.id, user.role);
+    const rental = await this.rentalsService.getRental(id, user);
     return toRentalDetailResponse(rental);
   }
 
@@ -116,7 +107,7 @@ export class RentalsController {
     @Param('id', UuidValidationPipe) rentalId: string,
     @Body(new ZodValidationPipe(markUnreturnedSchema)) dto: MarkUnreturnedDto,
   ): Promise<RentalDetailResponse> {
-    const rental = await this.rentalsService.markUnreturned(rentalId, user.id, dto.reason);
+    const rental = await this.rentalsService.markUnreturned(rentalId, user, dto.reason);
     return toRentalDetailResponse(rental);
   }
 

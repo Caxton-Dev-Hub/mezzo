@@ -96,13 +96,6 @@ export class WalletService {
   }
 
   async initiateFunding(userId: string, amountKobo: number): Promise<{ authorizationUrl: string; reference: string }> {
-    if (amountKobo < 10000) {
-      throw new Error('Minimum funding amount is ₦100');
-    }
-    if (amountKobo > 10000000) {
-      throw new Error('Maximum funding amount is ₦100,000');
-    }
-
     const user = await this.usersService.findById(userId);
     if (!user) {
       throw new Error('User not found');

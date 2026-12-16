@@ -6,6 +6,8 @@ import { Accessory } from '../database/entities/accessory.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { LedgerService } from '../../platform/ledger/ledger.service';
+import { Money } from '../../platform/common/money/money';
 import { ShopsService } from '../shops/shops.service';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import {
@@ -19,6 +21,7 @@ describe('AccessoriesService', () => {
   let accessorySalesRepo: jest.Mocked<Repository<AccessorySale>>;
   let shopsService: jest.Mocked<ShopsService>;
   let auditService: jest.Mocked<AuditService>;
+  let ledgerService: jest.Mocked<LedgerService>;
   let dataSource: jest.Mocked<DataSource>;
 
   beforeEach(async () => {
@@ -72,6 +75,12 @@ describe('AccessoriesService', () => {
           },
         },
         {
+          provide: LedgerService,
+          useValue: {
+            postTransaction: jest.fn(),
+          },
+        },
+        {
           provide: getDataSourceToken(),
           useValue: {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
@@ -86,6 +95,7 @@ describe('AccessoriesService', () => {
     accessorySalesRepo = module.get(getRepositoryToken(AccessorySale));
     shopsService = module.get(ShopsService);
     auditService = module.get(AuditService);
+    ledgerService = module.get(LedgerService);
     dataSource = module.get(getDataSourceToken());
   });
 
@@ -186,10 +196,29 @@ describe('AccessoriesService', () => {
       dataSource.transaction.mockImplementation((runInTransaction: any) => runInTransaction(mockManager));
        
       auditService.record.mockResolvedValue({} as never);
+      ledgerService.postTransaction.mockResolvedValue({
+        id: 'posting-1',
+        createdAt: new Date(),
+        idempotencyKey: 'accessory-sale:sale-id',
+        correlationId: 'sale-id',
+      });
 
       const result = await service.recordSale(actorId, dto);
 
       expect(result).toEqual(sale);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        [
+          { accountRef: 'shop:shop-1:cash:NGN', direction: 'DEBIT', money: Money.of(3000, 'NGN') },
+          { accountRef: 'platform:accessory_revenue:NGN', direction: 'CREDIT', money: Money.of(3000, 'NGN') },
+        ],
+        { idempotencyKey: 'accessory-sale:sale-id', correlationId: 'sale-id' },
+        mockManager,
+      );
+      expect(mockManager.save).toHaveBeenCalledWith(
+        AccessorySale,
+        expect.objectContaining({ id: 'sale-id', ledgerPostingId: 'posting-1' }),
+      );
       expect(lockedAccessory.stockLevel).toBe(7);
       expect(mockManager.save).toHaveBeenCalledWith(Accessory, lockedAccessory);
       expect(mockManager.create).toHaveBeenCalledWith(

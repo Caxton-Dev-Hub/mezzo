@@ -218,6 +218,7 @@ export function toAdminUserListItemResponse(user: User): AdminUserListItemRespon
     status: user.status,
     kycTier: user.kycTier,
     isPremium: user.isPremium,
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt,
     nickname: user.nickname,
   };

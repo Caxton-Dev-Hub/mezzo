@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Crown, Shield, Trash2 } from 'lucide-react';
+import { BadgeCheck, Ban, Crown, RotateCcw, Shield } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Field, Input, Select, Textarea } from '../ui/field';
@@ -10,7 +10,7 @@ import { Modal } from '../ui/modal';
 import { toast } from '../ui/toast';
 import { queryKeys } from '@/hooks/queries';
 import {
-  deleteUser,
+  setUserStatus,
   toggleUserPremium,
   updateUserNickname,
   updateUserRole,
@@ -18,7 +18,7 @@ import {
   type UserListResponse,
   type UserRole,
 } from '@/lib/api-client';
-import { errorMessage, formatDate, titleCase } from '@/lib/utils';
+import { cn, errorMessage, formatDate, titleCase } from '@/lib/utils';
 import { ROLE_TONE } from './role-tone';
 
 const ROLES: UserRole[] = ['USER', 'STAFF', 'ADMIN', 'ARBITER'];
@@ -45,8 +45,9 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
   const [nickname, setNickname] = useState(user.nickname ?? '');
   const [role, setRole] = useState<UserRole>(user.role);
   const [roleReason, setRoleReason] = useState('');
-  const [deleteReason, setDeleteReason] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [statusReason, setStatusReason] = useState('');
+  const [confirmStatus, setConfirmStatus] = useState(false);
+  const suspended = user.status === 'SUSPENDED';
 
   const done = (message: string, close = false) => async () => {
     toast.success(message);
@@ -77,10 +78,11 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
     onSuccess: done('Email marked as verified', true),
     onError: failed('Could not verify the email'),
   });
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteUser(user.id, deleteReason.trim()),
-    onSuccess: done(`${user.email} deleted`, true),
-    onError: failed('Could not delete the user'),
+  const statusMutation = useMutation({
+    mutationFn: () =>
+      setUserStatus(user.id, { status: suspended ? 'ACTIVE' : 'SUSPENDED', reason: statusReason.trim() }),
+    onSuccess: done(suspended ? `${user.email} reactivated` : `${user.email} suspended`, true),
+    onError: failed(suspended ? 'Could not reactivate the account' : 'Could not suspend the account'),
   });
 
   const busy =
@@ -88,7 +90,7 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
     roleMutation.isPending ||
     premiumMutation.isPending ||
     verifyMutation.isPending ||
-    deleteMutation.isPending;
+    statusMutation.isPending;
 
   return (
     <Modal
@@ -179,31 +181,38 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
         </Section>
 
         {isSelf ? null : (
-          <Section title="Danger zone" description="Deleting removes the account's access. This cannot be undone here.">
-            {confirmDelete ? (
-              <div className="space-y-3 rounded-xl border border-danger/30 bg-danger/5 p-4">
-                <Field label="Why are you deleting this account?" htmlFor="delete-reason">
-                  <Textarea id="delete-reason" rows={2} value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} />
+          <Section
+            title={suspended ? 'Suspended account' : 'Suspend account'}
+            description={
+              suspended
+                ? 'This user cannot sign in. Reactivating restores access immediately.'
+                : 'Suspended users cannot sign in or rent. Their history and balance are kept.'
+            }
+          >
+            {confirmStatus ? (
+              <div className={cn('space-y-3 rounded-xl border p-4', suspended ? 'border-line bg-surface-2' : 'border-danger/30 bg-danger/5')}>
+                <Field label="Reason (recorded in the audit log)" htmlFor="status-reason">
+                  <Textarea id="status-reason" rows={2} value={statusReason} onChange={(event) => setStatusReason(event.target.value)} />
                 </Field>
                 <div className="flex justify-end gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)} disabled={busy}>
-                    Keep account
+                  <Button variant="secondary" size="sm" onClick={() => setConfirmStatus(false)} disabled={busy}>
+                    Cancel
                   </Button>
                   <Button
-                    variant="danger"
+                    variant={suspended ? 'primary' : 'danger'}
                     size="sm"
-                    loading={deleteMutation.isPending}
-                    disabled={busy || !deleteReason.trim()}
-                    onClick={() => deleteMutation.mutate()}
+                    loading={statusMutation.isPending}
+                    disabled={busy || !statusReason.trim()}
+                    onClick={() => statusMutation.mutate()}
                   >
-                    Delete permanently
+                    {suspended ? 'Reactivate' : 'Suspend'}
                   </Button>
                 </div>
               </div>
             ) : (
-              <Button variant="danger-soft" size="sm" onClick={() => setConfirmDelete(true)} disabled={busy}>
-                <Trash2 className="h-4 w-4" />
-                Delete user
+              <Button variant={suspended ? 'mint-soft' : 'danger-soft'} size="sm" onClick={() => setConfirmStatus(true)} disabled={busy}>
+                {suspended ? <RotateCcw className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
+                {suspended ? 'Reactivate account' : 'Suspend account'}
               </Button>
             )}
           </Section>

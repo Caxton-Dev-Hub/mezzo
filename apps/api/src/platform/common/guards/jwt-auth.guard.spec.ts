@@ -5,6 +5,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AuthenticatedUser } from '../types/authenticated-user';
 import { UserRole } from '../../identity/users/entities/user-role.enum';
+import { RedisService } from '../../redis/redis.service';
 
 interface RequestLike {
   headers: Record<string, string | undefined>;
@@ -22,10 +23,14 @@ function buildContext(request: RequestLike): ExecutionContext {
 interface Harness {
   guard: JwtAuthGuard;
   verifyAsync: jest.Mock;
+  redisGet: jest.Mock;
 }
 
+const ISSUED_AT = 1_800_000_000;
+
 function buildHarness(options: { isPublic?: boolean } = {}): Harness {
-  const verifyAsync = jest.fn().mockResolvedValue({ sub: 'user-1', role: UserRole.USER });
+  const verifyAsync = jest.fn().mockResolvedValue({ sub: 'user-1', role: UserRole.USER, iat: ISSUED_AT });
+  const redisGet = jest.fn().mockResolvedValue(null);
   const jwtService = { verifyAsync } as unknown as JwtService;
 
   const configService = {
@@ -36,7 +41,9 @@ function buildHarness(options: { isPublic?: boolean } = {}): Harness {
     getAllAndOverride: jest.fn().mockReturnValue(options.isPublic ?? false),
   } as unknown as Reflector;
 
-  return { guard: new JwtAuthGuard(jwtService, configService, reflector), verifyAsync };
+  const redis = { get: redisGet } as unknown as RedisService;
+
+  return { guard: new JwtAuthGuard(jwtService, configService, reflector, redis), verifyAsync, redisGet };
 }
 
 describe('JwtAuthGuard on protected routes', () => {
@@ -116,5 +123,42 @@ describe('JwtAuthGuard on public routes', () => {
     await harness.guard.canActivate(buildContext(request));
 
     expect(request.user).toEqual({ id: 'user-1', role: UserRole.USER });
+  });
+});
+
+describe('JwtAuthGuard access-token cutoff', () => {
+  const request = (): RequestLike => ({ headers: { authorization: 'Bearer good' } });
+
+  it('refuses a token issued before the user was suspended or had their role changed', async () => {
+    const harness = buildHarness();
+    harness.redisGet.mockResolvedValue(String(ISSUED_AT + 1));
+
+    await expect(harness.guard.canActivate(buildContext(request()))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(harness.redisGet).toHaveBeenCalledWith('auth:access-cutoff:user-1');
+  });
+
+  it('accepts a token issued at or after the cutoff, so a refreshed session works straight away', async () => {
+    const harness = buildHarness();
+    harness.redisGet.mockResolvedValue(String(ISSUED_AT));
+
+    await expect(harness.guard.canActivate(buildContext(request()))).resolves.toBe(true);
+  });
+
+  it('treats a cut-off token on a public route as anonymous', async () => {
+    const harness = buildHarness({ isPublic: true });
+    harness.redisGet.mockResolvedValue(String(ISSUED_AT + 1));
+    const req = request();
+
+    await expect(harness.guard.canActivate(buildContext(req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+
+  it('keeps serving requests when Redis is unavailable', async () => {
+    const harness = buildHarness();
+    harness.redisGet.mockRejectedValue(new Error('connection refused'));
+
+    await expect(harness.guard.canActivate(buildContext(request()))).resolves.toBe(true);
   });
 });

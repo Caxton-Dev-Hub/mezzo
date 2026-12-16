@@ -34,7 +34,7 @@ function UsersContent() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<RoleFilter>('ALL');
   const [managingId, setManagingId] = useState<string | null>(null);
-  const query = useQuery({ queryKey: queryKeys.users, queryFn: getUsers });
+  const query = useQuery({ queryKey: queryKeys.users, queryFn: () => getUsers() });
 
   const all = query.data ?? [];
   const term = search.trim().toLowerCase();
@@ -100,14 +100,9 @@ function UsersContent() {
                   onClick={() => setManagingId(user.id)}
                   className="flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors hover:bg-surface-2/60"
                 >
-                  {user.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={user.avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
-                  ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-2 text-sm font-medium uppercase text-fog">
-                      {(user.nickname ?? user.email).slice(0, 2)}
-                    </span>
-                  )}
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-2 text-sm font-medium uppercase text-fog">
+                    {(user.nickname ?? user.email).slice(0, 2)}
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate font-medium">{user.nickname ?? user.email}</span>
@@ -119,6 +114,7 @@ function UsersContent() {
                     </span>
                   </span>
                   {user.id === me?.id ? <Badge tone="neutral">You</Badge> : null}
+                  {user.status === 'SUSPENDED' ? <Badge tone="danger">Suspended</Badge> : null}
                   <Badge tone={ROLE_TONE[user.role]}>{titleCase(user.role)}</Badge>
                   <ChevronRight className="h-4 w-4 text-mute" />
                 </button>

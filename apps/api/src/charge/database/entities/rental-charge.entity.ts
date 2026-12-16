@@ -31,4 +31,7 @@ export class RentalCharge {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   reason!: string | null;
+
+  @Column({ name: 'reversed_at', type: 'timestamptz', nullable: true })
+  reversedAt!: Date | null;
 }

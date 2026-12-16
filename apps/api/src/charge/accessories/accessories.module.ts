@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Accessory } from '../database/entities/accessory.entity';
 import { AccessorySale } from '../database/entities/accessory-sale.entity';
 import { AuditModule } from '../../platform/audit/audit.module';
+import { LedgerModule } from '../../platform/ledger/ledger.module';
 import { ShopsModule } from '../shops/shops.module';
 import { AccessoriesService } from './accessories.service';
 import { AccessoriesController } from './accessories.controller';
@@ -11,6 +12,7 @@ import { AccessoriesController } from './accessories.controller';
   imports: [
     TypeOrmModule.forFeature([Accessory, AccessorySale]),
     AuditModule,
+    LedgerModule,
     ShopsModule,
   ],
   providers: [AccessoriesService],

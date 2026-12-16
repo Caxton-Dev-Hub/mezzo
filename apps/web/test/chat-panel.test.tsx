@@ -103,6 +103,7 @@ describe("ChatPanel", () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
 
@@ -125,6 +126,7 @@ describe("ChatPanel", () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
 
@@ -187,6 +189,7 @@ describe("ChatPanel", () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
 
@@ -209,6 +212,7 @@ describe("ChatPanel", () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
 

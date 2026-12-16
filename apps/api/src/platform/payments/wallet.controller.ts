@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
+import { fundWalletSchema, type FundWalletDto } from '@mezzo/shared-types';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { WalletService } from './wallet.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -21,8 +23,8 @@ export class WalletController {
   @Post('fund')
   async fund(
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Body() body: { amountKobo: number },
+    @Body(new ZodValidationPipe(fundWalletSchema)) dto: FundWalletDto,
   ): Promise<{ authorizationUrl: string; reference: string }> {
-    return this.walletService.initiateFunding(currentUser.id, body.amountKobo);
+    return this.walletService.initiateFunding(currentUser.id, dto.amountKobo);
   }
 }

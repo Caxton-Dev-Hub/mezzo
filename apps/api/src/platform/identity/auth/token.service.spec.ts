@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
+import { RedisService } from '../../redis/redis.service';
 import { TokenService } from './token.service';
 import { RefreshToken } from '../../database/entities/refresh-token.entity';
 import { User } from '../../database/entities/user.entity';
@@ -65,6 +66,7 @@ function buildTokenService(user: User): {
   tokenService: TokenService;
   users: Map<string, User>;
   refreshRepo: InMemoryRefreshTokenRepository;
+  redisSet: jest.Mock;
 } {
   const users = new Map<string, User>([[user.id, user]]);
   const refreshRepo = new InMemoryRefreshTokenRepository();
@@ -80,14 +82,16 @@ function buildTokenService(user: User): {
     getOrThrow: <T>(key: string): T => configValues[key] as T,
   } as unknown as ConfigService;
 
+  const redisSet = jest.fn().mockResolvedValue('OK');
   const tokenService = new TokenService(
     refreshRepo as unknown as Repository<RefreshToken>,
     userRepo,
     new JwtService(),
     configService,
+    { set: redisSet } as unknown as RedisService,
   );
 
-  return { tokenService, users, refreshRepo };
+  return { tokenService, users, refreshRepo, redisSet };
 }
 
 describe('TokenService', () => {
@@ -172,6 +176,18 @@ describe('TokenService', () => {
     expect(revokedIds.sort()).toEqual(
       [decodeJti(first.refreshToken), decodeJti(second.refreshToken)].sort(),
     );
+  });
+
+  it('cuts off outstanding access tokens when revoking a user, for as long as an access token lives', async () => {
+    const { tokenService, redisSet } = buildTokenService(user);
+    const before = Math.floor(Date.now() / 1000);
+
+    await tokenService.revokeAllForUser(user.id);
+
+    expect(redisSet).toHaveBeenCalledWith(`auth:access-cutoff:${user.id}`, expect.any(String), 'EX', 900);
+    const cutoff = Number((redisSet.mock.calls[0] as [string, string])[1]);
+    expect(cutoff).toBeGreaterThanOrEqual(before);
+    expect(cutoff).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
   });
 });
 

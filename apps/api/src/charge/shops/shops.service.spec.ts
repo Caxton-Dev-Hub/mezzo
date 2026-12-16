@@ -17,7 +17,10 @@ import { UserRole } from '../../platform/identity/users/entities/user-role.enum'
 import {
   VerificationNotPendingError,
   VerificationAlreadyExistsError,
+  InvalidVerificationPhotoKeyError,
+  StaffRoleRequiredError,
 } from './shops.errors';
+import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
 
 describe('ShopsService', () => {
   let service: ShopsService;
@@ -26,6 +29,7 @@ describe('ShopsService', () => {
   let usersRepo: jest.Mocked<Repository<User>>;
   let verificationsRepo: jest.Mocked<Repository<VerificationSubmission>>;
   let auditService: jest.Mocked<AuditService>;
+  let storage: jest.Mocked<StorageProvider>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -78,6 +82,15 @@ describe('ShopsService', () => {
             emit: jest.fn(),
           },
         },
+        {
+          provide: STORAGE_PROVIDER,
+          useValue: {
+            getPresignedUploadUrl: jest.fn(),
+            getPresignedDownloadUrl: jest.fn(),
+            getObject: jest.fn(),
+            deleteObject: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
@@ -87,6 +100,7 @@ describe('ShopsService', () => {
     usersRepo = module.get(getRepositoryToken(User));
     verificationsRepo = module.get(getRepositoryToken(VerificationSubmission));
     auditService = module.get(AuditService);
+    storage = module.get(STORAGE_PROVIDER);
   });
 
   describe('createShop', () => {
@@ -177,7 +191,7 @@ describe('ShopsService', () => {
       const dto = {
         fullName: 'John Doe',
         phoneNumber: '1234567890',
-        photoStorageKey: 'key',
+        photoStorageKey: `verifications/${userId}/photo`,
       };
 
       verificationsRepo.findOne.mockResolvedValue(null);
@@ -198,6 +212,58 @@ describe('ShopsService', () => {
 
       expect(result.status).toBe(VerificationSubmissionStatus.PENDING);
       expect(verificationsRepo.save).toHaveBeenCalled();
+    });
+
+    it('rejects a photo key that was not issued to this user', async () => {
+      verificationsRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.submitVerification('user-id', {
+          fullName: 'John Doe',
+          phoneNumber: '1234567890',
+          photoStorageKey: 'verifications/someone-else/photo',
+        }),
+      ).rejects.toThrow(InvalidVerificationPhotoKeyError);
+      expect(verificationsRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('presignVerificationPhoto', () => {
+    it('issues an upload URL under the user\'s own key prefix', async () => {
+      storage.getPresignedUploadUrl.mockResolvedValue('https://storage.example/upload');
+
+      const result = await service.presignVerificationPhoto('user-id', { mimeType: 'image/jpeg' });
+
+      expect(result.uploadUrl).toBe('https://storage.example/upload');
+      expect(result.key).toMatch(/^verifications\/user-id\/[0-9a-f-]{36}$/);
+      expect(storage.getPresignedUploadUrl).toHaveBeenCalledWith(result.key, 'image/jpeg');
+    });
+  });
+
+  describe('listShops', () => {
+    it('limits staff to the shops they are assigned to', async () => {
+      staffAssignmentsRepo.find.mockResolvedValue([{ shopId: 'shop-a' } as StaffAssignment]);
+      shopsRepo.find.mockResolvedValue([]);
+
+      await service.listShops({ id: 'staff-id', role: UserRole.STAFF });
+
+      expect(shopsRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: expect.objectContaining({ _value: ['shop-a'] }) } }),
+      );
+    });
+  });
+
+  describe('assignStaff', () => {
+    it('refuses users who do not hold the STAFF role', async () => {
+      shopsRepo.findOne.mockResolvedValue({ id: 'shop-id' } as Shop);
+      usersRepo.findOne.mockResolvedValue({
+        id: 'user-id',
+        role: UserRole.USER,
+        emailVerifiedAt: new Date(),
+      } as User);
+
+      await expect(service.assignStaff('shop-id', 'user-id')).rejects.toThrow(StaffRoleRequiredError);
+      expect(staffAssignmentsRepo.save).not.toHaveBeenCalled();
     });
   });
 
