@@ -10,6 +10,7 @@ const user = {
   createdAt: new Date(),
   avatarUrl: null,
   phone: null,
+  phoneVerified: false,
 } as UserResponse;
 
 beforeEach(() => {

@@ -14,10 +14,10 @@ import {
   Operation,
   TransactionBuilder,
 } from '@stellar/stellar-sdk';
-import { HorizonStellarProvider } from '../dist/stellar/providers/horizon-stellar.provider.js';
-import { toStellarAmount, fromStellarAmount } from '../dist/stellar/stellar-amount.js';
-import { escrowMemo } from '../dist/stellar/escrow-memo.js';
-import { isStellarAccountId } from '../dist/stellar/stellar-account-id.js';
+import { HorizonStellarProvider } from '../dist/escrow/stellar/providers/horizon-stellar.provider.js';
+import { toStellarAmount, fromStellarAmount } from '../dist/escrow/stellar/stellar-amount.js';
+import { escrowMemo } from '../dist/escrow/stellar/escrow-memo.js';
+import { isStellarAccountId } from '../dist/escrow/stellar/stellar-account-id.js';
 
 const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 const ASSET_CODE = 'USDC';

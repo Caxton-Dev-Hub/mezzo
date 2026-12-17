@@ -1,234 +1,153 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { verifyEmail, resendVerification } from '@/lib/api-client';
+import { verifyEmailSchema, type VerifyEmailDto } from '@mezzo/shared-types';
+import { AuthCard } from '@/components/auth-card';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { resendVerification, verifyEmail } from '@/lib/api-client';
+import { safeRedirect } from '@/lib/redirect';
+import { errorMessage } from '@/lib/utils';
 
-const verifyEmailSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  code: z.string().length(6, 'Code must be 6 characters'),
-});
+const COOLDOWN_SECONDS = 30;
 
-type VerifyEmailForm = z.infer<typeof verifyEmailSchema>;
+function cooldownKey(email: string) {
+  return `resendCooldown:${email.toLowerCase()}`;
+}
 
-function VerifyEmailPageContent() {
+function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const emailParam = searchParams.get('email');
-  
+  const emailParam = searchParams.get('email') ?? '';
+  const redirectTo = safeRedirect(searchParams.get('redirectTo'));
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [resendStatus, setResendStatus] = useState<'idle' | 'success' | 'error'>('idle');
-  const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const [resending, setResending] = useState(false);
 
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
-    setValue,
     getValues,
-  } = useForm<VerifyEmailForm>({
+    formState: { errors, isSubmitting },
+  } = useForm<VerifyEmailDto>({
     resolver: zodResolver(verifyEmailSchema),
-    defaultValues: {
-      email: emailParam || '',
-      code: '',
-    },
+    defaultValues: { email: emailParam, code: '' },
   });
 
   useEffect(() => {
-    if (emailParam) {
-      setValue('email', emailParam);
+    if (!emailParam) {
+      return;
     }
-  }, [emailParam, setValue]);
-
-  // Load cooldown from localStorage on mount (keyed by email for cross-session persistence)
-  useEffect(() => {
-    const email = emailParam || '';
-    if (!email) return;
-
-    const cooldownKey = `resendCooldown:${email}`;
-    const storedExpiry = localStorage.getItem(cooldownKey);
-    if (storedExpiry) {
-      const expiryTime = parseInt(storedExpiry, 10);
-      const now = Date.now();
-      if (expiryTime > now) {
-        const remainingSeconds = Math.ceil((expiryTime - now) / 1000);
-        setResendCooldown(remainingSeconds);
-      } else {
-        localStorage.removeItem(cooldownKey);
-      }
-    }
+    const expiry = Number(localStorage.getItem(cooldownKey(emailParam)) ?? 0);
+    setCooldown(Math.max(0, Math.ceil((expiry - Date.now()) / 1000)));
   }, [emailParam]);
 
   useEffect(() => {
-    if (resendCooldown > 0) {
-      const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
-      return () => clearTimeout(timer);
-    } else if (resendCooldown === 0 && emailParam) {
-      const cooldownKey = `resendCooldown:${emailParam}`;
-      localStorage.removeItem(cooldownKey);
+    if (cooldown <= 0) {
+      return undefined;
     }
-    return undefined;
-  }, [resendCooldown, emailParam]);
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
-  const onSubmit = async (data: VerifyEmailForm) => {
+  const onSubmit = async (data: VerifyEmailDto) => {
+    setError(null);
     try {
-      setError(null);
-      await verifyEmail({ email: data.email, code: data.code });
-      setSuccess(true);
+      await verifyEmail(data);
+      const params = new URLSearchParams({ verified: 'true', email: data.email });
+      if (redirectTo !== '/dashboard') {
+        params.set('redirectTo', redirectTo);
+      }
+      router.replace(`/login?${params.toString()}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed');
+      setError(errorMessage(err, 'Verification failed'));
     }
   };
 
   const handleResend = async () => {
     const email = getValues('email');
     if (!email) {
-      setResendStatus('error');
-      setResendMessage('Please enter your email address');
+      setError('Enter your email address first.');
       return;
     }
-
+    setError(null);
+    setResending(true);
     try {
-      setResendStatus('idle');
-      setResendMessage(null);
       await resendVerification({ email });
-      setResendStatus('success');
-      setResendMessage('Verification code sent to your email');
-      const expiryTime = Date.now() + 30000; // 30 seconds from now
-      const cooldownKey = `resendCooldown:${email}`;
-      localStorage.setItem(cooldownKey, expiryTime.toString());
-      setResendCooldown(30);
+      localStorage.setItem(cooldownKey(email), String(Date.now() + COOLDOWN_SECONDS * 1000));
+      setCooldown(COOLDOWN_SECONDS);
+      setNotice('A new code is on its way to your inbox.');
     } catch (err) {
-      setResendStatus('error');
-      setResendMessage(err instanceof Error ? err.message : 'Failed to resend code');
+      setError(errorMessage(err, 'Could not resend the code'));
+    } finally {
+      setResending(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block">
-            <Image src="/mezzo-mark.svg" alt="Mezzo Charge" width={120} height={40} />
-          </Link>
-          <h1 className="text-2xl font-medium mt-4">Verify your email</h1>
-          <p className="text-fog mt-2">
-            We sent a 6-digit code to your email address
-          </p>
-        </div>
-
-        <div className="bg-surface rounded-2xl shadow-card p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {error && (
-              <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
-                {error}
-              </div>
-            )}
-
-            {success && (
-              <div className="bg-mint/10 border border-mint/20 rounded-lg p-4 text-sm text-mint">
-                <p className="mb-3">Email verified successfully!</p>
-                <button
-                  type="button"
-                  onClick={() => router.push('/login?verified=true')}
-                  className="w-full px-4 py-2 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep transition-colors"
-                >
-                  Continue to Login
-                </button>
-              </div>
-            )}
-
-            {resendMessage && (
-              <div className={`${
-                resendStatus === 'success'
-                  ? 'bg-mint/10 border-mint/20 text-mint'
-                  : 'bg-danger/10 border-danger/20 text-danger'
-              } border rounded-lg p-4 text-sm`}>
-                {resendMessage}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium mb-2">
-                Email
-              </label>
-              <input
-                {...register('email')}
-                id="email"
-                type="email"
-                autoComplete="email"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-              />
-              {errors.email && (
-                <p className="mt-2 text-sm text-danger">{errors.email.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="code" className="block text-sm font-medium mb-2">
-                Verification Code
-              </label>
-              <input
-                {...register('code')}
-                id="code"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                placeholder="000000"
-                autoComplete="one-time-code"
-                className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent text-center text-2xl tracking-widest font-mono"
-              />
-              {errors.code && (
-                <p className="mt-2 text-sm text-danger">{errors.code.message}</p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting || success}
-              className="w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint"
-            >
-              {isSubmitting ? 'Verifying...' : success ? 'Verified!' : 'Verify Email'}
-            </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <button
-              type="button"
-              onClick={handleResend}
-              disabled={resendCooldown > 0}
-              className="text-sm text-mint hover:text-mint-deep font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {resendCooldown > 0
-                ? `Resend code (${resendCooldown}s)`
-                : "Didn't receive a code? Resend"}
-            </button>
-          </div>
-
-          <div className="mt-6 text-center text-sm">
-            <Link href="/login" className="text-fog hover:text-mint">
-              Back to login
-            </Link>
-          </div>
-        </div>
+    <AuthCard
+      title="Check your email"
+      description={
+        emailParam ? (
+          <>
+            We sent a 6-digit code to <span className="font-medium text-vellum">{emailParam}</span>
+          </>
+        ) : (
+          'Enter the 6-digit code we emailed you.'
+        )
+      }
+      footer={
+        <Link href="/login" className="hover:text-mint">
+          Back to login
+        </Link>
+      }
+    >
+      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="space-y-5" noValidate>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {notice && !error ? <Alert tone="success">{notice}</Alert> : null}
+        {emailParam ? (
+          <input type="hidden" {...register('email')} />
+        ) : (
+          <Field label="Email" htmlFor="email" error={errors.email?.message}>
+            <Input id="email" type="email" autoComplete="email" {...register('email')} />
+          </Field>
+        )}
+        <Field label="Verification code" htmlFor="code" error={errors.code?.message}>
+          <Input
+            id="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="000000"
+            autoFocus
+            aria-invalid={Boolean(errors.code)}
+            className="text-center font-mono text-2xl tracking-[0.5em]"
+            {...register('code')}
+          />
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
+          Verify email
+        </Button>
+      </form>
+      <div className="mt-5 text-center">
+        <Button variant="ghost" size="sm" onClick={() => void handleResend()} loading={resending} disabled={cooldown > 0}>
+          {cooldown > 0 ? `Resend code in ${cooldown}s` : "Didn't get it? Resend code"}
+        </Button>
       </div>
-    </div>
+    </AuthCard>
   );
 }
 
-
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
-      <VerifyEmailPageContent />
+    <Suspense>
+      <VerifyEmailContent />
     </Suspense>
   );
 }

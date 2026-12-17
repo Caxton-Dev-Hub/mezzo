@@ -1,140 +1,105 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useForm, Controller } from 'react-hook-form';
+import { useMutation } from '@tanstack/react-query';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { getShops, checkout } from '@/lib/api-client';
+import { checkoutSchema, type CheckoutDto } from '@mezzo/shared-types';
+import { BatteryCharging } from 'lucide-react';
+import { UserSearchInput } from './user-search-input';
 import { PowerbankSelector } from './powerbank-selector';
-import { CustomerEmailAutocomplete } from './customer-email-autocomplete';
+import { Alert } from './ui/alert';
+import { Button } from './ui/button';
+import { Card, CardBody, CardHeader } from './ui/card';
+import { Field, Select } from './ui/field';
+import { toast } from './ui/toast';
+import { useInvalidateRentalData, useShops } from '@/hooks/queries';
+import { checkout } from '@/lib/api-client';
+import { classifyCheckoutError, type CheckoutProblem } from '@/lib/checkout-errors';
+import { errorMessage, shortRef } from '@/lib/utils';
 
-const checkoutSchema = z.object({
-  shopId: z.string().uuid('Please select a shop'),
-  powerbankId: z.string().uuid('Please select a powerbank'),
-  customerEmail: z.string().email('Invalid email address'),
-});
-
-type CheckoutFormData = z.infer<typeof checkoutSchema>;
+const STAFF_COPY: Partial<Record<CheckoutProblem, string>> = {
+  PHONE_NOT_VERIFIED: 'The customer must verify their phone number in the app before renting.',
+  ID_NOT_VERIFIED: "The customer's identity has not been approved yet.",
+  OUTSTANDING_BALANCE: 'The customer has an unpaid balance and must top up their wallet first.',
+  INSUFFICIENT_FUNDS: "The customer's wallet balance is too low for this rental.",
+  UNAVAILABLE: 'That powerbank is no longer available. Choose another.',
+};
 
 export function StaffCheckoutForm() {
-  const queryClient = useQueryClient();
-  const [success, setSuccess] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const { data: shopsData } = useQuery({
-    queryKey: ['shops'],
-    queryFn: getShops,
-  });
-
+  const shops = useShops();
+  const invalidate = useInvalidateRentalData();
   const {
     register,
     handleSubmit,
     reset,
     control,
     watch,
-    formState: { errors, isSubmitting },
-  } = useForm<CheckoutFormData>({
+    formState: { errors },
+  } = useForm<CheckoutDto>({
     resolver: zodResolver(checkoutSchema),
+    defaultValues: { shopId: '', powerbankId: '', customerEmail: '' },
   });
 
-  const selectedShopId = watch('shopId');
+  const shopId = watch('shopId');
 
-  const checkoutMutation = useMutation({
+  const mutation = useMutation({
     mutationFn: checkout,
-    onSuccess: (data) => {
-      setSuccess(`Rental created successfully: ${data.rental.id.slice(0, 8)}`);
-      setError(null);
-      reset();
-      queryClient.invalidateQueries({ queryKey: ['rentals'] });
-      setTimeout(() => setSuccess(null), 5000);
-    },
-    onError: (err) => {
-      setError(err instanceof Error ? err.message : 'Checkout failed');
-      setSuccess(null);
+    onSuccess: async ({ rental }, variables) => {
+      toast.success(`Rental #${shortRef(rental.id)} started for ${variables.customerEmail}`);
+      reset({ shopId: variables.shopId, powerbankId: '', customerEmail: '' });
+      await invalidate();
     },
   });
 
-  const onSubmit = (data: CheckoutFormData) => {
-    checkoutMutation.mutate({
-      shopId: data.shopId,
-      powerbankId: data.powerbankId,
-      customerEmail: data.customerEmail,
-    });
-  };
+  const errorText = mutation.error
+    ? (STAFF_COPY[classifyCheckoutError(mutation.error)] ?? errorMessage(mutation.error, 'Checkout failed'))
+    : null;
 
   return (
-    <div className="bg-surface rounded-2xl shadow-card p-8">
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {success && (
-          <div className="bg-mint/10 border border-mint/20 rounded-lg p-4 text-sm text-mint">
-            {success}
-          </div>
-        )}
+    <Card>
+      <CardHeader title="New rental" description="Hand a powerbank to a verified customer." />
+      <CardBody>
+        <form onSubmit={(event) => void handleSubmit((data) => mutation.mutate(data))(event)} className="space-y-5" noValidate>
+          {errorText ? <Alert tone="danger">{errorText}</Alert> : null}
 
-        {error && (
-          <div className="bg-danger/10 border border-danger/20 rounded-lg p-4 text-sm text-danger">
-            {error}
-          </div>
-        )}
+          <Field label="Shop" htmlFor="shopId" error={errors.shopId?.message}>
+            <Select id="shopId" disabled={shops.isLoading} {...register('shopId')}>
+              <option value="">{shops.isLoading ? 'Loading shops…' : 'Choose a shop'}</option>
+              {shops.data?.map((shop) => (
+                <option key={shop.id} value={shop.id}>
+                  {shop.name} · {shop.location}
+                </option>
+              ))}
+            </Select>
+          </Field>
 
-        <div>
-          <label htmlFor="shopId" className="block text-sm font-medium mb-2">
-            Shop
-          </label>
-          <select
-            {...register('shopId')}
-            id="shopId"
-            className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-          >
-            <option value="">Select a shop</option>
-            {shopsData?.map((shop) => (
-              <option key={shop.id} value={shop.id}>
-                {shop.name} - {shop.location}
-              </option>
-            ))}
-          </select>
-          {errors.shopId && (
-            <p className="mt-2 text-sm text-danger">{errors.shopId.message}</p>
-          )}
-        </div>
+          <Controller
+            name="powerbankId"
+            control={control}
+            render={({ field }) => (
+              <PowerbankSelector
+                shopId={shopId || null}
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.powerbankId?.message}
+              />
+            )}
+          />
 
-        <Controller
-          name="powerbankId"
-          control={control}
-          render={({ field }) => (
-            <PowerbankSelector
-              shopId={selectedShopId || null}
-              value={field.value}
-              onChange={field.onChange}
-              disabled={!selectedShopId}
-            />
-          )}
-        />
-        {errors.powerbankId && (
-          <p className="mt-2 text-sm text-danger">{errors.powerbankId.message}</p>
-        )}
+          <Controller
+            name="customerEmail"
+            control={control}
+            render={({ field }) => (
+              <UserSearchInput value={field.value} onChange={field.onChange} error={errors.customerEmail?.message} />
+            )}
+          />
 
-        <Controller
-          name="customerEmail"
-          control={control}
-          render={({ field }) => (
-            <CustomerEmailAutocomplete
-              value={field.value || ''}
-              onChange={field.onChange}
-              error={errors.customerEmail?.message}
-            />
-          )}
-        />
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint"
-        >
-          {isSubmitting ? 'Processing...' : 'Checkout'}
-        </button>
-      </form>
-    </div>
+          <Button type="submit" size="lg" className="w-full" loading={mutation.isPending}>
+            <BatteryCharging className="h-4 w-4" />
+            Start rental
+          </Button>
+        </form>
+      </CardBody>
+    </Card>
   );
 }

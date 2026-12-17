@@ -12,12 +12,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --config jest.config.js",
     "test:e2e": "jest --config jest-e2e.config.js --runInBand",
-    "typeorm": "typeorm-ts-node-commonjs -d src/database/data-source.ts",
+    "typeorm": "typeorm-ts-node-commonjs -d src/platform/database/data-source.ts",
     "migration:generate": "pnpm typeorm migration:generate",
     "migration:run": "pnpm typeorm migration:run",
-    "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
+    "migration:run:prod": "typeorm migration:run -d dist/platform/database/data-source.js",
     "migration:revert": "pnpm typeorm migration:revert",
-    "json-store:import": "ts-node src/database/json-store/import-json-store.ts"
+    "json-store:import": "ts-node src/platform/database/json-store/import-json-store.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

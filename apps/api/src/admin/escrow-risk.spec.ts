@@ -1,10 +1,10 @@
-import { Escrow } from '../database/entities/escrow.entity';
-import { EscrowTerms } from '../database/entities/escrow-terms.entity';
-import { Payout } from '../database/entities/payout.entity';
-import { PaymentIntent } from '../database/entities/payment-intent.entity';
-import { EscrowState } from '../escrow/entities/escrow-state.enum';
-import { PayoutStatus } from '../payments/entities/payout-status.enum';
-import { PaymentIntentStatus } from '../payments/entities/payment-intent-status.enum';
+import { Escrow } from '../escrow/database/entities/escrow.entity';
+import { EscrowTerms } from '../escrow/database/entities/escrow-terms.entity';
+import { Payout } from '../platform/database/entities/payout.entity';
+import { PaymentIntent } from '../platform/database/entities/payment-intent.entity';
+import { EscrowState } from '../escrow/escrow/entities/escrow-state.enum';
+import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
+import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
 import { computeRiskItems, RiskThresholds } from './escrow-risk';
 
 const NOW = new Date('2026-08-13T12:00:00.000Z');

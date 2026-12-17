@@ -1,24 +1,20 @@
 import { PowerbankStatus } from '@mezzo/shared-types';
+import { Badge, type BadgeTone } from './ui/badge';
+import { titleCase } from '@/lib/utils';
 
-interface PowerbankStatusBadgeProps {
-  status: PowerbankStatus;
-}
+const TONES: Record<PowerbankStatus, BadgeTone> = {
+  [PowerbankStatus.AVAILABLE]: 'mint',
+  [PowerbankStatus.RENTED]: 'blue',
+  [PowerbankStatus.OVERDUE]: 'amber',
+  [PowerbankStatus.MAINTENANCE]: 'neutral',
+  [PowerbankStatus.UNRETURNED]: 'danger',
+  [PowerbankStatus.LOST]: 'danger',
+};
 
-export function PowerbankStatusBadge({ status }: PowerbankStatusBadgeProps) {
-  const styles = {
-    [PowerbankStatus.AVAILABLE]: 'bg-mint/10 text-mint border-mint/20',
-    [PowerbankStatus.RENTED]: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-    [PowerbankStatus.OVERDUE]: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-    [PowerbankStatus.MAINTENANCE]: 'bg-fog/10 text-fog border-fog/20',
-    [PowerbankStatus.UNRETURNED]: 'bg-danger/10 text-danger border-danger/20',
-    [PowerbankStatus.LOST]: 'bg-danger/10 text-danger border-danger/20',
-  };
-
+export function PowerbankStatusBadge({ status }: { status: PowerbankStatus }) {
   return (
-    <span
-      className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border ${styles[status]}`}
-    >
-      {status}
-    </span>
+    <Badge tone={TONES[status]} dot>
+      {titleCase(status)}
+    </Badge>
   );
 }

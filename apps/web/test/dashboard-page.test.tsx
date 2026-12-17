@@ -128,6 +128,7 @@ describe('DashboardPage', () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
   });

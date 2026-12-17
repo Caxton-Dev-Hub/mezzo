@@ -5,8 +5,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { WaitlistSignup } from '../../src/database/entities/waitlist-signup.entity';
-import { RedisService } from '../../src/redis/redis.service';
+import { WaitlistSignup } from '../../src/escrow/database/entities/waitlist-signup.entity';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 interface WaitlistSignupBody {
   email: string;

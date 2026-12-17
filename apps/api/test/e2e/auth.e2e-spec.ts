@@ -5,11 +5,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { User } from '../../src/database/entities/user.entity';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { RedisService } from '../../src/redis/redis.service';
-import { FakePasswordResetMailer } from '../../src/auth/mailers/fake-password-reset.mailer';
-import { FakeEmailVerificationMailer } from '../../src/auth/mailers/fake-email-verification.mailer';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { RedisService } from '../../src/platform/redis/redis.service';
+import { FakePasswordResetMailer } from '../../src/platform/identity/auth/mailers/fake-password-reset.mailer';
+import { FakeEmailVerificationMailer } from '../../src/platform/identity/auth/mailers/fake-email-verification.mailer';
 
 interface UserResponseBody {
   id: string;

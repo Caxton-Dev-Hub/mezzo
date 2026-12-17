@@ -1,55 +1,42 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { getAvailablePowerbanks } from '@/lib/api-client';
+import { Field, Select } from './ui/field';
+import { useAvailablePowerbanks } from '@/hooks/queries';
 
 interface PowerbankSelectorProps {
   shopId: string | null;
-  value?: string;
+  value: string;
   onChange: (powerbankId: string) => void;
-  disabled?: boolean;
+  error?: string;
 }
 
-export function PowerbankSelector({ shopId, value, onChange, disabled }: PowerbankSelectorProps) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['available-powerbanks', shopId],
-    queryFn: getAvailablePowerbanks,
-    enabled: !!shopId,
-  });
+export function PowerbankSelector({ shopId, value, onChange, error }: PowerbankSelectorProps) {
+  const { data, isLoading } = useAvailablePowerbanks(shopId ?? undefined, Boolean(shopId));
+  const units = [...(data?.items ?? [])].sort((a, b) => Number(a.number) - Number(b.number));
 
-  const availablePowerbanks = shopId
-    ? data?.items.filter((pb) => pb.shopId === shopId) || []
-    : [];
-
-  const isDisabled = disabled || !shopId || isLoading;
+  const placeholder = !shopId
+    ? 'Choose a shop first'
+    : isLoading
+      ? 'Loading powerbanks…'
+      : units.length === 0
+        ? 'No powerbanks available at this shop'
+        : 'Choose a powerbank';
 
   return (
-    <div>
-      <label htmlFor="powerbankId" className="block text-sm font-medium mb-2">
-        Powerbank
-      </label>
-      <select
+    <Field label="Powerbank" htmlFor="powerbankId" error={error}>
+      <Select
         id="powerbankId"
-        value={value || ''}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={isDisabled}
-        className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={!shopId || isLoading || units.length === 0}
       >
-        <option value="">
-          {!shopId
-            ? 'Select a shop first'
-            : isLoading
-              ? 'Loading...'
-              : availablePowerbanks.length === 0
-                ? 'No available powerbanks'
-                : 'Select a powerbank'}
-        </option>
-        {availablePowerbanks.map((powerbank) => (
-          <option key={powerbank.id} value={powerbank.id}>
-            Powerbank #{powerbank.number}
+        <option value="">{placeholder}</option>
+        {units.map((unit) => (
+          <option key={unit.id} value={unit.id}>
+            Powerbank #{unit.number}
           </option>
         ))}
-      </select>
-    </div>
+      </Select>
+    </Field>
   );
 }

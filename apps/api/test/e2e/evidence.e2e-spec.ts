@@ -8,11 +8,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { EscrowRole } from '../../src/escrow/entities/escrow-role.enum';
-import { EvidencePhase } from '../../src/evidence/entities/evidence-phase.enum';
-import { EvidenceFlagType } from '../../src/evidence/entities/evidence-flag-type.enum';
-import { User } from '../../src/database/entities/user.entity';
-import { RedisService } from '../../src/redis/redis.service';
+import { EscrowRole } from '../../src/escrow/escrow/entities/escrow-role.enum';
+import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
+import { EvidenceFlagType } from '../../src/escrow/evidence/entities/evidence-flag-type.enum';
+import { User } from '../../src/platform/database/entities/user.entity';
+import { RedisService } from '../../src/platform/redis/redis.service';
 
 interface AuthTokensBody {
   accessToken: string;

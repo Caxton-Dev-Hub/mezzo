@@ -1,255 +1,220 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Navbar } from '@/components/layout/navbar';
+import { Suspense, useCallback } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { BatteryCharging, BatteryWarning, ChevronRight, MapPin, QrCode, ShieldCheck } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { CheckoutFeedback } from '@/components/checkout-feedback';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card, CardBody } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toast';
+import { useAvailablePowerbanks, usePricing, useShopDirectory } from '@/hooks/queries';
+import { useCheckout } from '@/hooks/use-checkout';
+import type { PowerbankDto, RentalResponse } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
-import { getPowerbank, checkout, ApiError } from '@/lib/api-client';
-import { Battery, MapPin, Loader2 } from 'lucide-react';
-import Link from 'next/link';
-import { PhoneVerificationModal } from '@/components/phone-verification-modal';
+import { formatKobo } from '@/lib/money';
+import { loginPath } from '@/lib/redirect';
+import { parseScanParams } from '@/lib/scan-code';
+import { formatHours } from '@/lib/utils';
+
+function ScanSkeleton() {
+  return (
+    <Card className="overflow-hidden" role="status" aria-label="Loading powerbank">
+      <div className="flex flex-col items-center bg-mint/5 p-10">
+        <Skeleton className="h-20 w-20 rounded-3xl" />
+        <Skeleton className="mt-5 h-8 w-48" />
+        <Skeleton className="mt-3 h-4 w-32" />
+      </div>
+      <CardBody className="space-y-4">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-12 w-full rounded-xl" />
+      </CardBody>
+    </Card>
+  );
+}
+
+function RentConfirm({ unit }: { unit: PowerbankDto }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { isAuthenticated } = useAuth();
+  const { shopName, shopLocation } = useShopDirectory();
+  const pricing = usePricing();
+
+  const onComplete = useCallback(
+    (rentals: RentalResponse[]) => {
+      toast.success(`Rental started for powerbank #${unit.number}`);
+      router.push(`/dashboard/rentals/${rentals[0].id}`);
+    },
+    [router, unit.number],
+  );
+  const { rent, retry, pending, failure } = useCheckout(onComplete);
+  const location = shopLocation(unit.shopId);
+  const returnHere = `${pathname}?${searchParams.toString()}`;
+
+  return (
+    <Card className="animate-rise-in overflow-hidden">
+      <div className="flex flex-col items-center border-b border-line-soft bg-gradient-to-b from-mint/10 to-transparent px-6 pb-8 pt-10 text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-mint text-white shadow-mint">
+          <BatteryCharging className="h-10 w-10" />
+        </div>
+        <h1 className="mt-5 font-display text-4xl">Powerbank #{unit.number}</h1>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-fog">
+          <MapPin className="h-3.5 w-3.5" />
+          {shopName(unit.shopId)}
+          {location ? ` · ${location}` : ''}
+        </p>
+        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-mint/20 bg-mint/10 px-2.5 py-0.5 text-xs font-medium text-mint-deep">
+          <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-mint" />
+          Ready to rent
+        </span>
+      </div>
+
+      <CardBody className="space-y-5">
+        {pricing.isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+          </div>
+        ) : pricing.data ? (
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-fog">Charged now · {formatHours(pricing.data.rental_duration_ms)}</dt>
+              <dd className="font-display text-2xl tabular">{formatKobo(pricing.data.base_rate_amount)}</dd>
+            </div>
+            <div className="flex justify-between text-fog">
+              <dt>If you keep it longer</dt>
+              <dd className="tabular">
+                {formatKobo(pricing.data.hourly_overage_amount)}/hr, max {formatKobo(pricing.data.max_overage_amount)}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+
+        {failure ? <CheckoutFeedback failure={failure} onRetry={() => void retry()} /> : null}
+
+        {isAuthenticated ? (
+          <Button size="lg" className="w-full" loading={pending} onClick={() => void rent([unit])}>
+            Start rental
+          </Button>
+        ) : (
+          <>
+            <ButtonLink href={loginPath(returnHere)} size="lg" className="w-full">
+              Log in to rent
+            </ButtonLink>
+            <p className="text-center text-sm text-fog">
+              New here?{' '}
+              <a
+                href={`/register?redirectTo=${encodeURIComponent(returnHere)}`}
+                className="font-medium text-mint hover:text-mint-deep"
+              >
+                Create an account
+              </a>
+            </p>
+          </>
+        )}
+
+        <p className="flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-xs text-fog">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint" />
+          Paid from your Mezzo wallet. Return it to any partner shop and staff will check it in.
+        </p>
+      </CardBody>
+    </Card>
+  );
+}
+
+function ChooseShop({ units }: { units: PowerbankDto[] }) {
+  const { shopName } = useShopDirectory();
+  return (
+    <Card className="animate-rise-in">
+      <CardBody>
+        <h1 className="font-display text-3xl">Which shop are you at?</h1>
+        <p className="mt-1 text-sm text-fog">
+          Powerbank #{units[0].number} is available at more than one shop. Choose the one in front of you.
+        </p>
+        <div className="mt-5 space-y-2">
+          {units.map((unit) => (
+            <a
+              key={unit.id}
+              href={`/scan?powerbank=${unit.id}`}
+              className="flex items-center justify-between rounded-xl border border-line px-4 py-3 transition-colors hover:border-mint/40 hover:bg-mint/5"
+            >
+              <span className="font-medium">{shopName(unit.shopId)}</span>
+              <ChevronRight className="h-4 w-4 text-mute" />
+            </a>
+          ))}
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
 
 function ScanContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, user } = useAuth();
-  
-  // Support both ?pb={number} and ?powerbank={id} for backwards compatibility
-  const powerbankNumber = searchParams.get('pb');
-  const powerbankId = searchParams.get('powerbank');
-  const scanParam = powerbankNumber || powerbankId;
+  const code = parseScanParams(searchParams);
+  const available = useAvailablePowerbanks(code?.kind === 'number' ? (code.shopId ?? undefined) : undefined, code !== null);
 
-  const [powerbank, setPowerbank] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [renting, setRenting] = useState(false);
-  const [showPhoneModal, setShowPhoneModal] = useState(false);
-
-  useEffect(() => {
-    if (!scanParam) {
-      setError('Invalid QR code - no powerbank identifier found');
-      setLoading(false);
-      return;
-    }
-
-    // Store the scan parameter (could be number or ID)
-    setPowerbank({ 
-      id: powerbankId, 
-      number: powerbankNumber,
-      scanParam 
-    });
-    setLoading(false);
-  }, [scanParam, powerbankId, powerbankNumber]);
-
-  const handleRent = async () => {
-    if (!isAuthenticated) {
-      const redirectParam = powerbankNumber ? `pb=${powerbankNumber}` : `powerbank=${powerbankId}`;
-      router.push(`/login?redirectTo=/scan?${redirectParam}`);
-      return;
-    }
-
-    if (!scanParam) {
-      setError('Cannot start rental - powerbank identifier missing');
-      return;
-    }
-
-    setRenting(true);
-    setError(null);
-
-    try {
-      let powerbankData;
-      
-      // If we have an ID, fetch by ID
-      if (powerbankId) {
-        powerbankData = await getPowerbank(powerbankId);
-      } 
-      // If we have a number, fetch all powerbanks and find by number
-      // This requires the user to be authenticated (staff/admin endpoint)
-      // For customer flow, we'll need to pass the number to checkout and let backend handle it
-      else if (powerbankNumber) {
-        // For now, we'll pass the number directly and handle validation on backend
-        // The checkout endpoint should be updated to accept powerbank number
-        const availablePowerbanks = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/powerbanks/available`
-        ).then(r => r.json());
-        
-        powerbankData = availablePowerbanks.items?.find((pb: any) => pb.number === powerbankNumber);
-        
-        if (!powerbankData) {
-          throw new Error('Powerbank not found or not available');
-        }
-      }
-
-      if (!powerbankData) {
-        throw new Error('Could not find powerbank');
-      }
-
-      if (!user?.email) {
-        throw new Error('User email not found');
-      }
-      
-      await checkout({
-        powerbankId: powerbankData.id,
-        shopId: powerbankData.shopId,
-        customerEmail: user.email,
-      });
-      router.push('/dashboard');
-    } catch (err) {
-      // Check if this is a phone verification error
-      if (err instanceof ApiError && err.status === 403) {
-        const isPhoneVerificationError =
-          err.message.includes('Phone number must be verified') ||
-          err.code === 'PHONE_NOT_VERIFIED';
-        
-        if (isPhoneVerificationError) {
-          setShowPhoneModal(true);
-          setRenting(false);
-          return;
-        }
-      }
-      
-      setError(err instanceof Error ? err.message : 'Failed to start rental');
-      setRenting(false);
-    }
-  };
-
-  const handlePhoneVerificationSuccess = () => {
-    setShowPhoneModal(false);
-    setError(null);
-    // Retry the rental checkout
-    handleRent();
-  };
-
-  if (loading) {
+  if (!code) {
     return (
-      <div className="min-h-screen bg-ink">
-        <Navbar />
-        <main className="max-w-2xl mx-auto px-6 py-12">
-          <div className="bg-surface rounded-2xl p-12 text-center shadow-card">
-            <Loader2 className="w-12 h-12 text-mint mx-auto mb-4 animate-spin" />
-            <p className="text-fog">Loading powerbank details...</p>
-          </div>
-        </main>
-      </div>
+      <Card>
+        <EmptyState
+          icon={<QrCode className="h-6 w-6" />}
+          title="This code isn't recognised"
+          description="Scan the QR code printed on a Mezzo Charge powerbank, or browse what's available."
+          action={<ButtonLink href="/browse">Browse powerbanks</ButtonLink>}
+        />
+      </Card>
     );
   }
 
-  if (error || !powerbank) {
-    return (
-      <div className="min-h-screen bg-ink">
-        <Navbar />
-        <main className="max-w-2xl mx-auto px-6 py-12">
-          <div className="bg-surface rounded-2xl p-8 shadow-card">
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Battery className="w-8 h-8 text-danger" />
-              </div>
-              <h1 className="text-2xl font-display mb-2">Invalid QR Code</h1>
-              <p className="text-fog">{error || 'This QR code is not valid'}</p>
-            </div>
-            <Link
-              href="/"
-              className="block w-full px-6 py-3 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep transition-colors text-center"
-            >
-              Go to Home
-            </Link>
-          </div>
-        </main>
-      </div>
-    );
+  if (available.isLoading) {
+    return <ScanSkeleton />;
+  }
+
+  const items = available.data?.items ?? [];
+  const matches =
+    code.kind === 'id' ? items.filter((item) => item.id === code.id) : items.filter((item) => item.number === code.number);
+
+  if (matches.length === 1) {
+    return <RentConfirm unit={matches[0]} />;
+  }
+  if (matches.length > 1) {
+    return <ChooseShop units={matches} />;
   }
 
   return (
-    <div className="min-h-screen bg-ink">
-      <Navbar />
-      <main className="max-w-2xl mx-auto px-6 py-12">
-        <div className="bg-surface rounded-2xl shadow-card overflow-hidden">
-          {/* Header */}
-          <div className="bg-gradient-to-r from-mint/10 to-mint/5 p-8 text-center border-b border-line">
-            <div className="w-20 h-20 bg-mint/20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Battery className="w-10 h-10 text-mint" />
-            </div>
-            <h1 className="text-3xl font-display mb-2">Rent a Powerbank</h1>
-            <div className="flex items-center justify-center gap-2 text-fog">
-              <MapPin className="w-4 h-4" />
-              <span className="text-sm">Mezzo Charge Station</span>
-            </div>
-          </div>
-
-          {/* Details */}
-          <div className="p-8 space-y-6">
-            <div className="bg-mint/10 border border-mint/30 rounded-lg p-6 text-center">
-              <Battery className="w-12 h-12 text-mint mx-auto mb-3" />
-              <p className="text-mint font-medium mb-2">Ready to Rent</p>
-              <p className="text-sm text-fog">
-                Click below to start your rental. You'll be charged hourly until you return the
-                powerbank.
-              </p>
-            </div>
-
-            {error && (
-              <div className="bg-danger/10 border border-danger/30 rounded-lg p-4">
-                <p className="text-sm text-danger">{error}</p>
-              </div>
-            )}
-
-            {/* Action Button */}
-            <button
-              onClick={handleRent}
-              disabled={renting}
-              className="w-full px-6 py-4 bg-mint text-white font-medium rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-mint flex items-center justify-center gap-2"
-            >
-              {renting ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Starting rental...
-                </>
-              ) : (
-                <>
-                  <Battery className="w-5 h-5" />
-                  {isAuthenticated ? 'Start Rental' : 'Sign In to Rent'}
-                </>
-              )}
-            </button>
-
-            {!isAuthenticated && (
-              <p className="text-xs text-fog text-center">
-                You'll be redirected to sign in or create an account
-              </p>
-            )}
-          </div>
-
-          {/* Footer Info */}
-          <div className="bg-ink/50 p-6 border-t border-line">
-            <p className="text-xs text-fog text-center">
-              Scan the QR code on a powerbank to start your rental instantly.
-              <br />
-              Return it to any Mezzo Charge station within 24 hours.
-            </p>
-          </div>
-        </div>
-      </main>
-
-      <PhoneVerificationModal
-        isOpen={showPhoneModal}
-        onClose={() => setShowPhoneModal(false)}
-        onSuccess={handlePhoneVerificationSuccess}
-        userPhone={user?.phone ?? undefined}
+    <Card>
+      <EmptyState
+        icon={<BatteryWarning className="h-6 w-6" />}
+        title={available.isError ? 'We could not check this powerbank' : 'This powerbank is not available'}
+        description={
+          available.isError
+            ? 'Check your connection and try again.'
+            : 'It may already be rented or out for maintenance. Ask shop staff, or pick another one.'
+        }
+        action={
+          available.isError ? (
+            <Button onClick={() => void available.refetch()}>Try again</Button>
+          ) : (
+            <ButtonLink href="/browse">See available powerbanks</ButtonLink>
+          )
+        }
       />
-    </div>
+    </Card>
   );
 }
 
 export default function ScanPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-ink flex items-center justify-center">
-          <Loader2 className="w-8 h-8 text-mint animate-spin" />
-        </div>
-      }
-    >
-      <ScanContent />
-    </Suspense>
+    <AppShell>
+      <div className="mx-auto max-w-md">
+        <Suspense fallback={<ScanSkeleton />}>
+          <ScanContent />
+        </Suspense>
+      </div>
+    </AppShell>
   );
 }

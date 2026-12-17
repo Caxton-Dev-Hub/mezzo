@@ -141,6 +141,7 @@ export const adminUserListItemResponseSchema = z.object({
   status: userStatusSchema,
   kycTier: kycTierSchema,
   isPremium: z.boolean(),
+  emailVerified: z.boolean(),
   nickname: z.string().max(80).nullable().optional(),
   createdAt: z.coerce.date(),
 });
@@ -269,3 +270,15 @@ export const deleteUserSchema = z.object({
 });
 
 export type DeleteUserDto = z.infer<typeof deleteUserSchema>;
+
+export const monthlyRevenueQuerySchema = z.object({
+  months: z.coerce.number().int().min(1).max(120).default(12),
+});
+
+export type MonthlyRevenueQuery = z.infer<typeof monthlyRevenueQuerySchema>;
+
+export const recentTransactionsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export type RecentTransactionsQuery = z.infer<typeof recentTransactionsQuerySchema>;

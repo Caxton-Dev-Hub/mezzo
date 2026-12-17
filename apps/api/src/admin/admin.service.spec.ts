@@ -1,34 +1,34 @@
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { AdminService } from './admin.service';
-import { EscrowService } from '../escrow/escrow.service';
-import { SettlementService } from '../escrow/settlement.service';
-import { PayoutService } from '../payments/payout.service';
-import { PaymentsService } from '../payments/payments.service';
-import { ProviderFloatService } from '../payments/provider-float.service';
-import { WaitlistService } from '../waitlist/waitlist.service';
-import { ChatService } from '../chat/chat.service';
-import { TokenService } from '../auth/token.service';
-import { SettingsService } from '../settings/settings.service';
-import { DisputeService } from '../disputes/dispute.service';
-import { DisputeState } from '../disputes/entities/dispute-state.enum';
-import { ArbitrationService } from '../arbitration/arbitration.service';
-import { LedgerService, PostingLine } from '../ledger/ledger.service';
-import { ReconciliationService } from '../ledger/reconciliation.service';
-import { EntryDirection } from '../ledger/entities/entry-direction.enum';
-import { Money } from '../common/money/money';
-import { KycService } from '../kyc/kyc.service';
-import { KycTier } from '../kyc/entities/kyc-tier.enum';
-import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
-import { UsersService } from '../users/users.service';
-import { AuditService } from '../audit/audit.service';
-import { RequestContextService } from '../common/context/request-context';
-import { AuthenticatedUser } from '../common/types/authenticated-user';
-import { UserRole } from '../users/entities/user-role.enum';
-import { UserStatus } from '../users/entities/user-status.enum';
-import { ShopsService } from '../shops/shops.service';
-import { Rental } from '../database/entities/rental.entity';
-import { AccessorySale } from '../database/entities/accessory-sale.entity';
+import { EscrowService } from '../escrow/escrow/escrow.service';
+import { SettlementService } from '../escrow/escrow/settlement.service';
+import { PayoutService } from '../platform/payments/payout.service';
+import { PaymentsService } from '../platform/payments/payments.service';
+import { ProviderFloatService } from '../platform/payments/provider-float.service';
+import { WaitlistService } from '../escrow/waitlist/waitlist.service';
+import { ChatService } from '../escrow/chat/chat.service';
+import { TokenService } from '../platform/identity/auth/token.service';
+import { SettingsService } from '../platform/settings/settings.service';
+import { DisputeService } from '../escrow/disputes/dispute.service';
+import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
+import { ArbitrationService } from '../escrow/arbitration/arbitration.service';
+import { LedgerService, PostingLine } from '../platform/ledger/ledger.service';
+import { ReconciliationService } from '../platform/ledger/reconciliation.service';
+import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum';
+import { Money } from '../platform/common/money/money';
+import { KycService } from '../platform/identity/kyc/kyc.service';
+import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
+import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { UsersService } from '../platform/identity/users/users.service';
+import { AuditService } from '../platform/audit/audit.service';
+import { RequestContextService } from '../platform/common/context/request-context';
+import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
+import { UserRole } from '../platform/identity/users/entities/user-role.enum';
+import { UserStatus } from '../platform/identity/users/entities/user-status.enum';
+import { ShopsService } from '../charge/shops/shops.service';
+import { Rental } from '../charge/database/entities/rental.entity';
+import { AccessorySale } from '../charge/database/entities/accessory-sale.entity';
 import { callArg } from '../../test/support/mock-calls';
 
 const ADMIN_ID = 'admin-1';
@@ -56,10 +56,12 @@ interface Harness {
   search: jest.Mock;
   getById: jest.Mock;
   updateStatus: jest.Mock;
+  updateRole: jest.Mock;
   auditRecord: jest.Mock;
   auditList: jest.Mock;
   waitlistFindAll: jest.Mock;
   revokeAllForUser: jest.Mock;
+  cutOffAccessTokens: jest.Mock;
   usersRepository: Repository<any>;
 }
 
@@ -133,7 +135,8 @@ function buildHarness(
   const updateStatus = jest
     .fn()
     .mockResolvedValue({ before: UserStatus.ACTIVE, after: UserStatus.SUSPENDED });
-  const usersService = { findAll, search, getById, updateStatus } as unknown as UsersService;
+  const updateRole = jest.fn().mockResolvedValue({ before: 'USER', after: 'STAFF' });
+  const usersService = { findAll, search, getById, updateStatus, updateRole } as unknown as UsersService;
 
   const auditRecord = jest.fn().mockResolvedValue(undefined);
   const auditList = jest.fn().mockResolvedValue([]);
@@ -163,7 +166,8 @@ function buildHarness(
   const chatService = {} as unknown as ChatService;
 
   const revokeAllForUser = jest.fn().mockResolvedValue(undefined);
-  const tokenService = { revokeAllForUser } as unknown as TokenService;
+  const cutOffAccessTokens = jest.fn().mockResolvedValue(undefined);
+  const tokenService = { revokeAllForUser, cutOffAccessTokens } as unknown as TokenService;
 
   const setVerificationEnabled = jest
     .fn()
@@ -307,11 +311,13 @@ function buildHarness(
     search,
     getById,
     updateStatus,
+    updateRole,
     auditRecord,
     auditList,
     setVerificationEnabled,
     waitlistFindAll,
     revokeAllForUser,
+    cutOffAccessTokens,
     usersRepository: users,
   };
 }
@@ -572,6 +578,27 @@ describe('AdminService ledger and kyc queries', () => {
     await harness.service.listUsers({ page: 1, pageSize: 20 });
 
     expect(harness.search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdminService.updateUserRole', () => {
+  it('cuts off access tokens carrying the old role so the next refresh picks up the new one', async () => {
+    const harness = buildHarness();
+
+    await harness.service.updateUserRole(ADMIN_ID, 'user-1', { role: 'STAFF', reason: 'Hired' });
+
+    expect(harness.updateRole).toHaveBeenCalledWith('user-1', 'STAFF');
+    expect(harness.cutOffAccessTokens).toHaveBeenCalledWith('user-1');
+    expect(harness.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('leaves sessions alone when the role does not actually change', async () => {
+    const harness = buildHarness();
+    harness.updateRole.mockResolvedValue({ before: 'STAFF', after: 'STAFF' });
+
+    await harness.service.updateUserRole(ADMIN_ID, 'user-1', { role: 'STAFF', reason: 'No-op' });
+
+    expect(harness.cutOffAccessTokens).not.toHaveBeenCalled();
   });
 });
 
@@ -916,141 +943,92 @@ describe('AdminService.updatePricing', () => {
   });
 });
 
-describe('AdminService.getMonthlyRevenue', () => {
-  it('queries monthly revenue with correct interval calculation', async () => {
-    const harness = buildHarness();
-    const mockQueryBuilder = {
+describe('AdminService revenue reporting', () => {
+  const buildQueryBuilder = (raw: unknown) => {
+    const qb = {
       innerJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
       groupBy: jest.fn().mockReturnThis(),
       addGroupBy: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
-      getRawMany: jest.fn().mockResolvedValue([
-        {
-          month: '2024-01',
-          revenueAmount: '50000',
-          revenueCurrency: 'NGN',
-          transactionCount: '10',
-        },
-        {
-          month: '2024-02',
-          revenueAmount: '75000',
-          revenueCurrency: 'NGN',
-          transactionCount: '15',
-        },
-      ]),
+      getRawMany: jest.fn().mockResolvedValue(raw),
     };
+    return qb;
+  };
 
+  const withQueryBuilder = (raw: unknown) => {
+    const harness = buildHarness();
+    const qb = buildQueryBuilder(raw);
     const ledgerEntries = (harness.service as any).ledgerEntries;
-    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+    ledgerEntries.createQueryBuilder.mockReturnValue(qb);
+    return { harness, qb };
+  };
 
-    const result = await harness.service.getMonthlyRevenue(6);
+  it('reads rental and accessory revenue accounts, netting reversals against credits', async () => {
+    const { harness, qb } = withQueryBuilder([]);
 
-    // Verify the query was built correctly
-    expect(ledgerEntries.createQueryBuilder).toHaveBeenCalledWith('entry');
-    expect(mockQueryBuilder.innerJoin).toHaveBeenCalledWith('entry.account', 'account');
-    expect(mockQueryBuilder.where).toHaveBeenCalledWith('account.type = :type', {
-      type: 'RENTAL_REVENUE',
+    await harness.service.getMonthlyRevenue(6);
+
+    expect(qb.innerJoin).toHaveBeenCalledWith('entry.account', 'account');
+    expect(qb.where).toHaveBeenCalledWith('account.type IN (:...revenueTypes)', {
+      revenueTypes: ['RENTAL_REVENUE', 'ACCESSORY_REVENUE'],
     });
-    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith('entry.direction = :direction', {
-      direction: 'CREDIT',
-    });
-    // The fix: verify that the interval is calculated with template literal, not parameterized
-    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-      expect.stringContaining("interval '6 months'"),
-    );
-
-    // Verify the result is properly transformed
-    expect(result).toEqual([
-      {
-        month: '2024-01',
-        revenueAmount: 50000,
-        revenueCurrency: 'NGN',
-        transactionCount: 10,
-      },
-      {
-        month: '2024-02',
-        revenueAmount: 75000,
-        revenueCurrency: 'NGN',
-        transactionCount: 15,
-      },
-    ]);
+    expect(qb.setParameter).toHaveBeenCalledWith('credit', 'CREDIT');
+    expect(qb.addSelect).toHaveBeenCalledWith(expect.stringContaining('ELSE -CAST(entry.amount AS BIGINT)'), 'revenueAmount');
   });
 
-  it('defaults to 12 months when no parameter provided', async () => {
-    const harness = buildHarness();
-    const mockQueryBuilder = {
-      innerJoin: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      groupBy: jest.fn().mockReturnThis(),
-      addGroupBy: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      getRawMany: jest.fn().mockResolvedValue([]),
-    };
+  it('binds the month window as a parameter instead of splicing it into SQL', async () => {
+    const { harness, qb } = withQueryBuilder([]);
 
-    const ledgerEntries = (harness.service as any).ledgerEntries;
-    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+    await harness.service.getMonthlyRevenue(6);
+
+    expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('make_interval(months => :months)'), { months: 6 });
+    for (const [sql] of qb.andWhere.mock.calls as [string][]) {
+      expect(sql).not.toContain('6 months');
+    }
+  });
+
+  it('defaults to a 12 month window', async () => {
+    const { harness, qb } = withQueryBuilder([]);
 
     await harness.service.getMonthlyRevenue();
 
-    // Verify default 12 months is used
-    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-      expect.stringContaining("interval '12 months'"),
-    );
+    expect(qb.andWhere).toHaveBeenCalledWith(expect.any(String), { months: 12 });
   });
 
-  it('handles single month correctly', async () => {
-    const harness = buildHarness();
-    const mockQueryBuilder = {
-      innerJoin: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      groupBy: jest.fn().mockReturnThis(),
-      addGroupBy: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      getRawMany: jest.fn().mockResolvedValue([]),
-    };
+  it('converts raw rows into numbers', async () => {
+    const { harness } = withQueryBuilder([
+      { month: '2024-02', revenueAmount: '75000', revenueCurrency: 'NGN', transactionCount: '15' },
+    ]);
 
-    const ledgerEntries = (harness.service as any).ledgerEntries;
-    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
-
-    await harness.service.getMonthlyRevenue(1);
-
-    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-      expect.stringContaining("interval '1 months'"),
-    );
+    await expect(harness.service.getMonthlyRevenue(3)).resolves.toEqual([
+      { month: '2024-02', revenueAmount: 75000, revenueCurrency: 'NGN', transactionCount: 15 },
+    ]);
   });
 
-  it('handles large month values within bounds correctly', async () => {
-    const harness = buildHarness();
-    const mockQueryBuilder = {
-      innerJoin: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      groupBy: jest.fn().mockReturnThis(),
-      addGroupBy: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      getRawMany: jest.fn().mockResolvedValue([]),
-    };
+  it('splits revenue into rentals and accessories with percentages', async () => {
+    const { harness } = withQueryBuilder([
+      { type: 'RENTAL_REVENUE', amount: '75000' },
+      { type: 'ACCESSORY_REVENUE', amount: '25000' },
+    ]);
 
-    const ledgerEntries = (harness.service as any).ledgerEntries;
-    ledgerEntries.createQueryBuilder.mockReturnValue(mockQueryBuilder);
+    await expect(harness.service.getRevenueByType()).resolves.toEqual([
+      { type: 'Rentals', amount: 75000, currency: 'NGN', percentage: 75 },
+      { type: 'Accessories', amount: 25000, currency: 'NGN', percentage: 25 },
+    ]);
+  });
 
-    await harness.service.getMonthlyRevenue(120);
+  it('reports zero percentages when there is no revenue yet', async () => {
+    const { harness } = withQueryBuilder([]);
 
-    expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-      expect.stringContaining("interval '120 months'"),
-    );
+    await expect(harness.service.getRevenueByType()).resolves.toEqual([
+      { type: 'Rentals', amount: 0, currency: 'NGN', percentage: 0 },
+      { type: 'Accessories', amount: 0, currency: 'NGN', percentage: 0 },
+    ]);
   });
 });
 

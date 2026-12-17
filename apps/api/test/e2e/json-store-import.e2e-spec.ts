@@ -2,17 +2,17 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
-import { RefreshToken } from '../../src/database/entities/refresh-token.entity';
-import { User } from '../../src/database/entities/user.entity';
+import { RefreshToken } from '../../src/platform/database/entities/refresh-token.entity';
+import { User } from '../../src/platform/database/entities/user.entity';
 import {
   REFRESH_TOKENS_COLLECTION,
   USERS_COLLECTION,
-} from '../../src/database/json-store/collections';
-import { importJsonStore } from '../../src/database/json-store/import-json-store';
-import { JsonDatabase } from '../../src/database/json-store/json-database';
-import { JsonRepository } from '../../src/database/json-store/json-repository';
-import { UserRole } from '../../src/users/entities/user-role.enum';
-import { KycTier } from '../../src/kyc/entities/kyc-tier.enum';
+} from '../../src/platform/database/json-store/collections';
+import { importJsonStore } from '../../src/platform/database/json-store/import-json-store';
+import { JsonDatabase } from '../../src/platform/database/json-store/json-database';
+import { JsonRepository } from '../../src/platform/database/json-store/json-repository';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
 
 describe('JSON store import into PostgreSQL (e2e)', () => {
   let dataSource: DataSource;
@@ -24,7 +24,7 @@ describe('JSON store import into PostgreSQL (e2e)', () => {
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,
-      entities: [`${__dirname}/../../src/database/entities/**/*.entity.ts`],
+      entities: [`${__dirname}/../../src/**/database/entities/*.entity.ts`],
       synchronize: false,
     });
     await dataSource.initialize();

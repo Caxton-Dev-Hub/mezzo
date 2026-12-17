@@ -16,39 +16,39 @@ import {
   UpdateUserStatusResult,
   UpdateVerificationEnabledDto,
 } from '@mezzo/shared-types';
-import { EscrowService } from '../escrow/escrow.service';
-import { SettlementService } from '../escrow/settlement.service';
-import { EscrowState } from '../escrow/entities/escrow-state.enum';
-import { PayoutService } from '../payments/payout.service';
-import { PaymentsService } from '../payments/payments.service';
-import { ProviderFloatReport, ProviderFloatService } from '../payments/provider-float.service';
-import { PayoutStatus } from '../payments/entities/payout-status.enum';
-import { PaymentIntentStatus } from '../payments/entities/payment-intent-status.enum';
-import { SettingsService } from '../settings/settings.service';
-import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../settings/platform-flag-key';
+import { EscrowService } from '../escrow/escrow/escrow.service';
+import { SettlementService } from '../escrow/escrow/settlement.service';
+import { EscrowState } from '../escrow/escrow/entities/escrow-state.enum';
+import { PayoutService } from '../platform/payments/payout.service';
+import { PaymentsService } from '../platform/payments/payments.service';
+import { ProviderFloatReport, ProviderFloatService } from '../platform/payments/provider-float.service';
+import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
+import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
+import { SettingsService } from '../platform/settings/settings.service';
+import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../platform/settings/platform-flag-key';
 import { computeRiskItems } from './escrow-risk';
-import { DisputeService } from '../disputes/dispute.service';
-import { DisputeState } from '../disputes/entities/dispute-state.enum';
-import { ArbitrationService } from '../arbitration/arbitration.service';
-import { LedgerService, PostingLine } from '../ledger/ledger.service';
-import { ReconciliationService, ReconciliationReport } from '../ledger/reconciliation.service';
-import { EntryDirection } from '../ledger/entities/entry-direction.enum';
-import { LedgerAccountType } from '../ledger/entities/ledger-account-type.enum';
-import { Money } from '../common/money/money';
-import { treasuryRef, userWalletRef } from '../ledger/account-refs';
-import { KycService } from '../kyc/kyc.service';
-import { KycTier } from '../kyc/entities/kyc-tier.enum';
-import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
-import { UsersService } from '../users/users.service';
-import { UserRole } from '../users/entities/user-role.enum';
-import { UserStatus } from '../users/entities/user-status.enum';
-import { WaitlistService } from '../waitlist/waitlist.service';
-import { ChatService } from '../chat/chat.service';
-import { TokenService } from '../auth/token.service';
-import { AuditService } from '../audit/audit.service';
-import { RequestContextService } from '../common/context/request-context';
-import { AuthenticatedUser } from '../common/types/authenticated-user';
-import { toArbitrationRecordResponse } from '../arbitration/dto/arbitration-response';
+import { DisputeService } from '../escrow/disputes/dispute.service';
+import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
+import { ArbitrationService } from '../escrow/arbitration/arbitration.service';
+import { LedgerService, PostingLine } from '../platform/ledger/ledger.service';
+import { ReconciliationService, ReconciliationReport } from '../platform/ledger/reconciliation.service';
+import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum';
+import { LedgerAccountType } from '../platform/ledger/entities/ledger-account-type.enum';
+import { Money } from '../platform/common/money/money';
+import { treasuryRef, userWalletRef } from '../platform/ledger/account-refs';
+import { KycService } from '../platform/identity/kyc/kyc.service';
+import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
+import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { UsersService } from '../platform/identity/users/users.service';
+import { UserRole } from '../platform/identity/users/entities/user-role.enum';
+import { UserStatus } from '../platform/identity/users/entities/user-status.enum';
+import { WaitlistService } from '../escrow/waitlist/waitlist.service';
+import { ChatService } from '../escrow/chat/chat.service';
+import { TokenService } from '../platform/identity/auth/token.service';
+import { AuditService } from '../platform/audit/audit.service';
+import { RequestContextService } from '../platform/common/context/request-context';
+import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
+import { toArbitrationRecordResponse } from '../escrow/arbitration/dto/arbitration-response';
 import {
   AdminDisputeSummaryResponse,
   AdminEscrowResponse,
@@ -77,18 +77,23 @@ import {
   UpdateWhatsappTransactionalEnabledDto,
 } from './dto/admin.schemas';
 import { ReviewKycVerificationDto } from '@mezzo/shared-types';
-import { User } from '../database/entities/user.entity';
-import { Rental, RentalStatus } from '../database/entities/rental.entity';
-import { RentalPricing } from '../database/entities/rental-pricing.entity';
-import { AccessorySale } from '../database/entities/accessory-sale.entity';
-import { LedgerEntry } from '../database/entities/ledger-entry.entity';
-import { LedgerPosting } from '../database/entities/ledger-posting.entity';
-import { Powerbank } from '../database/entities/powerbank.entity';
-import { ShopsService } from '../shops/shops.service';
-import { PricingService } from '../rentals/pricing.service';
-import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
+import { User } from '../platform/database/entities/user.entity';
+import { Rental, RentalStatus } from '../charge/database/entities/rental.entity';
+import { RentalPricing } from '../charge/database/entities/rental-pricing.entity';
+import { AccessorySale } from '../charge/database/entities/accessory-sale.entity';
+import { LedgerEntry } from '../platform/database/entities/ledger-entry.entity';
+import { LedgerPosting } from '../platform/database/entities/ledger-posting.entity';
+import { Powerbank } from '../charge/database/entities/powerbank.entity';
+import { ShopsService } from '../charge/shops/shops.service';
+import { PricingService } from '../charge/rentals/pricing.service';
+import { VerificationSubmissionStatus } from '../charge/database/entities/verification-submission.entity';
 
 export type { AdminDisputePacketResponse };
+
+const REVENUE_ACCOUNT_TYPES = [LedgerAccountType.RENTAL_REVENUE, LedgerAccountType.ACCESSORY_REVENUE];
+const NET_REVENUE_SQL =
+  'COALESCE(SUM(CASE WHEN entry.direction = :credit THEN CAST(entry.amount AS BIGINT) ELSE -CAST(entry.amount AS BIGINT) END), 0)';
+const SALES_COUNT_SQL = 'COUNT(*) FILTER (WHERE entry.direction = :credit)';
 
 @Injectable()
 export class AdminService {
@@ -329,6 +334,10 @@ export class AdminService {
   ): Promise<UpdateUserRoleResult> {
     const correlationId = this.requestContext.correlationId();
     const { before, after } = await this.usersService.updateRole(userId, dto.role as UserRole);
+
+    if (before !== after) {
+      await this.tokenService.cutOffAccessTokens(userId);
+    }
 
     await this.auditService.record({
       actorId,
@@ -767,36 +776,15 @@ export class AdminService {
       totalTransactionsCount,
       totalPowerbanksCount,
     ] = await Promise.all([
-      // Total revenue all time from rental revenue accounts
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-        .getRawOne(),
-      
-      // Monthly revenue (current month)
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-        .andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)')
-        .getRawOne(),
-      
-      // Daily revenue (today)
-      this.ledgerEntries
-        .createQueryBuilder('entry')
-        .innerJoin('entry.account', 'account')
-        .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-        .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-        .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
+      this.revenueQuery().select(NET_REVENUE_SQL, 'total').getRawOne<{ total: string }>(),
+      this.revenueQuery()
+        .select(NET_REVENUE_SQL, 'total')
+        .andWhere("entry.created_at >= date_trunc('month', CURRENT_DATE)")
+        .getRawOne<{ total: string }>(),
+      this.revenueQuery()
+        .select(NET_REVENUE_SQL, 'total')
         .andWhere('entry.created_at >= CURRENT_DATE')
-        .getRawOne(),
-      
-      // Active rentals count
+        .getRawOne<{ total: string }>(),
       this.rentals.count({ where: { status: RentalStatus.ACTIVE } }),
       
       // Total users count
@@ -809,9 +797,9 @@ export class AdminService {
       this.powerbanks.count(),
     ]);
 
-    const totalRevenue = Number(totalRevenueResult.total);
-    const monthlyRevenue = Number(monthlyRevenueResult.total);
-    const dailyRevenue = Number(dailyRevenueResult.total);
+    const totalRevenue = Number(totalRevenueResult?.total ?? 0);
+    const monthlyRevenue = Number(monthlyRevenueResult?.total ?? 0);
+    const dailyRevenue = Number(dailyRevenueResult?.total ?? 0);
     const averageTransactionValue = totalTransactionsCount > 0 ? Math.round(totalRevenue / totalTransactionsCount) : 0;
 
     return {
@@ -827,20 +815,18 @@ export class AdminService {
   }
 
   async getMonthlyRevenue(months = 12) {
-    const result = await this.ledgerEntries
-      .createQueryBuilder('entry')
-      .innerJoin('entry.account', 'account')
-      .select('TO_CHAR(entry.created_at, \'YYYY-MM\')', 'month')
-      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+    const result = await this.revenueQuery()
+      .select("TO_CHAR(entry.created_at, 'YYYY-MM')", 'month')
+      .addSelect(NET_REVENUE_SQL, 'revenueAmount')
       .addSelect('entry.currency', 'revenueCurrency')
-      .addSelect('COUNT(*)', 'transactionCount')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-      .andWhere(`entry.created_at >= date_trunc('month', CURRENT_DATE - interval '${months} months')`)
-      .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM\')')
+      .addSelect(SALES_COUNT_SQL, 'transactionCount')
+      .andWhere("entry.created_at >= date_trunc('month', CURRENT_DATE - make_interval(months => :months))", {
+        months,
+      })
+      .groupBy("TO_CHAR(entry.created_at, 'YYYY-MM')")
       .addGroupBy('entry.currency')
       .orderBy('month', 'DESC')
-      .getRawMany();
+      .getRawMany<{ month: string; revenueAmount: string; revenueCurrency: string; transactionCount: string }>();
 
     return result.map((row) => ({
       month: row.month,
@@ -851,15 +837,11 @@ export class AdminService {
   }
 
   async getDailyRevenue(currentMonthOnly = true) {
-    const query = this.ledgerEntries
-      .createQueryBuilder('entry')
-      .innerJoin('entry.account', 'account')
-      .select('TO_CHAR(entry.created_at, \'YYYY-MM-DD\')', 'date')
-      .addSelect('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'revenueAmount')
+    const query = this.revenueQuery()
+      .select("TO_CHAR(entry.created_at, 'YYYY-MM-DD')", 'date')
+      .addSelect(NET_REVENUE_SQL, 'revenueAmount')
       .addSelect('entry.currency', 'revenueCurrency')
-      .addSelect('COUNT(*)', 'transactionCount')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT });
+      .addSelect(SALES_COUNT_SQL, 'transactionCount');
 
     if (currentMonthOnly) {
       query.andWhere('entry.created_at >= date_trunc(\'month\', CURRENT_DATE)');
@@ -889,13 +871,13 @@ export class AdminService {
         'entry.amount',
         'entry.currency',
         'entry.direction',
-        'entry.created_at',
+        'entry.createdAt',
         'account.ref',
         'account.type',
         'user.id',
         'user.email',
       ])
-      .orderBy('entry.created_at', 'DESC')
+      .orderBy('entry.createdAt', 'DESC')
       .limit(limit)
       .getRawMany();
 
@@ -912,26 +894,32 @@ export class AdminService {
   }
 
   async getRevenueByType() {
-    // Get total revenue for percentage calculation
-    const totalResult = await this.ledgerEntries
+    const rows = await this.revenueQuery()
+      .select('account.type', 'type')
+      .addSelect(NET_REVENUE_SQL, 'amount')
+      .groupBy('account.type')
+      .getRawMany<{ type: LedgerAccountType; amount: string }>();
+
+    const amountFor = (type: LedgerAccountType) => Number(rows.find((row) => row.type === type)?.amount ?? 0);
+    const breakdown = [
+      { type: 'Rentals', amount: amountFor(LedgerAccountType.RENTAL_REVENUE) },
+      { type: 'Accessories', amount: amountFor(LedgerAccountType.ACCESSORY_REVENUE) },
+    ];
+    const total = breakdown.reduce((sum, entry) => sum + entry.amount, 0);
+
+    return breakdown.map((entry) => ({
+      ...entry,
+      currency: 'NGN',
+      percentage: total > 0 ? Math.round((entry.amount / total) * 100) : 0,
+    }));
+  }
+
+  private revenueQuery() {
+    return this.ledgerEntries
       .createQueryBuilder('entry')
       .innerJoin('entry.account', 'account')
-      .select('COALESCE(SUM(CAST(entry.amount AS BIGINT)), 0)', 'total')
-      .where('account.type = :type', { type: LedgerAccountType.RENTAL_REVENUE })
-      .andWhere('entry.direction = :direction', { direction: EntryDirection.CREDIT })
-      .getRawOne();
-
-    const total = Number(totalResult.total);
-
-    // For now, return rental revenue as 100% (can be expanded to include base charges, overages, replacements)
-    return [
-      {
-        type: 'Rental Revenue',
-        amount: total,
-        currency: 'NGN',
-        percentage: 100,
-      },
-    ];
+      .where('account.type IN (:...revenueTypes)', { revenueTypes: REVENUE_ACCOUNT_TYPES })
+      .setParameter('credit', EntryDirection.CREDIT);
   }
 
   async creditUserAccount(adminId: string, userId: string, amountKobo: number, reason: string) {

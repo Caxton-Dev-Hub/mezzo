@@ -1,216 +1,210 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PowerbankStatus } from '@mezzo/shared-types';
+import { BatteryCharging, ScanSearch, Wrench, XOctagon, Hourglass, CircleCheck } from 'lucide-react';
+import { PowerbankStatusBadge } from './powerbank-status-badge';
+import { Alert } from './ui/alert';
+import { Button } from './ui/button';
+import { Card, CardBody } from './ui/card';
+import { EmptyState } from './ui/empty-state';
+import { Modal } from './ui/modal';
+import { Skeleton } from './ui/skeleton';
+import { toast } from './ui/toast';
+import { queryKeys, useShopDirectory } from '@/hooks/queries';
 import {
   getPowerbank,
-  markPowerbankAvailable,
-  markPowerbankMaintenance,
-  markPowerbankLost,
-  markPowerbankUnreturned,
-  PowerbankDto,
+  getPowerbanks,
+  setPowerbankStatus,
+  type PowerbankAction,
+  type PowerbankDto,
 } from '@/lib/api-client';
+import type { ScanCode } from '@/lib/scan-code';
+import { errorMessage, formatDateTime, titleCase } from '@/lib/utils';
 
-interface PowerbankScannerPanelProps {
-  initialPowerbankId?: string;
+const ACTIONS: Array<{
+  action: PowerbankAction;
+  target: PowerbankStatus;
+  label: string;
+  icon: typeof Wrench;
+  danger: boolean;
+}> = [
+  { action: 'available', target: PowerbankStatus.AVAILABLE, label: 'Available', icon: CircleCheck, danger: false },
+  { action: 'maintenance', target: PowerbankStatus.MAINTENANCE, label: 'Maintenance', icon: Wrench, danger: false },
+  { action: 'unreturned', target: PowerbankStatus.UNRETURNED, label: 'Unreturned', icon: Hourglass, danger: true },
+  { action: 'lost', target: PowerbankStatus.LOST, label: 'Lost', icon: XOctagon, danger: true },
+];
+
+async function resolve(code: ScanCode): Promise<PowerbankDto[]> {
+  if (code.kind === 'id') {
+    return [await getPowerbank(code.id)];
+  }
+  const { items } = await getPowerbanks();
+  return items.filter((item) => item.number === code.number && (!code.shopId || item.shopId === code.shopId));
 }
 
-type StatusAction = 'AVAILABLE' | 'MAINTENANCE' | 'LOST' | 'UNRETURNED';
+export function PowerbankScannerPanel({ code }: { code: ScanCode | null }) {
+  const queryClient = useQueryClient();
+  const { shopName } = useShopDirectory();
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<(typeof ACTIONS)[number] | null>(null);
 
-export function PowerbankScannerPanel({ initialPowerbankId }: PowerbankScannerPanelProps) {
-  const [powerbankId, setPowerbankId] = useState(initialPowerbankId || '');
-  const [powerbank, setPowerbank] = useState<PowerbankDto | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [updatingStatus, setUpdatingStatus] = useState<StatusAction | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const lookup = useQuery({
+    queryKey: ['powerbanks', 'scan', code],
+    queryFn: () => resolve(code as ScanCode),
+    enabled: code !== null,
+  });
 
-  const fetchPowerbank = async (id: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      setSuccess(null);
-      const data = await getPowerbank(id);
-      setPowerbank(data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to fetch powerbank';
-      setError(message);
-      setPowerbank(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const mutation = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: PowerbankAction }) => setPowerbankStatus(id, action),
+    onSuccess: async (updated) => {
+      toast.success(`Powerbank #${updated.number} is now ${titleCase(updated.status).toLowerCase()}`);
+      setConfirming(null);
+      queryClient.setQueryData<PowerbankDto[]>(['powerbanks', 'scan', code], (current) =>
+        current?.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      await queryClient.invalidateQueries({ queryKey: queryKeys.powerbanks });
+    },
+    onError: (error) => toast.error(errorMessage(error, 'Could not update the powerbank')),
+  });
 
-  const handleStatusChange = async (status: StatusAction) => {
-    if (!powerbank) return;
+  if (!code) {
+    return (
+      <Card className="h-full">
+        <EmptyState
+          className="h-full justify-center"
+          icon={<ScanSearch className="h-6 w-6" />}
+          title="Scan a powerbank"
+          description="Point the camera at a powerbank's QR code, or type its number, to see and change its status."
+        />
+      </Card>
+    );
+  }
 
-    try {
-      setUpdatingStatus(status);
-      setError(null);
-      setSuccess(null);
+  if (lookup.isLoading) {
+    return (
+      <Card>
+        <CardBody className="space-y-4" role="status" aria-label="Loading powerbank">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-12 w-12 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {ACTIONS.map((item) => (
+              <Skeleton key={item.action} className="h-11 rounded-xl" />
+            ))}
+          </div>
+        </CardBody>
+      </Card>
+    );
+  }
 
-      let updated: PowerbankDto;
-      switch (status) {
-        case 'AVAILABLE':
-          updated = await markPowerbankAvailable(powerbank.id);
-          break;
-        case 'MAINTENANCE':
-          updated = await markPowerbankMaintenance(powerbank.id);
-          break;
-        case 'LOST':
-          updated = await markPowerbankLost(powerbank.id);
-          break;
-        case 'UNRETURNED':
-          updated = await markPowerbankUnreturned(powerbank.id);
-          break;
-      }
+  const matches = lookup.data ?? [];
+  const powerbank = matches.length === 1 ? matches[0] : matches.find((item) => item.id === chosenId);
 
-      setPowerbank(updated);
-      setSuccess(`Powerbank marked as ${status}`);
+  if (lookup.isError || matches.length === 0) {
+    return (
+      <Alert tone="danger" title="Powerbank not found">
+        {lookup.isError ? errorMessage(lookup.error, 'The lookup failed.') : 'No powerbank matches that code in your shops.'}
+      </Alert>
+    );
+  }
 
-      // Clear success message after 3 seconds
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update status';
-      setError(message);
-    } finally {
-      setUpdatingStatus(null);
-    }
-  };
-
-  const handleManualSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (powerbankId.trim()) {
-      await fetchPowerbank(powerbankId);
-    }
-  };
-
-  const statusColors: Record<string, string> = {
-    AVAILABLE: 'bg-green-500/10 text-green-700 border-green-500/30',
-    RENTED: 'bg-blue-500/10 text-blue-700 border-blue-500/30',
-    OVERDUE: 'bg-orange-500/10 text-orange-700 border-orange-500/30',
-    MAINTENANCE: 'bg-yellow-500/10 text-yellow-700 border-yellow-500/30',
-    LOST: 'bg-red-500/10 text-red-700 border-red-500/30',
-    UNRETURNED: 'bg-red-500/10 text-red-700 border-red-500/30',
-  };
+  if (!powerbank) {
+    return (
+      <Card>
+        <CardBody>
+          <p className="font-medium">Several shops have powerbank #{matches[0].number}</p>
+          <p className="mt-1 text-sm text-fog">Pick the shop this one belongs to.</p>
+          <div className="mt-4 space-y-2">
+            {matches.map((item) => (
+              <Button key={item.id} variant="secondary" className="w-full justify-between" onClick={() => setChosenId(item.id)}>
+                {shopName(item.shopId)}
+                <PowerbankStatusBadge status={item.status} />
+              </Button>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
+    );
+  }
 
   return (
-    <div className="bg-surface rounded-xl p-6 shadow-card">
-      <form onSubmit={handleManualSearch} className="mb-8">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={powerbankId}
-            onChange={(e) => setPowerbankId(e.target.value)}
-            placeholder="Enter powerbank ID or scan QR code..."
-            className="flex-1 px-4 py-3 bg-ink border border-line rounded-lg text-white placeholder-fog focus:outline-none focus:border-mint transition-colors"
-          />
-          <button
-            type="submit"
-            disabled={loading || !powerbankId.trim()}
-            className="px-6 py-3 bg-mint text-white rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
-          >
-            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Search'}
-          </button>
+    <Card className="animate-rise-in">
+      <CardBody>
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-mint/10 text-mint">
+            <BatteryCharging className="h-6 w-6" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-3xl">#{powerbank.number}</p>
+            <p className="text-sm text-fog">{shopName(powerbank.shopId)}</p>
+          </div>
+          <PowerbankStatusBadge status={powerbank.status} />
         </div>
-      </form>
 
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 mb-6 flex gap-3">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+        <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-surface-2 p-4 text-sm">
           <div>
-            <p className="text-sm text-red-600 font-medium">Error</p>
-            <p className="text-sm text-red-600">{error}</p>
+            <dt className="text-xs uppercase tracking-wider text-mute">Last updated</dt>
+            <dd className="mt-0.5">{formatDateTime(powerbank.updatedAt)}</dd>
           </div>
-        </div>
-      )}
-
-      {success && (
-        <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-4 mb-6 flex gap-3">
-          <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-green-600 font-medium">{success}</p>
-        </div>
-      )}
-
-      {loading && (
-        <div className="text-center py-12">
-          <Loader2 className="w-8 h-8 animate-spin text-mint mx-auto mb-4" />
-          <p className="text-fog">Loading powerbank details...</p>
-        </div>
-      )}
-
-      {powerbank && !loading && (
-        <div>
-          <div className="grid grid-cols-2 gap-4 mb-8 p-4 bg-ink rounded-lg">
-            <div>
-              <p className="text-xs uppercase tracking-wider text-mute mb-1">ID</p>
-              <p className="font-mono text-sm text-vellum break-all">{powerbank.id}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wider text-mute mb-1">Number</p>
-              <p className="font-display text-lg text-white">{powerbank.number}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wider text-mute mb-1">Shop ID</p>
-              <p className="font-mono text-sm text-vellum">{powerbank.shopId}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wider text-mute mb-1">Current Status</p>
-              <div
-                className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${
-                  statusColors[powerbank.status] || statusColors.AVAILABLE
-                }`}
-              >
-                {powerbank.status}
-              </div>
-            </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-mute">ID</dt>
+            <dd className="mt-0.5 truncate font-mono text-xs">{powerbank.id}</dd>
           </div>
+        </dl>
 
-          <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-mute mb-4">Update Status</p>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <button
-                onClick={() => handleStatusChange('AVAILABLE')}
-                disabled={updatingStatus !== null}
-                className="flex items-center justify-center gap-2 px-4 py-3 bg-green-500/10 text-green-400 border border-green-500/30 rounded-lg hover:bg-green-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
+        <p className="mb-2 mt-6 text-xs font-medium uppercase tracking-wider text-mute">Change status</p>
+        <div className="grid grid-cols-2 gap-2">
+          {ACTIONS.map((item) => {
+            const Icon = item.icon;
+            const current = powerbank.status === item.target;
+            return (
+              <Button
+                key={item.action}
+                variant={item.danger ? 'danger-soft' : 'secondary'}
+                disabled={current || mutation.isPending}
+                onClick={() =>
+                  item.danger ? setConfirming(item) : mutation.mutate({ id: powerbank.id, action: item.action })
+                }
+                loading={mutation.isPending && mutation.variables?.action === item.action && !item.danger}
               >
-                {updatingStatus === 'AVAILABLE' && <Loader2 className="w-4 h-4 animate-spin" />}
-                Available
-              </button>
-              <button
-                onClick={() => handleStatusChange('MAINTENANCE')}
-                disabled={updatingStatus !== null}
-                className="flex items-center justify-center gap-2 px-4 py-3 bg-yellow-500/10 text-yellow-400 border border-yellow-500/30 rounded-lg hover:bg-yellow-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
-              >
-                {updatingStatus === 'MAINTENANCE' && <Loader2 className="w-4 h-4 animate-spin" />}
-                Maintenance
-              </button>
-              <button
-                onClick={() => handleStatusChange('LOST')}
-                disabled={updatingStatus !== null}
-                className="flex items-center justify-center gap-2 px-4 py-3 bg-red-500/10 text-red-400 border border-red-500/30 rounded-lg hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
-              >
-                {updatingStatus === 'LOST' && <Loader2 className="w-4 h-4 animate-spin" />}
-                Lost
-              </button>
-              <button
-                onClick={() => handleStatusChange('UNRETURNED')}
-                disabled={updatingStatus !== null}
-                className="flex items-center justify-center gap-2 px-4 py-3 bg-red-500/10 text-red-400 border border-red-500/30 rounded-lg hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
-              >
-                {updatingStatus === 'UNRETURNED' && <Loader2 className="w-4 h-4 animate-spin" />}
-                Unreturned
-              </button>
-            </div>
-          </div>
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </Button>
+            );
+          })}
         </div>
-      )}
+      </CardBody>
 
-      {!powerbank && !loading && !error && (
-        <div className="text-center py-12 text-fog">
-          <p>Enter a powerbank ID or scan a QR code to get started</p>
-        </div>
-      )}
-    </div>
+      <Modal
+        open={confirming !== null}
+        onClose={() => setConfirming(null)}
+        dismissible={!mutation.isPending}
+        size="sm"
+        title={`Mark #${powerbank.number} as ${confirming?.label.toLowerCase() ?? ''}?`}
+        description="This takes the powerbank out of circulation until it is marked available again."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(null)} disabled={mutation.isPending}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={mutation.isPending}
+              onClick={() => confirming && mutation.mutate({ id: powerbank.id, action: confirming.action })}
+            >
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fog">You can reverse this later from the powerbank list.</p>
+      </Modal>
+    </Card>
   );
 }

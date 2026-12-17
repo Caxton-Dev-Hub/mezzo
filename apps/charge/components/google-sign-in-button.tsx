@@ -13,16 +13,22 @@ import {
 
 interface GoogleSignInButtonProps {
   redirectTo?: string;
+  referralCode?: string;
 }
 
-export function GoogleSignInButton({ redirectTo }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({ redirectTo, referralCode }: GoogleSignInButtonProps) {
   const router = useRouter();
   const mutation = useGoogleLogin();
   const containerRef = useRef<HTMLDivElement>(null);
+  const referralCodeRef = useRef(referralCode);
   const [unavailable, setUnavailable] = useState(false);
   const clientId = googleClientId();
 
   const mutate = mutation.mutate;
+
+  useEffect(() => {
+    referralCodeRef.current = referralCode;
+  }, [referralCode]);
 
   useEffect(() => {
     if (!clientId) {
@@ -52,7 +58,7 @@ export function GoogleSignInButton({ redirectTo }: GoogleSignInButtonProps) {
             }
 
             mutate(
-              { idToken: response.credential },
+              { idToken: response.credential, referralCode: referralCodeRef.current },
               { onSuccess: () => router.push(redirectTo || '/dashboard') },
             );
           },

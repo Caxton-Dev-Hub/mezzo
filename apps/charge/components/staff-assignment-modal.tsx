@@ -2,162 +2,102 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
-import { assignStaffToShop, getUsers } from '@/lib/api-client';
+import { UserPlus } from 'lucide-react';
+import { Alert } from './ui/alert';
+import { Button, ButtonLink } from './ui/button';
+import { Modal } from './ui/modal';
+import { SkeletonRows } from './ui/skeleton';
+import { toast } from './ui/toast';
+import { queryKeys } from '@/hooks/queries';
+import { assignStaffToShop, getUsers, type ShopResponse } from '@/lib/api-client';
+import { cn, errorMessage } from '@/lib/utils';
 
 interface StaffAssignmentModalProps {
-  isOpen: boolean;
-  shopId: string;
-  shopName: string;
+  shop: ShopResponse;
+  assignedUserIds: string[];
   onClose: () => void;
 }
 
-export function StaffAssignmentModal({ isOpen, shopId, shopName, onClose }: StaffAssignmentModalProps) {
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [error, setError] = useState('');
+export function StaffAssignmentModal({ shop, assignedUserIds, onClose }: StaffAssignmentModalProps) {
   const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<string | null>(null);
+  const users = useQuery({ queryKey: [...queryKeys.users, 'STAFF'], queryFn: () => getUsers('STAFF') });
 
-  const { data: users, isLoading } = useQuery({
-    queryKey: ['users-for-assignment'],
-    queryFn: getUsers,
-    enabled: isOpen,
-  });
-
-  const assignMutation = useMutation({
-    mutationFn: () => assignStaffToShop(shopId, selectedUserId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['shops'] });
-      queryClient.invalidateQueries({ queryKey: ['shop-staff', shopId] });
-      setSelectedUserId('');
-      setError('');
+  const mutation = useMutation({
+    mutationFn: (userId: string) => assignStaffToShop(shop.id, userId),
+    onSuccess: async (assignment) => {
+      toast.success(`${assignment.userEmail} now works at ${shop.name}`);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.shopStaff(shop.id) });
       onClose();
     },
-    onError: (err: Error) => {
-      setError(err.message || 'Failed to assign staff');
-    },
+    onError: (error) => toast.error(errorMessage(error, 'Could not assign staff')),
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    if (!selectedUserId) {
-      setError('Please select a staff member');
-      return;
-    }
-
-    assignMutation.mutate();
-  };
-
-  // Filter for verified users (non-admin) that can be assigned to shops
-  // Backend may require emailVerified=true to prevent assignment of unverified users
-  const availableUsers = users?.filter((u) => u.role !== 'ADMIN' && u.emailVerified) || [];
-
-  if (!isOpen) return null;
+  const candidates = (users.data ?? []).filter(
+    (user) => user.status === 'ACTIVE' && user.emailVerified && !assignedUserIds.includes(user.id),
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-surface rounded-2xl shadow-float max-w-md w-full mx-4 overflow-hidden">
-        <div className="flex items-center justify-between p-6 border-b border-line">
-          <h2 className="text-2xl font-display">Assign Staff</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-ink rounded-lg transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6">
-          <div className="mb-4">
-            <p className="text-sm text-fog mb-4">
-              Assign staff member to: <span className="font-medium text-vellum">{shopName}</span>
-            </p>
-          </div>
-
-          <div className="mb-6">
-            <label htmlFor="user-select" className="block text-sm font-medium mb-2">
-              Select Staff Member
-            </label>
-            <div className="space-y-2">
-              {isLoading ? (
-                <div className="text-sm text-fog">Loading users...</div>
-              ) : (
-                <select
-                  id="user-select"
-                  value={selectedUserId}
-                  onChange={(e) => {
-                    setSelectedUserId(e.target.value);
-                    setError('');
-                  }}
-                  disabled={isLoading || assignMutation.isPending}
-                  className="w-full px-4 py-3 bg-ink border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-mint focus:border-transparent"
-                >
-                  <option value="">Choose a user...</option>
-                  {availableUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.email} ({user.role})
-                    </option>
-                  ))}
-                </select>
-              )}
-              {selectedUserId && availableUsers.length > 0 && (
-                <div className="flex items-center gap-3 p-3 bg-ink rounded-lg border border-line">
-                  {availableUsers.find((u) => u.id === selectedUserId)?.avatarUrl ? (
-                    <img
-                      src={availableUsers.find((u) => u.id === selectedUserId)!.avatarUrl!}
-                      alt="Profile"
-                      className="w-10 h-10 rounded-full object-cover border-2 border-line"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-mint/20 flex items-center justify-center text-mint font-medium text-sm">
-                      {availableUsers
-                        .find((u) => u.id === selectedUserId)
-                        ?.email[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="font-medium text-vellum truncate">
-                      {availableUsers.find((u) => u.id === selectedUserId)?.email}
-                    </div>
-                    <div className="text-sm text-fog">
-                      {availableUsers.find((u) => u.id === selectedUserId)?.role}
-                    </div>
-                  </div>
-                </div>
-              )}
-              {availableUsers.length === 0 && !isLoading && (
-                <p className="text-sm text-seller mt-2">No users available to assign</p>
-              )}
-            </div>
-          </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-seller/10 border border-seller/20 rounded-lg text-sm text-seller">
-              {error}
-            </div>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-6 py-3 border border-line rounded-lg hover:bg-ink transition-colors font-medium"
-              disabled={assignMutation.isPending}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!selectedUserId || assignMutation.isPending}
-              className="flex-1 px-6 py-3 bg-mint text-white rounded-lg hover:bg-mint-deep transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {assignMutation.isPending ? 'Assigning...' : 'Assign'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal
+      open
+      onClose={onClose}
+      dismissible={!mutation.isPending}
+      icon={<UserPlus className="h-5 w-5" />}
+      title={`Assign staff to ${shop.name}`}
+      description="Only verified users with the Staff role can be assigned."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button disabled={!selected} loading={mutation.isPending} onClick={() => selected && mutation.mutate(selected)}>
+            Assign
+          </Button>
+        </>
+      }
+    >
+      {users.isLoading ? (
+        <SkeletonRows rows={3} />
+      ) : users.isError ? (
+        <Alert tone="danger">{errorMessage(users.error, 'Could not load users.')}</Alert>
+      ) : candidates.length === 0 ? (
+        <Alert
+          tone="info"
+          title="No staff available"
+          action={
+            <ButtonLink href="/admin/users" size="sm" variant="secondary">
+              Manage users
+            </ButtonLink>
+          }
+        >
+          Give someone the Staff role on the Users page first, then assign them here.
+        </Alert>
+      ) : (
+        <ul role="listbox" aria-label="Staff members" className="max-h-72 space-y-1.5 overflow-y-auto">
+          {candidates.map((user) => (
+            <li key={user.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={selected === user.id}
+                onClick={() => setSelected(user.id)}
+                className={cn(
+                  'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors',
+                  selected === user.id ? 'border-mint bg-mint/5' : 'border-line hover:bg-surface-2',
+                )}
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink-2 text-xs font-medium uppercase text-fog">
+                  {(user.nickname ?? user.email).slice(0, 2)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{user.nickname ?? user.email}</span>
+                  {user.nickname ? <span className="block truncate text-xs text-fog">{user.email}</span> : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }

@@ -16,6 +16,20 @@ export const userResponseSchema = z.object({
   createdAt: z.coerce.date(),
   avatarUrl: z.string().url().nullable(),
   phone: z.string().nullable(),
+  phoneVerified: z.boolean(),
 });
 
 export type UserResponse = z.infer<typeof userResponseSchema>;
+
+export const referralCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{8}$/, 'Referral codes are 8 letters and numbers');
+
+export const referralSummarySchema = z.object({
+  referralCode: z.string(),
+  referredCount: z.number().int().nonnegative(),
+});
+
+export type ReferralSummary = z.infer<typeof referralSummarySchema>;

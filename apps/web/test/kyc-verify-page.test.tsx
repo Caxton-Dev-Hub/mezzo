@@ -57,6 +57,7 @@ describe('KycVerifyPage', () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
   });

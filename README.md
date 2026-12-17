@@ -202,23 +202,29 @@ The arbitration layer consumes a deterministic `DisputePacket` — frozen transa
 apps/
   api/                         NestJS backend
     src/
-      auth/                    registration, login, JWT issuance, refresh rotation, RBAC
-      users/                   user profile and role management
-      kyc/                     verification tiers, provider integration, transaction caps
-      escrow/                  state machine, terms, invitations
-      evidence/                media upload, hashing, EXIF extraction, integrity flags
-      ledger/                  double-entry postings, accounts, reconciliation
-      payments/                Paystack funding and payouts, webhook processing
-      stellar/                 on-chain USDC funding rail and settlement (Stellar)
-      disputes/                dispute lifecycle, evidence windows, DisputePacket assembly
-      arbitration/             AI recommendation engine and evaluation harness
-      chat/                    in-transaction messaging
-      notifications/           email and SMS notifications on state transitions
-      admin/                   arbiter console, audit log, ledger explorer
-      common/                  shared guards, filters, decorators, and the Money value object
-    src/database/
-      entities/                TypeORM entity definitions
-      migrations/              database migrations
+      platform/                shared kernel: never imports escrow/ or charge/
+        identity/auth/         registration, login, JWT issuance, refresh rotation, RBAC
+        identity/users/        user profile and role management
+        identity/kyc/          verification tiers, provider integration, transaction caps
+        ledger/                double-entry postings, accounts, reconciliation
+        payments/              Paystack/Flutterwave funding, wallet, payouts, webhook processing
+        storage/               S3-compatible object storage
+        notifications/         email, SMS and WhatsApp delivery
+        common/                shared guards, filters, decorators, and the Money value object
+        config/ database/ redis/ queue/ observability/ audit/ health/ settings/
+        database/migrations/   single migration history for every context
+      escrow/                  Mezzo Escrow product: never imports charge/
+        escrow/                state machine, terms, invitations
+        evidence/              media upload, hashing, EXIF extraction, integrity flags
+        stellar/               on-chain USDC funding rail and settlement (Stellar)
+        disputes/              dispute lifecycle, evidence windows, DisputePacket assembly
+        arbitration/           AI recommendation engine and evaluation harness
+        chat/                  in-transaction messaging
+        receipts/ whatsapp/ waitlist/
+      charge/                  Mezzo Charge product: never imports escrow/
+        shops/ rentals/ powerbanks/ accessories/
+      admin/                   admin console for both products (split per context in a later phase)
+      <context>/database/entities/   TypeORM entities, owned by their context
     test/
       e2e/
       fixtures/

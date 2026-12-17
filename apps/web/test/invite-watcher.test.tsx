@@ -85,6 +85,7 @@ describe('InviteWatcher', () => {
         createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
   });

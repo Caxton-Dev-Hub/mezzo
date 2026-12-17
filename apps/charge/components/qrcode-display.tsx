@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
+import { Button } from './ui/button';
+import { Skeleton } from './ui/skeleton';
 import { generateQRCode } from '@/lib/qrcode';
 
 interface QRCodeDisplayProps {
@@ -9,6 +11,11 @@ interface QRCodeDisplayProps {
   title?: string;
   subtitle?: string;
   downloadFileName?: string;
+  showActions?: boolean;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
 export function QRCodeDisplay({
@@ -16,130 +23,84 @@ export function QRCodeDisplay({
   title,
   subtitle,
   downloadFileName = 'qrcode.png',
+  showActions = true,
 }: QRCodeDisplayProps) {
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [dataUrl, setDataUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const generateQR = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const dataUrl = await generateQRCode(url);
-        setQrDataUrl(dataUrl);
-      } catch (err) {
-        setError('Failed to generate QR code');
-        console.error(err);
-      } finally {
-        setIsLoading(false);
-      }
+    let cancelled = false;
+    setDataUrl(null);
+    setFailed(false);
+    generateQRCode(url)
+      .then((result) => {
+        if (!cancelled) {
+          setDataUrl(result);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
     };
-
-    generateQR();
   }, [url]);
 
-  const handleDownload = async () => {
-    if (!qrDataUrl) return;
-
-    try {
-      const link = document.createElement('a');
-      link.href = qrDataUrl;
-      link.download = downloadFileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (err) {
-      console.error('Download failed:', err);
-      setError('Failed to download QR code');
+  const handleDownload = () => {
+    if (!dataUrl) {
+      return;
     }
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = downloadFileName;
+    link.click();
   };
 
   const handlePrint = () => {
-    if (!qrDataUrl) return;
-
-    const printWindow = window.open('', '', 'width=400,height=500');
-    if (printWindow) {
-      printWindow.document.write(`
-        <html>
-          <head>
-            <title>${downloadFileName}</title>
-            <style>
-              body { margin: 20px; text-align: center; font-family: system-ui; }
-              img { max-width: 300px; }
-              p { color: #666; }
-            </style>
-          </head>
-          <body>
-            ${title ? `<h2>${title}</h2>` : ''}
-            ${subtitle ? `<p>${subtitle}</p>` : ''}
-            <img src="${qrDataUrl}" alt="QR Code" />
-            <p>${url}</p>
-          </body>
-        </html>
-      `);
-      printWindow.document.close();
-      printWindow.print();
+    if (!dataUrl) {
+      return;
     }
+    const printWindow = window.open('', '_blank', 'width=420,height=560');
+    if (!printWindow) {
+      return;
+    }
+    printWindow.document.write(`<!doctype html><html><head><title>${escapeHtml(title ?? 'QR code')}</title>
+<style>body{margin:32px;text-align:center;font-family:system-ui,sans-serif;color:#16241c}img{width:280px;height:280px}p{color:#4f5d50;margin:6px 0}</style>
+</head><body>${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
+<img src="${dataUrl}" alt="QR code"/><p>Scan to rent with Mezzo Charge</p></body></html>`);
+    printWindow.document.close();
+    printWindow.onload = () => printWindow.print();
   };
 
-  if (isLoading) {
-    return (
-      <div className="bg-surface rounded-xl p-8 text-center shadow-card">
-        <div className="inline-block w-8 h-8 border-2 border-mint border-t-transparent rounded-full animate-spin" />
-        <p className="text-fog mt-4">Generating QR code...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-surface rounded-xl p-8 text-center shadow-card">
-        <p className="text-red-500">{error}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="bg-surface rounded-xl p-8 shadow-card">
-      <div className="max-w-sm mx-auto">
-        {title && <h3 className="text-xl font-display mb-2 text-center">{title}</h3>}
-        {subtitle && <p className="text-fog text-center mb-6">{subtitle}</p>}
-
-        <div className="bg-white p-6 rounded-lg flex justify-center mb-6">
-          <canvas ref={canvasRef} className="hidden" />
-          {qrDataUrl && (
-            <img
-              src={qrDataUrl}
-              alt="QR Code"
-              className="w-64 h-64"
-              crossOrigin="anonymous"
-            />
-          )}
-        </div>
-
-        <p className="text-sm text-mute text-center mb-6 break-all">{url}</p>
-
-        <div className="flex gap-3 justify-center">
-          <button
-            onClick={handleDownload}
-            disabled={!qrDataUrl}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-mint text-white rounded-lg hover:bg-mint-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            Download
-          </button>
-          <button
-            onClick={handlePrint}
-            disabled={!qrDataUrl}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-vellum text-ink rounded-lg hover:bg-fog disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <Printer className="w-4 h-4" />
-            Print
-          </button>
-        </div>
+    <div className="text-center">
+      {title ? <p className="font-display text-2xl">{title}</p> : null}
+      {subtitle ? <p className="mt-0.5 text-sm text-fog">{subtitle}</p> : null}
+      <div className="mx-auto mt-4 flex aspect-square w-full max-w-[240px] items-center justify-center rounded-2xl border border-line bg-white p-3 shadow-card">
+        {dataUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={dataUrl} alt={`QR code for ${url}`} className="h-full w-full animate-fade-in" />
+        ) : failed ? (
+          <p className="text-sm text-danger">Could not generate the code.</p>
+        ) : (
+          <Skeleton className="h-full w-full rounded-xl" />
+        )}
       </div>
+      <p className="mt-3 break-all font-mono text-[11px] text-mute">{url}</p>
+      {showActions ? (
+        <div className="mt-4 flex justify-center gap-2">
+          <Button size="sm" variant="secondary" onClick={handleDownload} disabled={!dataUrl}>
+            <Download className="h-4 w-4" />
+            Download
+          </Button>
+          <Button size="sm" variant="dark" onClick={handlePrint} disabled={!dataUrl}>
+            <Printer className="h-4 w-4" />
+            Print
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

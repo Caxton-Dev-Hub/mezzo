@@ -130,6 +130,7 @@ function signIn(userId: string) {
       createdAt: new Date(),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
     },
   });
 }

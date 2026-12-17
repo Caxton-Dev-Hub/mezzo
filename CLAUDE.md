@@ -13,6 +13,8 @@ Project conventions for AI-assisted development on Mezzo. Read this before start
 ## Architecture
 
 - Modular Nest monolith. Feature modules: `auth`, `users`, `kyc`, `escrow`, `evidence`, `ledger`, `payments`, `stellar`, `disputes`, `arbitration`, `chat`, `notifications`, `admin`.
+- The API serves two products from three bounded contexts under `apps/api/src/`: `platform/` (shared kernel: identity, ledger, payments, wallet, storage, notifications, infrastructure), `escrow/` (Mezzo Escrow) and `charge/` (Mezzo Charge). See `docs/architecture/escrow-charge-separation.md`.
+- Boundary rules: `platform/` never imports `escrow/` or `charge/`, and `escrow/` and `charge/` never import each other. When platform needs product behaviour, the product registers a handler or contributor with platform. `scripts/check-boundaries.mjs` enforces this in the pre-commit hook and CI; known violations live in `apps/api/boundary-baseline.json`, which may only shrink. Never add to it to get a change through.
 - Domain logic lives in services. Controllers are thin: request in, DTO validation, delegate to a service, response out.
 - Each module owns its own entities/models, service logic, test suite, and a `README.md` documenting its design decisions — not what the code does, but why. `scripts/check-touched-tests.mjs` warns (non-blocking) when a module's logic changes without its README changing in the same diff.
 - Request/response validation schemas live once in `packages/shared-types` as Zod schemas and are imported by both the API (DTO validation) and the web app (form validation). Never redefine a shape on the client.
@@ -54,14 +56,21 @@ Project conventions for AI-assisted development on Mezzo. Read this before start
 apps/
   api/                         NestJS backend
     src/
-      <feature modules>/       one directory per feature module listed above
-      common/                  shared guards, filters, decorators, and the Money value object
-      config/                  env schema and configuration module
-      health/                  HealthController (DB + Redis checks)
-      database/
-        entities/               TypeORM entity definitions
-        migrations/              database migrations
-        data-source.ts           DataSource used by the TypeORM CLI
+      platform/                shared kernel; never imports escrow/ or charge/
+        identity/              auth, users, kyc
+        ledger/ payments/ storage/ notifications/ settings/ audit/
+        common/                shared guards, filters, decorators, and the Money value object
+        config/                env schema and configuration module
+        health/                HealthController (DB + Redis checks)
+        database/
+          entities/            platform-owned TypeORM entities
+          migrations/          single migration history for all contexts
+          data-source.ts       DataSource used by the TypeORM CLI
+      escrow/                  Mezzo Escrow: escrow, evidence, chat, disputes, arbitration, receipts, stellar, whatsapp, waitlist
+        database/entities/     escrow-owned TypeORM entities
+      charge/                  Mezzo Charge: shops, rentals, powerbanks, accessories
+        database/entities/     charge-owned TypeORM entities
+      admin/                   admin console (to be split per context)
     test/
       e2e/
       setup/                   Testcontainers bootstrap helper

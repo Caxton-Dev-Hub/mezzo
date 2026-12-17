@@ -1,167 +1,118 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { X, AlertCircle } from 'lucide-react';
-import type { QrcodeErrorCallback, QrcodeSuccessCallback } from 'html5-qrcode';
+import { useEffect, useId, useRef, useState } from 'react';
+import { CameraOff, Loader2 } from 'lucide-react';
+import type { Html5Qrcode } from 'html5-qrcode';
 
 interface QRScannerProps {
   onScan: (result: string) => void;
-  onError?: (error: string) => void;
 }
 
-export function QRScanner({ onScan, onError }: QRScannerProps) {
-  const scannerRef = useRef<unknown>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const isMountedRef = useRef(true);
+type ScannerState = 'starting' | 'scanning' | 'denied' | 'unsupported' | 'failed';
+
+const DUPLICATE_WINDOW_MS = 2500;
+
+function describeFailure(error: unknown): ScannerState {
+  const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /NotAllowed|Permission|denied/i.test(message) ? 'denied' : 'failed';
+}
+
+export function QRScanner({ onScan }: QRScannerProps) {
+  const elementId = `qr-reader-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const onScanRef = useRef(onScan);
+  const lastScanRef = useRef<{ text: string; at: number } | null>(null);
+  const [state, setState] = useState<ScannerState>('starting');
 
   useEffect(() => {
-    isMountedRef.current = true;
+    onScanRef.current = onScan;
+  }, [onScan]);
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (isMountedRef.current) {
-        setError('Camera access not supported in this browser');
-        setHasPermission(false);
-      }
-      return;
+  useEffect(() => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setState('unsupported');
+      return undefined;
     }
 
-    const initScanner = async () => {
-      try {
-        // Dynamically import html5-qrcode
-        const { Html5Qrcode: Html5QrcodeClass } = await import('html5-qrcode');
+    let cancelled = false;
+    let scanner: Html5Qrcode | null = null;
+    let started: Promise<void> | null = null;
 
-        const scanner = new Html5QrcodeClass('qr-reader', {
-          formFactor: 'portrait',
-          disableFlip: false,
-        });
-
-        const successCallback: QrcodeSuccessCallback = (decodedText: string) => {
-          if (isMountedRef.current) {
-            onScan(decodedText);
-          }
-        };
-
-        const errorCallback: QrcodeErrorCallback = () => {
-          // Suppress decode errors; we only want actual camera/permission errors
-        };
-
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 250, height: 250 } },
-          successCallback,
-          errorCallback,
-        );
-
-        if (isMountedRef.current) {
-          scannerRef.current = scanner;
-          setHasPermission(true);
-          setIsScanning(true);
-          setError(null);
-        }
-      } catch (err) {
-        if (!isMountedRef.current) return;
-
-        const message = err instanceof Error ? err.message : 'Failed to access camera';
-        if (
-          message.includes('NotAllowedError') ||
-          message.includes('Permission') ||
-          message.includes('denied') ||
-          message.includes('NotFoundError')
-        ) {
-          setHasPermission(false);
-          setError('Camera permission denied. Please allow camera access to scan QR codes.');
-        } else {
-          setError(message);
-          setHasPermission(false);
-        }
-        onError?.(message);
+    const handleDecoded = (text: string) => {
+      const last = lastScanRef.current;
+      const now = Date.now();
+      if (last && last.text === text && now - last.at < DUPLICATE_WINDOW_MS) {
+        return;
       }
+      lastScanRef.current = { text, at: now };
+      onScanRef.current(text);
     };
 
-    initScanner();
+    void import('html5-qrcode')
+      .then(({ Html5Qrcode: Scanner }) => {
+        if (cancelled) {
+          return;
+        }
+        scanner = new Scanner(elementId);
+        started = scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 240 } },
+          handleDecoded,
+          () => undefined,
+        );
+        return started.then(() => {
+          if (!cancelled) {
+            setState('scanning');
+          }
+        });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setState(describeFailure(error));
+        }
+      });
 
     return () => {
-      isMountedRef.current = false;
-      const scanner = scannerRef.current as unknown as { stop: () => Promise<void> };
-
-      if (scanner && isScanning) {
-        scanner
-          .stop()
-          .catch((err: unknown) => {
-            // Silently handle stop errors
-            console.error('Error stopping scanner:', err);
-          })
-          .finally(() => {
-            scannerRef.current = null;
-          });
+      cancelled = true;
+      if (scanner && started) {
+        const active = scanner;
+        void started.then(() => active.stop()).catch(() => undefined);
       }
     };
-  }, [onScan, onError, isScanning]);
+  }, [elementId]);
 
-  const handleStop = async () => {
-    const scanner = scannerRef.current as unknown as { stop: () => Promise<void> };
-    if (scanner && isScanning) {
-      try {
-        await scanner.stop();
-        scannerRef.current = null;
-        setIsScanning(false);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to stop scanner';
-        setError(message);
-      }
-    }
-  };
-
-  if (hasPermission === false) {
+  if (state === 'denied' || state === 'unsupported' || state === 'failed') {
     return (
-      <div className="bg-surface rounded-xl p-8 text-center shadow-card border border-danger/30">
-        <AlertCircle className="w-8 h-8 text-danger mx-auto mb-4" />
-        <p className="text-danger mb-4 font-medium">{error}</p>
-        <p className="text-sm text-fog">
-          Please enable camera permissions in your browser settings to use the QR scanner.
+      <div className="flex aspect-square flex-col items-center justify-center rounded-2xl border border-dashed border-line-strong bg-surface-2 p-8 text-center">
+        <CameraOff className="mb-3 h-8 w-8 text-fog" />
+        <p className="font-medium">
+          {state === 'denied'
+            ? 'Camera access was blocked'
+            : state === 'unsupported'
+              ? 'This browser cannot use the camera'
+              : 'The camera could not start'}
+        </p>
+        <p className="mt-1 max-w-xs text-sm text-fog">
+          {state === 'denied'
+            ? 'Allow camera access in your browser settings, then reload the page.'
+            : 'Enter the code printed on the powerbank instead.'}
         </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-surface rounded-xl p-6 shadow-card space-y-4">
-      {error && !error.includes('Permission') && (
-        <div className="bg-danger/10 border border-danger/30 rounded-lg p-4">
-          <p className="text-sm text-danger">{error}</p>
+    <div className="relative aspect-square overflow-hidden rounded-2xl bg-vellum">
+      <div id={elementId} className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
+      {state === 'starting' ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink/80">
+          <Loader2 className="h-7 w-7 animate-spin" />
+          <p className="text-sm">Starting camera…</p>
         </div>
-      )}
-
-      <div
-        id="qr-reader"
-        className="relative bg-black rounded-lg overflow-hidden"
-        style={{ aspectRatio: '1' }}
-        aria-label="Camera feed for scanning QR codes"
-      />
-
-      <div className="text-center text-sm text-fog">
-        <p className="mb-2">Point your camera at a QR code</p>
-        <p className="text-xs">Make sure the QR code is within the frame</p>
-      </div>
-
-      {isScanning && (
-        <button
-          onClick={handleStop}
-          aria-label="Stop scanning for QR codes"
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-danger/10 text-danger rounded-lg hover:bg-danger/20 transition-colors border border-danger/30"
-        >
-          <X className="w-4 h-4" />
-          Stop Scanning
-        </button>
-      )}
-
-      <div className="bg-ink/50 border border-line rounded-lg p-4">
-        <p className="text-xs text-fog text-center">
-          ℹ️ Manual QR Code Input: Use the input field below if scanning doesn&apos;t work
+      ) : (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-vellum/80 to-transparent px-4 pb-4 pt-10 text-center text-sm text-ink">
+          Point your camera at the code on the powerbank
         </p>
-      </div>
+      )}
     </div>
   );
 }

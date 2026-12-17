@@ -48,6 +48,7 @@ describe('AdminSettingsPage', () => {
         createdAt: new Date('2026-01-01T00:00:00Z'),
       avatarUrl: null,
       phone: null,
+      phoneVerified: false,
       },
     });
   });

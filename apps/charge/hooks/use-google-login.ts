@@ -9,7 +9,7 @@ export function useGoogleLogin() {
   return useMutation({
     mutationFn: (dto: GoogleLoginDto) => googleLoginRequest(dto),
     onSuccess: (result) => {
-      setAuth(result.accessToken, {
+      setAuth(result.accessToken, result.refreshToken, {
         id: result.user.id,
         email: result.user.email,
         role: result.user.role,

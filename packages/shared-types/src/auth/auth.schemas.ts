@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { userResponseSchema } from '../users/user.schemas';
+import { referralCodeSchema, userResponseSchema } from '../users/user.schemas';
 
 export const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
+  referralCode: referralCodeSchema.optional(),
 });
 
 export type RegisterDto = z.infer<typeof registerSchema>;
@@ -17,6 +18,7 @@ export type LoginDto = z.infer<typeof loginSchema>;
 
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1),
+  referralCode: referralCodeSchema.optional(),
 });
 
 export type GoogleLoginDto = z.infer<typeof googleLoginSchema>;

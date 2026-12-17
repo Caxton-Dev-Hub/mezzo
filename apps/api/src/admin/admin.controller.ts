@@ -29,20 +29,24 @@ import {
   DeleteUserDto,
   updatePricingSchema,
   UpdatePricingDto,
+  monthlyRevenueQuerySchema,
+  MonthlyRevenueQuery,
+  recentTransactionsQuerySchema,
+  RecentTransactionsQuery,
 } from '@mezzo/shared-types';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { Roles } from '../common/decorators/roles.decorator';
-import { AuthenticatedUser } from '../common/types/authenticated-user';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { UserRole } from '../users/entities/user-role.enum';
-import { DisputeState } from '../disputes/entities/dispute-state.enum';
-import { EscrowState } from '../escrow/entities/escrow-state.enum';
-import { KycVerificationStatus } from '../kyc/entities/kyc-verification-status.enum';
-import { PayoutStatus } from '../payments/entities/payout-status.enum';
-import { PaymentIntentStatus } from '../payments/entities/payment-intent-status.enum';
-import { ReconciliationReport } from '../ledger/reconciliation.service';
-import { ProviderFloatReport } from '../payments/provider-float.service';
-import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
+import { CurrentUser } from '../platform/common/decorators/current-user.decorator';
+import { Roles } from '../platform/common/decorators/roles.decorator';
+import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
+import { ZodValidationPipe } from '../platform/common/pipes/zod-validation.pipe';
+import { UserRole } from '../platform/identity/users/entities/user-role.enum';
+import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
+import { EscrowState } from '../escrow/escrow/entities/escrow-state.enum';
+import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
+import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
+import { ReconciliationReport } from '../platform/ledger/reconciliation.service';
+import { ProviderFloatReport } from '../platform/payments/provider-float.service';
+import { VerificationSubmissionStatus } from '../charge/database/entities/verification-submission.entity';
 import {
   AdminDisputeSummaryResponse,
   AdminEscrowResponse,
@@ -430,21 +434,10 @@ export class AdminController {
 
   @Get('dashboard/revenue/monthly')
   @Roles(UserRole.ADMIN)
-  async getMonthlyRevenue(@Query('months') months?: string) {
-    let validatedMonths = 12; // default value
-    
-    if (months !== undefined) {
-      const parsed = Number(months);
-      
-      // Validate: must be a valid number, positive integer, and within reasonable bounds (1-120)
-      if (isNaN(parsed) || !Number.isInteger(parsed) || parsed < 1 || parsed > 120) {
-        throw new Error(`Invalid months parameter: must be an integer between 1 and 120, received: ${months}`);
-      }
-      
-      validatedMonths = parsed;
-    }
-    
-    return this.adminService.getMonthlyRevenue(validatedMonths);
+  async getMonthlyRevenue(
+    @Query(new ZodValidationPipe(monthlyRevenueQuerySchema)) query: MonthlyRevenueQuery,
+  ) {
+    return this.adminService.getMonthlyRevenue(query.months);
   }
 
   @Get('dashboard/revenue/daily')
@@ -455,8 +448,10 @@ export class AdminController {
 
   @Get('dashboard/transactions/recent')
   @Roles(UserRole.ADMIN)
-  async getRecentTransactions(@Query('limit') limit?: string) {
-    return this.adminService.getRecentTransactions(limit ? Number(limit) : 50);
+  async getRecentTransactions(
+    @Query(new ZodValidationPipe(recentTransactionsQuerySchema)) query: RecentTransactionsQuery,
+  ) {
+    return this.adminService.getRecentTransactions(query.limit);
   }
 
   @Get('dashboard/revenue/by-type')

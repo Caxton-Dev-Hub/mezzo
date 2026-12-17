@@ -1,11 +1,44 @@
+import type {
+  CheckoutDto,
+  ConfirmAvatarDto,
+  CreateAccessoryDto,
+  CreateShopDto,
+  CreatePowerbankDto,
+  GoogleLoginDto,
+  LoginDto,
+  LoginResponse,
+  PowerbankDto,
+  PowerbankListResponse,
+  PresignAvatarDto,
+  PresignAvatarResponse,
+  PresignVerificationPhotoDto,
+  PresignVerificationPhotoResponse,
+  ShopDirectoryEntry,
+  SubmitVerificationDto,
+  ProfileResponse,
+  RecordSaleDto,
+  ReferralSummary,
+  RegisterDto,
+  RegisterResponse,
+  ResendPhoneVerificationDto,
+  ResendVerificationDto,
+  UnreturnedRental,
+  UpdateAccessoryDto,
+  UpdatePricingDto,
+  UserResponse,
+  VerifyEmailDto,
+  VerifyPhoneDto,
+} from '@mezzo/shared-types';
 import { useAuthStore } from './auth';
+import { refreshSession, type SessionStore, type SessionTokens } from './session-refresh';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+export type { PowerbankDto };
+
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export class ApiError extends Error {
   constructor(
     public status: number,
-    public statusText: string,
     message: string,
     public code?: string,
   ) {
@@ -14,104 +47,136 @@ export class ApiError extends Error {
   }
 }
 
-async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = useAuthStore.getState().token;
+interface ErrorBody {
+  message?: string | string[];
+  code?: string;
+}
+
+async function readErrorBody(response: Response): Promise<ErrorBody> {
+  try {
+    return (await response.json()) as ErrorBody;
+  } catch {
+    return {};
+  }
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function exchangeRefreshToken(refreshToken: string): Promise<SessionTokens | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const tokens = (await response.json()) as { accessToken: string; refreshToken: string };
+    return { token: tokens.accessToken, refreshToken: tokens.refreshToken };
+  } catch {
+    return null;
+  }
+}
+
+const sessionStore: SessionStore = {
+  reload: () => Promise.resolve(useAuthStore.persist.rehydrate()),
+  current: () => {
+    const { token, refreshToken } = useAuthStore.getState();
+    return { token, refreshToken };
+  },
+  save: ({ token, refreshToken }) => useAuthStore.getState().setTokens(token, refreshToken),
+};
+
+function refreshOnce(staleToken: string): Promise<boolean> {
+  refreshInFlight ??= refreshSession(staleToken, sessionStore, exchangeRefreshToken).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function send(endpoint: string, options: RequestInit, token: string | null): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
+    ...(options.headers as Record<string, string> | undefined),
   };
-
   if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+    headers.Authorization = `Bearer ${token}`;
   }
+  try {
+    return await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+  }
+}
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = useAuthStore.getState().token;
+  let response = await send(endpoint, options, token);
 
-  if (response.status === 401) {
-    useAuthStore.getState().clearAuth();
-    throw new ApiError(401, 'Unauthorized', 'Session expired. Please log in again.');
+  if (response.status === 401 && token) {
+    if (await refreshOnce(token)) {
+      response = await send(endpoint, options, useAuthStore.getState().token);
+    }
+    if (response.status === 401) {
+      useAuthStore.getState().clearAuth();
+      throw new ApiError(401, 'Your session has expired. Please log in again.', 'SESSION_EXPIRED');
+    }
   }
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({ message: response.statusText }));
-    console.log('[API Error]', { status: response.status, errorData }); // Debug log
-    throw new ApiError(
-      response.status,
-      response.statusText,
-      errorData.message || `Request failed: ${response.statusText}`,
-      errorData.code,
-    );
+    const body = await readErrorBody(response);
+    const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+    throw new ApiError(response.status, message || `Request failed (${response.status})`, body.code);
   }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  return response.json();
+  return (await response.json()) as T;
 }
 
-import type {
-  LoginDto,
-  LoginResponse,
-  RegisterDto,
-  RegisterResponse,
-  VerifyEmailDto,
-  ResendVerificationDto,
-  GoogleLoginDto,
-  ResendPhoneVerificationDto,
-  VerifyPhoneDto,
-} from '@mezzo/shared-types';
-
-export async function login(data: LoginDto): Promise<LoginResponse> {
-  return fetchApi<LoginResponse>('/auth/login', {
+function post<T>(endpoint: string, body?: unknown): Promise<T> {
+  return fetchApi<T>(endpoint, {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
-export async function googleLoginRequest(dto: GoogleLoginDto): Promise<LoginResponse> {
-  return fetchApi<LoginResponse>('/auth/google', {
-    method: 'POST',
-    body: JSON.stringify(dto),
+function patch<T>(endpoint: string, body?: unknown): Promise<T> {
+  return fetchApi<T>(endpoint, {
+    method: 'PATCH',
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
-export async function register(data: RegisterDto): Promise<RegisterResponse> {
-  return fetchApi<RegisterResponse>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function login(data: LoginDto): Promise<LoginResponse> {
+  return post('/auth/login', data);
 }
 
-export async function verifyEmail(data: VerifyEmailDto): Promise<void> {
-  return fetchApi<void>('/auth/verify-email', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function googleLoginRequest(dto: GoogleLoginDto): Promise<LoginResponse> {
+  return post('/auth/google', dto);
 }
 
-export async function resendVerification(data: ResendVerificationDto): Promise<void> {
-  return fetchApi<void>('/auth/resend-verification', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function register(data: RegisterDto): Promise<RegisterResponse> {
+  return post('/auth/register', data);
 }
 
-export async function resendPhoneVerification(data: ResendPhoneVerificationDto): Promise<void> {
-  return fetchApi<void>('/auth/phone/resend', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function verifyEmail(data: VerifyEmailDto): Promise<void> {
+  return post('/auth/verify-email', data);
 }
 
-export async function verifyPhone(data: VerifyPhoneDto): Promise<void> {
-  return fetchApi<void>('/auth/phone/verify', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function resendVerification(data: ResendVerificationDto): Promise<void> {
+  return post('/auth/resend-verification', data);
+}
+
+export function resendPhoneVerification(data: ResendPhoneVerificationDto): Promise<void> {
+  return post('/auth/phone/resend', data);
+}
+
+export function verifyPhone(data: VerifyPhoneDto): Promise<void> {
+  return post('/auth/phone/verify', data);
 }
 
 export interface ShopResponse {
@@ -121,9 +186,35 @@ export interface ShopResponse {
   createdAt: string;
 }
 
-export async function getShops(): Promise<ShopResponse[]> {
-  return fetchApi<ShopResponse[]>('/shops');
+export function getShops(): Promise<ShopResponse[]> {
+  return fetchApi('/shops');
 }
+
+export function createShop(data: CreateShopDto): Promise<ShopResponse> {
+  return post('/shops', data);
+}
+
+export interface StaffAssignment {
+  id: string;
+  shopId: string;
+  userId: string;
+  userEmail: string;
+  assignedAt: string;
+}
+
+export function getShopStaff(shopId: string): Promise<StaffAssignment[]> {
+  return fetchApi(`/shops/${shopId}/staff`);
+}
+
+export function assignStaffToShop(shopId: string, userId: string): Promise<StaffAssignment> {
+  return post(`/shops/${shopId}/staff`, { userId });
+}
+
+export function removeStaffFromShop(shopId: string, userId: string): Promise<void> {
+  return fetchApi(`/shops/${shopId}/staff/${userId}`, { method: 'DELETE' });
+}
+
+export type RentalStatus = 'ACTIVE' | 'RETURNED' | 'OVERDUE' | 'UNRETURNED';
 
 export interface RentalResponse {
   id: string;
@@ -133,53 +224,66 @@ export interface RentalResponse {
   startedAt: string;
   dueAt: string;
   returnedAt: string | null;
-  status: 'ACTIVE' | 'RETURNED' | 'OVERDUE' | 'UNRETURNED';
+  status: RentalStatus;
   baseChargeAmount: string;
   baseChargeCurrency: string;
   totalChargedAmount: string;
   totalChargedCurrency: string;
 }
 
-export interface RentalListResponse {
-  rentals: RentalResponse[];
+export function getRentals(): Promise<{ rentals: RentalResponse[] }> {
+  return fetchApi('/rentals');
 }
 
-export async function getRentals(): Promise<RentalListResponse> {
-  return fetchApi<RentalListResponse>('/rentals');
+export function getRental(id: string): Promise<RentalResponse> {
+  return fetchApi(`/rentals/${id}`);
 }
 
-export async function getRental(id: string): Promise<RentalResponse> {
-  return fetchApi<RentalResponse>(`/rentals/${id}`);
+export function checkout(data: CheckoutDto): Promise<{ rental: RentalResponse }> {
+  return post('/rentals/checkout', data);
 }
 
-export interface CheckoutRequest {
-  powerbankId: string;
-  shopId: string;
-  customerEmail: string;
+export function checkin(rentalId: string): Promise<RentalResponse> {
+  return post(`/rentals/${rentalId}/checkin`);
 }
 
-export interface CheckoutResponse {
-  rental: RentalResponse;
+export function getUnreturnedRentals(): Promise<UnreturnedRental[]> {
+  return fetchApi('/rentals/unreturned');
 }
 
-export async function checkout(data: CheckoutRequest): Promise<CheckoutResponse> {
-  return fetchApi<CheckoutResponse>('/rentals/checkout', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function markRentalUnreturned(rentalId: string, reason?: string): Promise<RentalResponse> {
+  return post(`/rentals/${rentalId}/mark-unreturned`, { rentalId, reason });
 }
 
-export async function checkin(rentalId: string): Promise<RentalResponse> {
-  return fetchApi<RentalResponse>(`/rentals/${rentalId}/checkin`, {
-    method: 'POST',
-  });
+export function chargeReplacement(rentalId: string, reason?: string): Promise<void> {
+  return post(`/rentals/${rentalId}/charge-replacement`, { rentalId, reason });
 }
 
-export interface SubmitVerificationRequest {
-  fullName: string;
-  phoneNumber: string;
-  photoStorageKey: string;
+export interface PricingResponse {
+  id: string;
+  base_rate_amount: number;
+  base_rate_currency: string;
+  hourly_overage_amount: number;
+  max_overage_amount: number;
+  rental_duration_ms: number;
+  effective_from: string;
+  created_by: string;
+  created_at: string;
 }
+
+export function getPublicPricing(): Promise<PricingResponse> {
+  return fetchApi('/rentals/pricing');
+}
+
+export function getChargePricing(): Promise<PricingResponse> {
+  return fetchApi('/admin/charge/pricing');
+}
+
+export function updateChargePricing(data: UpdatePricingDto): Promise<PricingResponse> {
+  return fetchApi('/admin/charge/pricing', { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface VerificationResponse {
   id: string;
@@ -187,53 +291,67 @@ export interface VerificationResponse {
   fullName: string;
   phoneNumber: string;
   photoStorageKey: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: VerificationStatus;
   submittedAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
   reviewNotes: string | null;
 }
 
-export async function submitVerification(
-  data: SubmitVerificationRequest,
-): Promise<VerificationResponse> {
-  return fetchApi<VerificationResponse>('/shops/verifications', {
-    method: 'POST',
-    body: JSON.stringify(data),
+export function submitVerification(data: SubmitVerificationDto): Promise<VerificationResponse> {
+  return post('/shops/verifications', data);
+}
+
+export function getVerifications(status?: VerificationStatus): Promise<VerificationResponse[]> {
+  return fetchApi(`/shops/verifications${status ? `?status=${status}` : ''}`);
+}
+
+export function approveVerification(id: string, notes?: string): Promise<VerificationResponse> {
+  return post(`/shops/verifications/${id}/approve`, { notes });
+}
+
+export function rejectVerification(id: string, notes?: string): Promise<VerificationResponse> {
+  return post(`/shops/verifications/${id}/reject`, { notes });
+}
+
+export async function getVerificationPhotoUrl(id: string): Promise<string> {
+  const { url } = await fetchApi<{ url: string }>(`/shops/verifications/${id}/photo`);
+  return url;
+}
+
+async function putToStorage(uploadUrl: string, file: File): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: file,
+      headers: { 'Content-Type': file.type },
+    });
+  } catch {
+    throw new ApiError(0, 'Upload failed: the storage server could not be reached.');
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, `Upload failed (${response.status})`);
+  }
+}
+
+export async function uploadVerificationPhoto(
+  file: File,
+  mimeType: PresignVerificationPhotoDto['mimeType'],
+): Promise<string> {
+  const { uploadUrl, key } = await post<PresignVerificationPhotoResponse>('/shops/verifications/presign', {
+    mimeType,
   });
+  await putToStorage(uploadUrl, file);
+  return key;
 }
 
-export async function getVerifications(status?: string): Promise<VerificationResponse[]> {
-  const query = status ? `?status=${status}` : '';
-  return fetchApi<VerificationResponse[]>(`/shops/verifications${query}`);
+export function getMyVerification(): Promise<{ verification: VerificationResponse | null }> {
+  return fetchApi('/shops/verifications/me');
 }
 
-export async function getVerification(id: string): Promise<VerificationResponse> {
-  return fetchApi<VerificationResponse>(`/shops/verifications/${id}`);
-}
-
-export interface ReviewVerificationRequest {
-  notes?: string;
-}
-
-export async function approveVerification(
-  id: string,
-  data: ReviewVerificationRequest,
-): Promise<VerificationResponse> {
-  return fetchApi<VerificationResponse>(`/shops/verifications/${id}/approve`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function rejectVerification(
-  id: string,
-  data: ReviewVerificationRequest,
-): Promise<VerificationResponse> {
-  return fetchApi<VerificationResponse>(`/shops/verifications/${id}/reject`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function getShopDirectory(): Promise<ShopDirectoryEntry[]> {
+  return fetchApi('/shops/directory');
 }
 
 export interface AccessoryResponse {
@@ -247,21 +365,19 @@ export interface AccessoryResponse {
   updatedAt: string;
 }
 
-export interface AccessoryListResponse {
-  items: AccessoryResponse[];
+export function getAccessories(): Promise<{ items: AccessoryResponse[] }> {
+  return fetchApi('/accessories');
 }
 
-export async function getAccessories(shopId?: string): Promise<AccessoryListResponse> {
-  const query = shopId ? `?shopId=${shopId}` : '';
-  return fetchApi<AccessoryListResponse>(`/accessories${query}`);
+export function createAccessory(data: CreateAccessoryDto): Promise<AccessoryResponse> {
+  return post('/accessories', data);
 }
 
-export interface RecordSaleRequest {
-  accessoryId: string;
-  quantity: number;
+export function updateAccessory(id: string, data: UpdateAccessoryDto): Promise<AccessoryResponse> {
+  return patch(`/accessories/${id}`, data);
 }
 
-export interface SaleResponse {
+interface SaleResponse {
   id: string;
   accessoryId: string;
   soldBy: string;
@@ -271,273 +387,94 @@ export interface SaleResponse {
   soldAt: string;
 }
 
-export async function recordSale(data: RecordSaleRequest): Promise<SaleResponse> {
-  return fetchApi<SaleResponse>('/accessories/sales', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export function recordSale(data: RecordSaleDto): Promise<SaleResponse> {
+  return post('/accessories/sales', data);
 }
 
-export interface SaleListResponse {
-  items: SaleResponse[];
+interface MoneyAmount {
+  amount: number;
+  currency: string;
 }
 
-export async function getSales(): Promise<SaleListResponse> {
-  return fetchApi<SaleListResponse>('/accessories/sales');
+interface WalletBalanceResponse {
+  available: MoneyAmount;
+  pending: MoneyAmount;
+  heldInEscrow: MoneyAmount;
 }
 
-export async function getPresignedUploadUrl(filename: string, contentType: string): Promise<{ uploadUrl: string; storageKey: string }> {
-  return fetchApi<{ uploadUrl: string; storageKey: string }>('/evidence/presigned-upload', {
-    method: 'POST',
-    body: JSON.stringify({ filename, contentType }),
-  });
+export function getWalletBalance(): Promise<WalletBalanceResponse> {
+  return fetchApi('/wallet');
 }
 
-export async function uploadFile(file: File): Promise<string> {
-  const { uploadUrl, storageKey } = await getPresignedUploadUrl(file.name, file.type);
-  
-  await fetch(uploadUrl, {
-    method: 'PUT',
-    body: file,
-    headers: {
-      'Content-Type': file.type,
-    },
-  });
+export type WalletActivityKind =
+  | 'WALLET_TOPUP'
+  | 'ESCROW_FUNDING'
+  | 'ESCROW_RELEASE'
+  | 'ESCROW_REFUND'
+  | 'DISPUTE_RESOLUTION'
+  | 'PAYOUT'
+  | 'PAYOUT_REVERSAL'
+  | 'OTHER';
 
-  return storageKey;
-}
-
-export interface WalletBalanceResponse {
-  available: {
-    amount: string;
-    currency: string;
-  };
-  pending: {
-    amount: string;
-    currency: string;
-  };
-  heldInEscrow: {
-    amount: string;
-    currency: string;
-  };
-}
-
-export async function getWalletBalance(): Promise<WalletBalanceResponse> {
-  return fetchApi<WalletBalanceResponse>('/wallet');
-}
-
-export interface WalletActivityResponse {
+interface WalletActivityResponse {
   id: string;
-  kind: 'WALLET_TOPUP' | 'ESCROW_FUNDING' | 'ESCROW_RELEASE' | 'ESCROW_REFUND' | 'DISPUTE_RESOLUTION' | 'PAYOUT' | 'PAYOUT_REVERSAL' | 'OTHER';
+  kind: WalletActivityKind;
   direction: 'IN' | 'OUT';
-  amount: {
-    amount: string;
-    currency: string;
-  };
+  amount: MoneyAmount;
   escrowId: string | null;
-  occurredAt: Date;
+  occurredAt: string;
 }
 
-export async function getWalletActivity(): Promise<WalletActivityResponse[]> {
-  return fetchApi<WalletActivityResponse[]>('/wallet/activity');
+export function getWalletActivity(): Promise<WalletActivityResponse[]> {
+  return fetchApi('/wallet/activity');
 }
 
-export interface FundWalletRequest {
+export function fundWallet(data: {
   amountKobo: number;
+}): Promise<{ authorizationUrl: string; reference: string }> {
+  return post('/wallet/fund', data);
 }
 
-export interface FundWalletResponse {
-  authorizationUrl: string;
-  reference: string;
-}
+export type UserRole = 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
 
-export async function fundWallet(data: FundWalletRequest): Promise<FundWalletResponse> {
-  return fetchApi<FundWalletResponse>('/wallet/fund', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-// Shop Management
-export interface ShopListResponse {
-  id: string;
-  name: string;
-  location: string;
-  createdAt: string;
-}
-
-export interface CreateShopRequest {
-  name: string;
-  location: string;
-}
-
-export async function getShopsForAdmin(): Promise<ShopListResponse[]> {
-  return fetchApi<ShopListResponse[]>('/shops');
-}
-
-export async function createShop(data: CreateShopRequest): Promise<ShopListResponse> {
-  return fetchApi<ShopListResponse>('/shops', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export interface StaffAssignment {
-  id: string;
-  shopId: string;
-  userId: string;
-  userEmail: string;
-  assignedAt: string;
-}
-
-export async function getShopStaff(shopId: string): Promise<StaffAssignment[]> {
-  return fetchApi<StaffAssignment[]>(`/shops/${shopId}/staff`);
-}
-
-export async function assignStaffToShop(shopId: string, userId: string): Promise<StaffAssignment> {
-  return fetchApi<StaffAssignment>(`/shops/${shopId}/staff`, {
-    method: 'POST',
-    body: JSON.stringify({ userId }),
-  });
-}
-
-export async function removeStaffFromShop(shopId: string, userId: string): Promise<void> {
-  return fetchApi<void>(`/shops/${shopId}/staff/${userId}`, {
-    method: 'DELETE',
-  });
-}
+export type UserStatus = 'ACTIVE' | 'SUSPENDED';
 
 export interface UserListResponse {
   id: string;
   email: string;
-  role: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
+  role: UserRole;
+  status: UserStatus;
   emailVerified: boolean;
   isPremium: boolean;
   createdAt: string;
-  avatarUrl: string | null;
   nickname?: string | null;
 }
 
-export async function getUsers(): Promise<UserListResponse[]> {
-  return fetchApi<UserListResponse[]>('/users');
+interface AdminUserPage {
+  items: UserListResponse[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
-export interface UpdateUserRoleRequest {
-  role: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
-  reason: string;
+export async function getUsers(role?: UserRole): Promise<UserListResponse[]> {
+  const users: UserListResponse[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await fetchApi<AdminUserPage>(
+      `/admin/users?page=${page}&pageSize=100${role ? `&role=${role}` : ''}`,
+    );
+    users.push(...result.items);
+    if (users.length >= result.total || result.items.length === 0) {
+      return users;
+    }
+  }
 }
 
-export interface UpdateUserRoleResponse {
-  before: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
-  after: 'USER' | 'ADMIN' | 'STAFF' | 'ARBITER';
-}
-
-export async function updateUserRole(userId: string, data: UpdateUserRoleRequest): Promise<UpdateUserRoleResponse> {
-  return fetchApi<UpdateUserRoleResponse>(`/admin/users/${userId}/role`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function verifyUserEmail(userId: string): Promise<{ emailVerifiedAt: Date }> {
-  return fetchApi<{ emailVerifiedAt: Date }>(`/admin/users/${userId}/verify-email`, {
-    method: 'PATCH',
-  });
-}
-
-export async function toggleUserPremium(userId: string, isPremium: boolean): Promise<{ isPremium: boolean }> {
-  return fetchApi<{ isPremium: boolean }>(`/admin/users/${userId}/premium`, {
-    method: 'PATCH',
-    body: JSON.stringify({ isPremium }),
-  });
-}
-
-export async function deleteUser(userId: string, reason?: string): Promise<{ status: string }> {
-  return fetchApi<{ status: string }>(`/admin/users/${userId}`, {
-    method: 'DELETE',
-    body: JSON.stringify({ reason }),
-  });
-}
-
-export async function updateUserNickname(userId: string, nickname: string | null): Promise<{ nickname: string | null }> {
-  return fetchApi<{ nickname: string | null }>(`/admin/users/${userId}/nickname`, {
-    method: 'PATCH',
-    body: JSON.stringify({ nickname }),
-  });
-}
-
-import type {
-  PowerbankDto,
-  PowerbankListResponse,
-  CreatePowerbankDto,
-  PresignAvatarDto,
-  PresignAvatarResponse,
-  ConfirmAvatarDto,
-  ProfileResponse,
-} from '@mezzo/shared-types';
-
-export type { PowerbankDto, PowerbankListResponse, CreatePowerbankDto };
-
-export async function presignProfilePhoto(data: PresignAvatarDto): Promise<PresignAvatarResponse> {
-  return fetchApi<PresignAvatarResponse>('/profiles/me/avatar/presign', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function confirmProfilePhoto(data: ConfirmAvatarDto): Promise<ProfileResponse> {
-  return fetchApi<ProfileResponse>('/profiles/me/avatar', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function getProfile(): Promise<ProfileResponse> {
-  return fetchApi<ProfileResponse>('/profiles/me');
-}
-
-export async function getAvailablePowerbanks(): Promise<PowerbankListResponse> {
-  return fetchApi<PowerbankListResponse>('/powerbanks/available');
-}
-
-export async function getPowerbanks(shopId?: string): Promise<PowerbankListResponse> {
-  const query = shopId ? `?shopId=${shopId}` : '';
-  return fetchApi<PowerbankListResponse>(`/powerbanks${query}`);
-}
-
-export async function createPowerbank(data: CreatePowerbankDto): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>('/powerbanks', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function markPowerbankAvailable(id: string): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>(`/powerbanks/${id}/mark-available`, {
-    method: 'PATCH',
-  });
-}
-
-export async function markPowerbankMaintenance(id: string): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>(`/powerbanks/${id}/mark-maintenance`, {
-    method: 'PATCH',
-  });
-}
-
-export async function getPowerbank(id: string): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>(`/powerbanks/${id}`);
-}
-
-export async function markPowerbankLost(id: string): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>(`/powerbanks/${id}/mark-lost`, {
-    method: 'PATCH',
-  });
-}
-
-export async function markPowerbankUnreturned(id: string): Promise<PowerbankDto> {
-  return fetchApi<PowerbankDto>(`/powerbanks/${id}/mark-unreturned`, {
-    method: 'PATCH',
-  });
+export function setUserStatus(
+  userId: string,
+  data: { status: UserStatus; reason: string },
+): Promise<unknown> {
+  return patch(`/admin/users/${userId}/status`, data);
 }
 
 export interface UserSearchResult {
@@ -546,12 +483,88 @@ export interface UserSearchResult {
   emailVerified: boolean;
 }
 
-export async function searchUsers(query: string, role = 'USER'): Promise<UserSearchResult[]> {
-  return fetchApi<UserSearchResult[]>(`/users/search?q=${encodeURIComponent(query)}&role=${role}`);
+export function searchUsers(query: string, role: UserRole = 'USER'): Promise<UserSearchResult[]> {
+  return fetchApi(`/users/search?q=${encodeURIComponent(query)}&role=${role}`);
 }
 
-// Admin Dashboard
-export interface DashboardStatisticsResponse {
+export function updateUserRole(
+  userId: string,
+  data: { role: UserRole; reason: string },
+): Promise<{ before: UserRole; after: UserRole }> {
+  return patch(`/admin/users/${userId}/role`, data);
+}
+
+export function verifyUserEmail(userId: string): Promise<{ emailVerifiedAt: string }> {
+  return patch(`/admin/users/${userId}/verify-email`);
+}
+
+export function toggleUserPremium(userId: string, isPremium: boolean): Promise<{ isPremium: boolean }> {
+  return patch(`/admin/users/${userId}/premium`, { isPremium });
+}
+
+export function updateUserNickname(
+  userId: string,
+  nickname: string | null,
+): Promise<{ nickname: string | null }> {
+  return patch(`/admin/users/${userId}/nickname`, { nickname });
+}
+
+export function creditUserAccount(
+  userId: string,
+  data: { amount: number; reason: string },
+): Promise<{ success: boolean; transactionId: string }> {
+  return post(`/admin/users/${userId}/credit`, data);
+}
+
+function presignProfilePhoto(data: PresignAvatarDto): Promise<PresignAvatarResponse> {
+  return post('/profiles/me/avatar/presign', data);
+}
+
+function confirmProfilePhoto(data: ConfirmAvatarDto): Promise<ProfileResponse> {
+  return post('/profiles/me/avatar', data);
+}
+
+export async function uploadProfilePhoto(file: File, mimeType: PresignAvatarDto['mimeType']) {
+  const { uploadUrl, key } = await presignProfilePhoto({ mimeType });
+  await putToStorage(uploadUrl, file);
+  return confirmProfilePhoto({ key, declaredMime: mimeType });
+}
+
+export function getMe(): Promise<UserResponse> {
+  return fetchApi('/users/me');
+}
+
+export function getReferralSummary(): Promise<ReferralSummary> {
+  return fetchApi('/users/me/referral');
+}
+
+export function getProfile(): Promise<ProfileResponse> {
+  return fetchApi('/profiles/me');
+}
+
+export function getAvailablePowerbanks(shopId?: string): Promise<PowerbankListResponse> {
+  return fetchApi(`/powerbanks/available${shopId ? `?shopId=${shopId}` : ''}`);
+}
+
+export function getPowerbanks(): Promise<PowerbankListResponse> {
+  return fetchApi('/powerbanks');
+}
+
+export function getPowerbank(id: string): Promise<PowerbankDto> {
+  return fetchApi(`/powerbanks/${id}`);
+}
+
+export function createPowerbank(data: CreatePowerbankDto): Promise<PowerbankDto> {
+  return post('/powerbanks', data);
+}
+
+export type PowerbankAction = 'available' | 'maintenance' | 'lost' | 'unreturned';
+
+export function setPowerbankStatus(id: string, action: PowerbankAction): Promise<PowerbankDto> {
+  return patch(`/powerbanks/${id}/mark-${action}`);
+}
+
+interface DashboardStatisticsResponse {
   totalRevenueAllTime: number;
   monthlyRevenue: number;
   dailyRevenue: number;
@@ -562,112 +575,35 @@ export interface DashboardStatisticsResponse {
   totalPowerbanksCount: number;
 }
 
-export interface MonthlyRevenueResponse {
-  month: string;
+interface RevenuePoint {
   revenueAmount: number;
   revenueCurrency: string;
   transactionCount: number;
 }
 
-export interface DailyRevenueResponse {
-  date: string;
-  revenueAmount: number;
-  revenueCurrency: string;
-  transactionCount: number;
-}
-
-export interface RevenueByTypeResponse {
-  type: string;
-  amount: number;
-  currency: string;
-  percentage: number;
-}
-
-export interface RecentTransactionResponse {
+interface RecentTransactionResponse {
   id: string;
   userId: string;
   userEmail: string;
   type: string;
   amount: number;
   currency: string;
-  createdAt: Date;
+  createdAt: string;
   description: string;
 }
 
-export async function getDashboardStatistics(): Promise<DashboardStatisticsResponse> {
-  return fetchApi<DashboardStatisticsResponse>('/admin/dashboard/statistics');
+export function getDashboardStatistics(): Promise<DashboardStatisticsResponse> {
+  return fetchApi('/admin/dashboard/statistics');
 }
 
-export async function getMonthlyRevenue(months = 12): Promise<MonthlyRevenueResponse[]> {
-  return fetchApi<MonthlyRevenueResponse[]>(`/admin/dashboard/revenue/monthly?months=${months}`);
+export function getMonthlyRevenue(months = 12): Promise<Array<RevenuePoint & { month: string }>> {
+  return fetchApi(`/admin/dashboard/revenue/monthly?months=${months}`);
 }
 
-export async function getDailyRevenue(): Promise<DailyRevenueResponse[]> {
-  return fetchApi<DailyRevenueResponse[]>('/admin/dashboard/revenue/daily');
+export function getDailyRevenue(): Promise<Array<RevenuePoint & { date: string }>> {
+  return fetchApi('/admin/dashboard/revenue/daily');
 }
 
-export async function getRecentTransactions(limit = 50): Promise<RecentTransactionResponse[]> {
-  return fetchApi<RecentTransactionResponse[]>(`/admin/dashboard/transactions/recent?limit=${limit}`);
-}
-
-export async function getRevenueByType(): Promise<RevenueByTypeResponse[]> {
-  return fetchApi<RevenueByTypeResponse[]>('/admin/dashboard/revenue/by-type');
-}
-
-export interface CreditUserRequest {
-  amount: number;
-  reason: string;
-}
-
-export interface CreditUserResponse {
-  success: boolean;
-  newBalance: {
-    amount: number;
-    currency: string;
-  };
-  transactionId: string;
-}
-
-export async function creditUserAccount(userId: string, data: CreditUserRequest): Promise<CreditUserResponse> {
-  return fetchApi<CreditUserResponse>(`/admin/users/${userId}/credit`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-// Pricing Management
-export interface PricingResponse {
-  id: string;
-  base_rate_amount: number;
-  base_rate_currency: string;
-  hourly_overage_amount: number;
-  max_overage_amount: number;
-  rental_duration_ms: number;
-  effective_from: string;
-  created_by: string;
-  created_at: string;
-}
-
-export interface UpdatePricingRequest {
-  base_rate_amount: number;
-  hourly_overage_amount: number;
-  max_overage_amount: number;
-  rental_duration_ms: number;
-  effective_from: string;
-  reason: string;
-}
-
-export async function getChargePricing(): Promise<PricingResponse> {
-  return fetchApi<PricingResponse>('/admin/charge/pricing');
-}
-
-export async function updateChargePricing(data: UpdatePricingRequest): Promise<PricingResponse> {
-  return fetchApi<PricingResponse>('/admin/charge/pricing', {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function getPublicPricing(): Promise<PricingResponse> {
-  return fetchApi<PricingResponse>('/rentals/pricing');
+export function getRecentTransactions(limit = 50): Promise<RecentTransactionResponse[]> {
+  return fetchApi(`/admin/dashboard/transactions/recent?limit=${limit}`);
 }
