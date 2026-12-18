@@ -69,6 +69,7 @@ function buildDetail(overrides: { state?: EscrowState } = {}) {
       deliveryMethod: 'courier',
       itemDescription: 'item',
       feeBps: 250,
+      feeCapAmount: null,
       requiresVerification: false,
       agreementText: null,
       createdAt: new Date(),

@@ -134,6 +134,7 @@ function buildHarness(
         priceAmount: PRICE_CENTS,
         priceCurrency: options.priceCurrency ?? 'USD',
         feeBps: 250,
+        feeCapAmount: null,
       },
       parties: [
         { userId: BUYER_ID, role: EscrowRole.BUYER },

@@ -226,7 +226,7 @@ export class DisputeService {
 
     const outcome = dto.outcome as DisputeResolutionOutcome;
     const price = Money.of(terms.priceAmount, terms.priceCurrency);
-    const split = computeResolutionSplit(price.amount, terms.feeBps, dto.outcome, dto.splitSellerBps);
+    const split = computeResolutionSplit(price.amount, terms, dto.outcome, dto.splitSellerBps);
     const sellerAmount = Money.of(split.sellerAmount, price.currency);
     const feeAmount = Money.of(split.feeAmount, price.currency);
     const buyerAmount = Money.of(split.buyerAmount, price.currency);
@@ -400,6 +400,7 @@ export class DisputeService {
         deliveryMethod: terms.deliveryMethod,
         itemDescription: terms.itemDescription,
         feeBps: terms.feeBps,
+        feeCapAmount: terms.feeCapAmount,
         requiresVerification: terms.requiresVerification,
         agreementText: terms.agreementText,
       },

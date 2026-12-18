@@ -82,6 +82,7 @@ function buildTerms(overrides: Record<string, unknown> = {}) {
     deliveryMethod: 'Courier',
     itemDescription: 'A used camera lens',
     feeBps: 250,
+    feeCapAmount: null,
     requiresVerification: false,
     agreementText: 'Standard agreement',
     ...overrides,
@@ -826,6 +827,7 @@ describe('DisputeService.getPacket', () => {
       deliveryMethod: 'Courier',
       itemDescription: 'A used camera lens',
       feeBps: 250,
+      feeCapAmount: null,
       requiresVerification: false,
       agreementText: 'Standard agreement',
     });

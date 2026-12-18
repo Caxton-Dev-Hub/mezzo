@@ -59,6 +59,7 @@ export class ArbitrationPromptBuilder {
         `deliveryMethod: ${packet.frozenTerms.deliveryMethod}`,
         `itemDescription: ${packet.frozenTerms.itemDescription}`,
         `feeBps: ${packet.frozenTerms.feeBps}`,
+        `feeCapAmount: ${packet.frozenTerms.feeCapAmount ?? 'none'}`,
       ].join('\n'),
     );
 

@@ -89,7 +89,7 @@ sellerShareBps = REFUND_TO_BUYER -> 0
                | SPLIT -> dto.splitSellerBps   (1..9_999, zod-enforced)
 
 releasedAmount = floor(price * sellerShareBps / 10_000)
-{ feeAmount, netAmount: sellerAmount } = computeFeeSplit(releasedAmount, feeBps)
+{ feeAmount, netAmount: sellerAmount } = computeFeeSplit(releasedAmount, terms)
 buyerAmount = price - releasedAmount
 ```
 

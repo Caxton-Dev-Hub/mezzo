@@ -40,6 +40,17 @@ export class EscrowTerms {
   @Column({ name: 'fee_bps', type: 'int' })
   feeBps!: number;
 
+  @Column({
+    name: 'fee_cap_amount',
+    type: 'bigint',
+    nullable: true,
+    transformer: {
+      to: (v: number | null) => v,
+      from: (v: string | null) => (v === null ? null : Number(v)),
+    },
+  })
+  feeCapAmount!: number | null;
+
   @Column({ name: 'requires_verification', type: 'boolean', default: false })
   requiresVerification!: boolean;
 

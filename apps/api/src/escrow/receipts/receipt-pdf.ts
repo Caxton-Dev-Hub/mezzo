@@ -39,6 +39,12 @@ export function renderReceiptPdf(receipt: ReceiptResponse): PDFKit.PDFDocument {
     formatMoney(receipt.feeAmount.amount, receipt.feeAmount.currency),
   );
   line('Net amount to seller', formatMoney(receipt.netAmount.amount, receipt.netAmount.currency));
+  if (receipt.processingFee.amount > 0) {
+    line(
+      'Payment processing fee, paid by buyer',
+      formatMoney(receipt.processingFee.amount, receipt.processingFee.currency),
+    );
+  }
   doc.moveDown(0.6);
 
   line('Buyer', receipt.buyerEmail);

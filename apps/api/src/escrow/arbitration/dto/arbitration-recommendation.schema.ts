@@ -16,5 +16,3 @@ export const arbitrationRecommendationSchema = z
       (data.recommendedOutcome === DisputeResolutionOutcome.SPLIT) === (data.splitRatio !== undefined),
     { message: 'splitRatio is required for, and only for, a SPLIT outcome' },
   );
-
-export type ArbitrationRecommendation = z.infer<typeof arbitrationRecommendationSchema>;

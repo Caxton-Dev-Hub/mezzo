@@ -43,6 +43,7 @@ function buildTerms(): EscrowTerms {
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
     feeBps: 250,
+    feeCapAmount: null,
     requiresVerification: false,
     agreementText: null,
     createdAt: new Date(),

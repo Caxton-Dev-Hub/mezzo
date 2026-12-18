@@ -282,7 +282,7 @@ export class SettlementService {
     feeAmount: Money;
   } {
     const price = Money.of(terms.priceAmount, terms.priceCurrency);
-    const { feeAmount, netAmount } = computeFeeSplit(price, terms.feeBps);
+    const { feeAmount, netAmount } = computeFeeSplit(price, terms);
     return { price, sellerAmount: netAmount, feeAmount };
   }
 }

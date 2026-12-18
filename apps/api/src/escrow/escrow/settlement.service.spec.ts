@@ -37,6 +37,7 @@ function buildTerms(overrides: Record<string, unknown> = {}) {
     priceCurrency: 'NGN',
     inspectionWindowHours: 72,
     feeBps: 250,
+    feeCapAmount: null,
     ...overrides,
   };
 }

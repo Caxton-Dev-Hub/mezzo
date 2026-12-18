@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { imageSize } from 'image-size';
 import * as exifr from 'exifr';
-import { fromBuffer as fileTypeFromBuffer } from 'file-type';
+import { detectMime } from '../../platform/storage/detect-mime';
 import { isImageMime } from './allowed-media-types';
 
 export interface MediaAnalysisResult {
@@ -33,7 +33,7 @@ export class MediaAnalysisService {
   async analyze(buffer: Buffer): Promise<MediaAnalysisResult> {
     const contentHash = createHash('sha256').update(buffer).digest('hex');
     const sizeBytes = buffer.length;
-    const detectedMime = await this.detectMime(buffer);
+    const detectedMime = await detectMime(buffer);
 
     const base: MediaAnalysisResult = {
       contentHash,
@@ -57,11 +57,6 @@ export class MediaAnalysisService {
     const exif = await this.readExif(buffer);
 
     return { ...base, ...dimensions, ...exif };
-  }
-
-  private async detectMime(buffer: Buffer): Promise<string | null> {
-    const detected = await fileTypeFromBuffer(buffer);
-    return detected?.mime ?? null;
   }
 
   private readDimensions(buffer: Buffer): Pick<MediaAnalysisResult, 'width' | 'height'> {

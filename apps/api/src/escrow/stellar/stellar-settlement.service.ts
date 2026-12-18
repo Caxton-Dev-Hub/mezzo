@@ -270,7 +270,7 @@ export class StellarSettlementService {
     try {
       const account = await this.walletService.findOrThrow(recipient.userId);
       const price = Money.of(terms.priceAmount, terms.priceCurrency);
-      const payable = released ? computeFeeSplit(price, terms.feeBps).netAmount : price;
+      const payable = released ? computeFeeSplit(price, terms).netAmount : price;
 
       return {
         recipientUserId: recipient.userId,

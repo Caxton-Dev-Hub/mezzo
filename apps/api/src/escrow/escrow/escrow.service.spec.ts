@@ -57,6 +57,7 @@ function buildTerms(overrides: Partial<EscrowTerms> = {}): EscrowTerms {
     deliveryMethod: 'Courier',
     itemDescription: 'A used camera lens',
     feeBps: 250,
+    feeCapAmount: null,
     requiresVerification: false,
     agreementText: null,
     ...overrides,
@@ -325,12 +326,37 @@ const createDto = {
   inspectionWindowHours: 72,
   deliveryMethod: 'Courier',
   itemDescription: 'A used camera lens',
-  feeBps: 250,
   requiresVerification: false,
   role: EscrowRole.SELLER,
 };
 
 describe('EscrowService.createDraft', () => {
+  it('sets the platform fee itself, whatever the request claims', async () => {
+    const harness = buildHarness();
+    const tampered = { ...createDto, feeBps: 0, feeCapAmount: 0 };
+
+    await harness.service.createDraft(INITIATOR_ID, tampered);
+
+    expect(harness.managerSave).toHaveBeenCalledWith(
+      EscrowTerms,
+      expect.objectContaining({ feeBps: 50, feeCapAmount: 750_000 }),
+    );
+  });
+
+  it('leaves dollar escrows uncapped because the cap is a naira amount', async () => {
+    const harness = buildHarness();
+
+    await harness.service.createDraft(INITIATOR_ID, {
+      ...createDto,
+      price: { amount: 100_000, currency: 'USD' },
+    });
+
+    expect(harness.managerSave).toHaveBeenCalledWith(
+      EscrowTerms,
+      expect.objectContaining({ feeBps: 50, feeCapAmount: null }),
+    );
+  });
+
   it('creates the escrow, its terms, and the initiator party in one transaction', async () => {
     const harness = buildHarness();
 
@@ -339,7 +365,7 @@ describe('EscrowService.createDraft', () => {
     expect(harness.managerSave).toHaveBeenCalledWith(Escrow, expect.anything());
     expect(harness.managerSave).toHaveBeenCalledWith(
       EscrowTerms,
-      expect.objectContaining({ priceAmount: 100_000, priceCurrency: 'NGN', feeBps: 250 }),
+      expect.objectContaining({ priceAmount: 100_000, priceCurrency: 'NGN', feeBps: 50, feeCapAmount: 750_000 }),
     );
     expect(harness.managerSave).toHaveBeenCalledWith(
       EscrowParty,
@@ -671,7 +697,6 @@ describe('EscrowService.updateTerms', () => {
     inspectionWindowHours: 24,
     deliveryMethod: 'Pickup',
     itemDescription: 'A different lens',
-    feeBps: 300,
     requiresVerification: true,
     agreementText: 'Updated agreement',
   };
@@ -749,7 +774,8 @@ describe('EscrowService.updateTerms', () => {
         inspectionWindowHours: 24,
         deliveryMethod: 'Pickup',
         itemDescription: 'A different lens',
-        feeBps: 300,
+        feeBps: 50,
+        feeCapAmount: 750_000,
         requiresVerification: true,
         agreementText: 'Updated agreement',
       }),

@@ -1,3 +1,4 @@
+import { computePlatformFee, type PlatformFeeTerms } from '@mezzo/shared-types';
 import { Money } from '../../platform/common/money/money';
 
 export interface FeeSplit {
@@ -5,8 +6,7 @@ export interface FeeSplit {
   netAmount: Money;
 }
 
-export function computeFeeSplit(gross: Money, feeBps: number): FeeSplit {
-  const feeAmount = Money.of(Math.floor((gross.amount * feeBps) / 10_000), gross.currency);
-  const netAmount = gross.subtract(feeAmount);
-  return { feeAmount, netAmount };
+export function computeFeeSplit(gross: Money, terms: PlatformFeeTerms): FeeSplit {
+  const feeAmount = Money.of(computePlatformFee(gross.amount, terms), gross.currency);
+  return { feeAmount, netAmount: gross.subtract(feeAmount) };
 }

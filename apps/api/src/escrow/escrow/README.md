@@ -212,3 +212,20 @@ what the state machine already recorded — neither one can move an escrow.
   `transition()` calls on the same escrow race at the database, not in
   application code — exactly one `UPDATE` matches its `WHERE version =`
   clause, and the loser gets `StaleEscrowVersionError`.
+
+## The platform fee is set by the server and frozen into the terms
+
+`feeBps` used to arrive in the create and update requests, so anyone calling the
+API could set their own fee to zero. The request schemas no longer have the
+field. `platformFeeTermsFor()` in `shared-types` supplies the rate and the cap,
+and the web app reads the same function for what it displays.
+
+The rate is 0.5%, capped at ₦7,500, which a deal reaches at ₦1,500,000. It only has to cover payouts, disputes and
+running costs, because the buyer pays the gateway's fee separately (see the
+`payments` README). The cap keeps large deals on the platform. It is a naira
+amount, so dollar escrows have the rate without a cap.
+
+Both values are stored on `escrow_terms` and never looked up again. Changing the
+price list later cannot change the fee on a deal that was already agreed.
+Escrows created before the cap existed have a null `feeCapAmount` and keep the
+rate they were created with, until their terms are edited.

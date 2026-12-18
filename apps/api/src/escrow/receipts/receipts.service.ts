@@ -62,6 +62,7 @@ export class ReceiptsService {
       fundedAt: fundedEvent.createdAt,
       releasedAt: releasedEvent?.createdAt ?? null,
       paymentReference: paymentIntent?.providerReference ?? null,
+      processingFeeAmount: paymentIntent?.processingFeeAmount ?? 0,
     });
   }
 }

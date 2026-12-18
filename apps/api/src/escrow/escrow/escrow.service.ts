@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
-import type { InvitePreviewResponse } from '@mezzo/shared-types';
+import { platformFeeTermsFor, type InvitePreviewResponse } from '@mezzo/shared-types';
 import { Escrow } from '../database/entities/escrow.entity';
 import { EscrowTerms } from '../database/entities/escrow-terms.entity';
 import { EscrowParty } from '../database/entities/escrow-party.entity';
@@ -89,7 +89,7 @@ export class EscrowService {
           inspectionWindowHours: dto.inspectionWindowHours,
           deliveryMethod: dto.deliveryMethod,
           itemDescription: dto.itemDescription,
-          feeBps: dto.feeBps,
+          ...platformFeeTermsFor(price.currency),
           requiresVerification: dto.requiresVerification,
           agreementText: dto.agreementText ?? null,
         }),
@@ -318,7 +318,7 @@ export class EscrowService {
     terms.inspectionWindowHours = dto.inspectionWindowHours;
     terms.deliveryMethod = dto.deliveryMethod;
     terms.itemDescription = dto.itemDescription;
-    terms.feeBps = dto.feeBps;
+    Object.assign(terms, platformFeeTermsFor(price.currency));
     terms.requiresVerification = dto.requiresVerification;
     terms.agreementText = dto.agreementText ?? null;
 

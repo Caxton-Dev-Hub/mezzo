@@ -32,6 +32,7 @@ export function toEscrowTermsResponse(terms: EscrowTerms): EscrowTermsResponse {
     deliveryMethod: terms.deliveryMethod,
     itemDescription: terms.itemDescription,
     feeBps: terms.feeBps,
+    feeCapAmount: terms.feeCapAmount,
     requiresVerification: terms.requiresVerification,
     agreementText: terms.agreementText,
   };

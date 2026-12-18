@@ -9,7 +9,6 @@ export class WhatsAppDedupeService {
     private readonly configService: ConfigService,
   ) {}
 
-  /** Returns true the first time a given WhatsApp message id is seen, false on any redelivery. */
   async claim(waMessageId: string): Promise<boolean> {
     const ttlSeconds = this.configService.getOrThrow<number>('WHATSAPP_MESSAGE_DEDUPE_TTL_SECONDS');
     const result = await this.redis.set(

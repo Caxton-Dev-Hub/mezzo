@@ -266,7 +266,7 @@ export class WhatsAppCommandDispatcherService {
     }
 
     const price = Money.of(terms.priceAmount, terms.priceCurrency);
-    const { netAmount } = computeFeeSplit(price, terms.feeBps);
+    const { netAmount } = computeFeeSplit(price, terms);
     const sellerUser = await this.users.findOne({ where: { id: seller.userId } });
 
     const context: ReleaseConfirmationContext = {

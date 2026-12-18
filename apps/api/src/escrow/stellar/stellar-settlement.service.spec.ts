@@ -148,7 +148,7 @@ function buildHarness(
   const escrowService = {
     getDetail: jest.fn().mockResolvedValue({
       escrow: { id: ESCROW_ID, state: options.escrowState ?? EscrowState.RELEASED, version: 9 },
-      terms: { priceAmount: PRICE_CENTS, priceCurrency: 'USD', feeBps: FEE_BPS },
+      terms: { priceAmount: PRICE_CENTS, priceCurrency: 'USD', feeBps: FEE_BPS, feeCapAmount: null },
       parties: [
         { userId: BUYER_ID, role: EscrowRole.BUYER },
         { userId: SELLER_ID, role: EscrowRole.SELLER },
