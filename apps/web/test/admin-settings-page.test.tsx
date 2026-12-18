@@ -23,7 +23,7 @@ function stubFetch(verificationEnabled: boolean) {
     const url = input.toString();
 
     if (url.includes('/admin/settings/verification')) {
-      const body = JSON.parse(String(init?.body)) as { enabled: boolean; reason: string };
+      const body = JSON.parse(init?.body as string) as { enabled: boolean; reason: string };
       current = { ...current, verificationEnabled: body.enabled };
       return new Response(JSON.stringify(current), { status: 200 });
     }
@@ -95,7 +95,7 @@ describe('AdminSettingsPage', () => {
       input.toString().includes('/settings/verification'),
     );
     expect(call).toBeDefined();
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+    expect(JSON.parse(call?.[1]?.body as string)).toEqual({
       enabled: false,
       reason: 'Provider integration is not live yet',
     });

@@ -44,7 +44,7 @@ export default function AdminUserDetailPage() {
   const roleMutation = useMutation({
     mutationFn: () => updateUserRole(userId, { role: pendingRole!, reason: roleReason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-user', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-user', userId] });
       setRoleModalOpen(false);
       setRoleReason('');
       setPendingRole(null);
@@ -55,7 +55,7 @@ export default function AdminUserDetailPage() {
     mutationFn: (nextStatus: UserStatus) =>
       updateUserStatus(userId, { status: nextStatus, reason: statusReason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-user', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-user', userId] });
       setStatusModalOpen(false);
       setStatusReason('');
     },

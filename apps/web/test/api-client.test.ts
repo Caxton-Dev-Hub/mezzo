@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const ensureFreshSession = vi.fn();
+const ensureFreshSession = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock('../lib/auth-client', () => ({
   ensureFreshSession: (...args: unknown[]) => ensureFreshSession(...args),
@@ -34,7 +34,7 @@ describe('apiRequest', () => {
     expect(result).toEqual({ ok: true });
     expect(ensureFreshSession).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const retryHeaders = fetchMock.mock.calls[1][1].headers as Headers;
+    const retryHeaders = (fetchMock.mock.calls[1][1] as { headers: Headers }).headers;
     expect(retryHeaders.get('Authorization')).toBe('Bearer fresh-token');
   });
 

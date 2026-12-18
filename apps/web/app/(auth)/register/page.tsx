@@ -6,7 +6,7 @@ import { GoogleSignInButton } from '../../../components/auth/google-sign-in-butt
 export const metadata: Metadata = {
   title: 'Start an escrow',
   description:
-    'Create a Mezzo account to hold a buyer’s payment in escrow while the item is documented, delivered and inspected. Free to open an escrow; 1.5% at release.',
+    'Create a Mezzo account to hold a buyer’s payment in escrow while the item is documented, delivered and inspected. Free to open an escrow; the seller pays 0.5% at release, capped at ₦7,500.',
   alternates: { canonical: '/register' },
 };
 

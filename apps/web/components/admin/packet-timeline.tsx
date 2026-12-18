@@ -14,7 +14,7 @@ export function PacketTimeline({ entries }: PacketTimelineProps) {
     <ol className="space-y-2">
       {entries.map((entry) => (
         <li
-          key={`${entry.source}-${entry.createdAt}-${entry.toState}`}
+          key={`${entry.source}-${String(entry.createdAt)}-${entry.toState}`}
           className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l border-line pl-3"
         >
           <span className="font-mono text-[11px] uppercase tracking-wide text-mute">

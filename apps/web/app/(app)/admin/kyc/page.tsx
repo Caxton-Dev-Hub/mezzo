@@ -53,7 +53,7 @@ export default function AdminKycPage() {
   const overrideMutation = useMutation({
     mutationFn: () => overrideKycTier(target!.userId, { tier, reason: reason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-kyc-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-kyc-queue'] });
       setTarget(null);
       setReason('');
     },
@@ -73,7 +73,7 @@ export default function AdminKycPage() {
         : rejectKycVerification(reviewTarget!.id, dto);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-kyc-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-kyc-queue'] });
       closeReview();
     },
   });

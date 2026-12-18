@@ -69,8 +69,8 @@ function apiEntrypoint(): string {
 }
 
 function pipeLogs(child: ChildProcess, label: string): void {
-  child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(`[${label}] ${chunk}`));
-  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[${label}] ${chunk}`));
+  child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(`[${label}] ${chunk.toString()}`));
+  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[${label}] ${chunk.toString()}`));
 }
 
 export default async function globalSetup(): Promise<void> {

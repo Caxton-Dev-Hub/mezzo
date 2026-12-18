@@ -45,7 +45,7 @@ export function RegisterForm({ redirectTo }: RegisterFormProps) {
         : null;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
       <div>
         <Label htmlFor="email">Email</Label>
         <Input

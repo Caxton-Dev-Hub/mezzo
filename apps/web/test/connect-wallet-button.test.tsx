@@ -15,16 +15,16 @@ const OTHER_ACCOUNT_ID = 'GZYXWVUTSRQPONMLKJIHGFEDCBA765432ZYXWVUTSRQPONMLKJIHGF
 const SIGNATURE = 'c2lnbmF0dXJlLWJ5dGVz';
 const CHALLENGE_MESSAGE = 'localhost wants you to link this Stellar account.';
 
-const getStellarRailConfig = vi.fn();
-const getStellarWallet = vi.fn();
-const requestStellarLinkChallenge = vi.fn();
-const linkStellarWallet = vi.fn();
-const unlinkStellarWallet = vi.fn();
+const getStellarRailConfig = vi.fn<(...args: unknown[]) => unknown>();
+const getStellarWallet = vi.fn<(...args: unknown[]) => unknown>();
+const requestStellarLinkChallenge = vi.fn<(...args: unknown[]) => unknown>();
+const linkStellarWallet = vi.fn<(...args: unknown[]) => unknown>();
+const unlinkStellarWallet = vi.fn<(...args: unknown[]) => unknown>();
 
-const connectWallet = vi.fn();
-const signWalletMessage = vi.fn();
-const restoreWalletAddress = vi.fn();
-const disconnectWallet = vi.fn();
+const connectWallet = vi.fn<(...args: unknown[]) => unknown>();
+const signWalletMessage = vi.fn<(...args: unknown[]) => unknown>();
+const restoreWalletAddress = vi.fn<(...args: unknown[]) => unknown>();
+const disconnectWallet = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock('../lib/stellar-client', () => ({
   getStellarRailConfig: () => getStellarRailConfig(),

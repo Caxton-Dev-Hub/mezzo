@@ -42,7 +42,7 @@ export default function AdminSettingsPage() {
     mutationFn: (enabled: boolean) => setVerificationEnabled({ enabled, reason: reason.trim() }),
     onSuccess: (settings) => {
       queryClient.setQueryData(['admin-settings'], settings);
-      queryClient.invalidateQueries({ queryKey: ['kyc-status'] });
+      void queryClient.invalidateQueries({ queryKey: ['kyc-status'] });
       setReason('');
     },
   });

@@ -90,6 +90,7 @@ export default function FundEscrowPage() {
               <FundingPanel
                 escrow={escrow}
                 intent={intentQuery.data?.intent ?? null}
+                quote={intentQuery.data?.quote ?? null}
                 kycStatus={kycQuery.data ?? null}
                 isBuyer={isBuyer}
               />

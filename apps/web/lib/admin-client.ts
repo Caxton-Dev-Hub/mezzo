@@ -87,6 +87,7 @@ export interface PostAdjustmentDto {
   amount: number;
   currency: 'NGN' | 'USD';
   reason: string;
+  idempotencyKey: string;
 }
 
 export function listAdminDisputes(state?: DisputeState): Promise<AdminDisputeSummaryResponse[]> {

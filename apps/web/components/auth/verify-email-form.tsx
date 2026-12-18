@@ -59,7 +59,7 @@ export function VerifyEmailForm({ email, redirectTo }: VerifyEmailFormProps) {
         : null;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
       <div>
         <Label htmlFor="email">Email</Label>
         <Input

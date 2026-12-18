@@ -19,7 +19,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   });
 
   if (!upstream.ok) {
-    const data = await upstream.json();
+    const data = (await upstream.json()) as unknown;
     const response = NextResponse.json(data, { status: upstream.status });
     response.cookies.delete(REFRESH_COOKIE_NAME);
     return response;
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const user = await meResponse.json();
+  const user = (await meResponse.json()) as unknown;
   const response = NextResponse.json({ accessToken, user }, { status: 200 });
   setRefreshCookie(response, newRefreshToken);
 

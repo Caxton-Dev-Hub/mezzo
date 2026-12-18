@@ -133,7 +133,7 @@ export function useConfirmStellarDeposit(escrowId: string) {
     mutationFn: (transactionHash: string) => confirmStellarDeposit(escrowId, { transactionHash }),
     onSuccess: (stellarEscrow) => {
       queryClient.setQueryData(stellarEscrowQueryKey(escrowId), stellarEscrow);
-      queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
     },
   });
 }
@@ -145,7 +145,7 @@ export function useSimulateStellarDeposit(escrowId: string) {
     mutationFn: () => simulateStellarDeposit(escrowId),
     onSuccess: (stellarEscrow) => {
       queryClient.setQueryData(stellarEscrowQueryKey(escrowId), stellarEscrow);
-      queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
     },
   });
 }

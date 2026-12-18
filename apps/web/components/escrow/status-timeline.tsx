@@ -18,7 +18,7 @@ interface StatusTimelineProps {
 
 export function StatusTimeline({ currentState, createdAt, events }: StatusTimelineProps) {
   const steps: TimelineStep[] = [
-    { state: 'DRAFT' as EscrowState, timestamp: new Date(createdAt), isBranch: false },
+    { state: 'DRAFT', timestamp: new Date(createdAt), isBranch: false },
     ...events.map((event) => ({
       state: event.toState,
       timestamp: new Date(event.createdAt),

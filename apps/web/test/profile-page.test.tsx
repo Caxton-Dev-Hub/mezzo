@@ -43,7 +43,7 @@ function stubFetch(
     }
 
     if (url.includes('/profiles/me') && method === 'PATCH') {
-      const body = JSON.parse(String(init?.body)) as Partial<ProfileResponse>;
+      const body = JSON.parse(init?.body as string) as Partial<ProfileResponse>;
       onPatch?.(body);
       current = { ...current, ...body };
       return new Response(JSON.stringify(current), { status: 200 });

@@ -288,7 +288,7 @@ describe('WalletPage', () => {
       fetchMock.mock.calls.some(
         ([input, init]) =>
           input.toString().endsWith('/payouts') &&
-          (init as RequestInit | undefined)?.method === 'POST',
+          (init)?.method === 'POST',
       ),
     ).toBe(false);
   });
@@ -297,11 +297,11 @@ describe('WalletPage', () => {
       .filter(
         ([input, init]) =>
           input.toString().endsWith('/payouts') &&
-          (init as RequestInit | undefined)?.method === 'POST',
+          (init)?.method === 'POST',
       )
       .map(
         ([, init]) =>
-          (JSON.parse(String((init as RequestInit).body)) as { idempotencyKey: string })
+          (JSON.parse((init as RequestInit).body as string) as { idempotencyKey: string })
             .idempotencyKey,
       );
   }

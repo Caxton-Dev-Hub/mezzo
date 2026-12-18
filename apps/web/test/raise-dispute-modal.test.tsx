@@ -84,8 +84,11 @@ describe('RaiseDisputeModal', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/disputes/dispute-1'));
     expect(onClose).toHaveBeenCalled();
 
-    const [, init] = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+    const [, init] = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse((init).body as string)).toEqual({
       reasonCode: 'NOT_RECEIVED',
       statement: 'It never arrived.',
     });

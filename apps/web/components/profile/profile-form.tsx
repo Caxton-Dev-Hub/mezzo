@@ -58,7 +58,7 @@ export function ProfileForm({ profile }: { profile: ProfileResponse }) {
         : null;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
       <div>
         <Label htmlFor="businessName">Business name</Label>
         <Input

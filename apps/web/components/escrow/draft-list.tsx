@@ -28,7 +28,7 @@ export function DraftList({ drafts }: { drafts: EscrowDetailResponse[] }) {
       if (wizardEscrowId === escrowId) {
         resetWizard();
       }
-      queryClient.invalidateQueries({ queryKey: ['escrows'] });
+      void queryClient.invalidateQueries({ queryKey: ['escrows'] });
       setPendingDelete(null);
     },
   });

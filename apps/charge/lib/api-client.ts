@@ -511,7 +511,7 @@ export function updateUserNickname(
 
 export function creditUserAccount(
   userId: string,
-  data: { amount: number; reason: string },
+  data: { amount: number; reason: string; idempotencyKey: string },
 ): Promise<{ success: boolean; transactionId: string }> {
   return post(`/admin/users/${userId}/credit`, data);
 }

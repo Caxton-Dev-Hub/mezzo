@@ -123,7 +123,7 @@ export function RequestPayoutModal({
 
   return (
     <Modal open={open} onClose={onClose} title="Withdraw to your bank">
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
         <p className="text-sm text-fog">
           Available to withdraw: {formatMoney(available.amount, available.currency)}
         </p>

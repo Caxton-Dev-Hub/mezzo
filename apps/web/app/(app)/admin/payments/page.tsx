@@ -73,7 +73,7 @@ export default function AdminPaymentsPage() {
   const retryMutation = useMutation({
     mutationFn: () => retryPayout(retryTarget!.id, { reason: retryReason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-payouts'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-payouts'] });
       setRetryTarget(null);
       setRetryReason('');
     },
@@ -83,7 +83,7 @@ export default function AdminPaymentsPage() {
     mutationFn: () =>
       resolvePaymentIntentQuarantine(quarantineTarget!.id, { reason: quarantineReason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-payment-intents'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-payment-intents'] });
       setQuarantineTarget(null);
       setQuarantineReason('');
     },

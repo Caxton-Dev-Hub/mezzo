@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react';
 import type { EscrowTermsResponse } from '@mezzo/shared-types';
 import { formatMoney } from '../../lib/money';
+import { describePlatformFee } from '../../lib/platform-fee';
 import { VERIFICATION_EXEMPT_THRESHOLD_KOBO } from '../../lib/constants';
 
 interface TermsPanelProps {
@@ -44,7 +45,9 @@ export function TermsPanel({ terms, frozen }: TermsPanelProps) {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Platform fee</dt>
-          <dd className="text-vellum">{(terms.feeBps / 100).toFixed(2)}%</dd>
+          <dd className="text-right text-vellum">
+            {describePlatformFee(terms, terms.price.currency)}
+          </dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Verification</dt>

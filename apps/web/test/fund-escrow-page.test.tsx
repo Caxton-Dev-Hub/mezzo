@@ -22,6 +22,7 @@ function makeIntent(status: PaymentIntentResponse['status']): PaymentIntentRespo
     id: 'intent-1',
     escrowId: 'escrow-1',
     amount: 100_000,
+    processingFeeAmount: 2_198,
     currency: 'NGN',
     status,
     reference: 'ref-1',
@@ -49,7 +50,8 @@ function stubFetch(
       inspectionWindowHours: 48,
       deliveryMethod: 'courier',
       itemDescription: 'A vintage camera',
-      feeBps: 250,
+      feeBps: 50,
+      feeCapAmount: 750_000,
       requiresVerification: false,
       agreementText: null,
     },
@@ -73,7 +75,14 @@ function stubFetch(
         currentIntent = makeIntent('PENDING');
         return jsonResponse(currentIntent, 201);
       }
-      return jsonResponse({ intent: currentIntent });
+      return jsonResponse({
+        intent: currentIntent,
+        quote: {
+          price: { amount: 100_000, currency: 'NGN' },
+          processingFee: { amount: 2_198, currency: 'NGN' },
+          total: { amount: 102_198, currency: 'NGN' },
+        },
+      });
     }
     if (url.includes('/kyc/me')) {
       return jsonResponse({ tier, latestVerification: null, verificationEnabled: true });
@@ -113,6 +122,15 @@ describe('FundEscrowPage', () => {
     expect(await screen.findByRole('button', { name: /^Fund/ })).toBeInTheDocument();
   });
 
+  it('shows the processing fee and the full total before the buyer pays', async () => {
+    stubFetch({ state: 'AGREED', intent: null });
+    renderWithProviders(<FundEscrowPage />);
+
+    expect(await screen.findByText('Payment processing fee')).toBeInTheDocument();
+    expect(screen.getByText('₦21.98')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Fund .*1,021\.98/ })).toBeInTheDocument();
+  });
+
   it('shows a confirming state — not funded — while a payment intent is still pending', async () => {
     stubFetch({ state: 'AGREED', intent: makeIntent('PENDING') });
     renderWithProviders(<FundEscrowPage />);
@@ -141,7 +159,7 @@ describe('FundEscrowPage', () => {
     expect(await screen.findByText(/payment confirmed/i)).toBeInTheDocument();
   });
 
-  it.each([['SHIPPED' as EscrowState], ['PENDING_COUNTERPARTY' as EscrowState]])(
+  it.each<[EscrowState]>([['SHIPPED'], ['PENDING_COUNTERPARTY']])(
     'refuses funding on a %s escrow',
     async (state) => {
       stubFetch({ state, intent: null });

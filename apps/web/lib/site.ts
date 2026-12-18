@@ -72,7 +72,7 @@ export function serviceSchema(): Record<string, unknown> {
       name: 'Nigeria',
     },
     feesAndCommissionsSpecification:
-      '1.5% of the transaction, capped at ₦7,500, charged once at release. No fee on a refunded escrow.',
+      '0.5% of the transaction, capped at ₦7,500, paid by the seller at release. The buyer pays the payment provider’s processing fee on top of the price. No Mezzo fee on a refunded escrow.',
   };
 }
 

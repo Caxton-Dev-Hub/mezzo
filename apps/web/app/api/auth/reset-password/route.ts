@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiInternalUrl } from '../../../../lib/server-config';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const body = await request.json();
+  const body = (await request.json()) as unknown;
 
   const upstream = await fetch(`${apiInternalUrl()}/auth/reset-password`, {
     method: 'POST',

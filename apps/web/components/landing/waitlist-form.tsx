@@ -53,7 +53,7 @@ export function WaitlistForm({ className }: WaitlistFormProps) {
         : null;
 
   return (
-    <form onSubmit={onSubmit} noValidate className={className}>
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className={className}>
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="flex-1 text-left">
           <label htmlFor={emailId} className="sr-only">

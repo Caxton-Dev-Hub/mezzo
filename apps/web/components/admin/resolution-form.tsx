@@ -40,7 +40,7 @@ export function ResolutionForm({ disputeId, terms, record }: ResolutionFormProps
   const canExecute = outcome !== null && (outcome !== 'SPLIT' || bpsValid);
 
   const preview = outcome
-    ? computeResolutionSplit(terms.price.amount, terms.feeBps, outcome, splitBps ?? 0)
+    ? computeResolutionSplit(terms.price.amount, terms, outcome, splitBps ?? 0)
     : null;
 
   const mutation = useMutation({

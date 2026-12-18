@@ -23,12 +23,12 @@ function makeEscrow(
   const { twoParties = true, buyerAccepted = false, sellerAccepted = false } = options;
 
   const parties: EscrowDetailResponse['parties'] = [
-    { userId: BUYER_ID, role: 'BUYER' as EscrowRole, termsAcceptedAt: buyerAccepted ? new Date() : null },
+    { userId: BUYER_ID, role: 'BUYER', termsAcceptedAt: buyerAccepted ? new Date() : null },
   ];
   if (twoParties) {
     parties.push({
       userId: SELLER_ID,
-      role: 'SELLER' as EscrowRole,
+      role: 'SELLER',
       termsAcceptedAt: sellerAccepted ? new Date() : null,
     });
   }
@@ -43,7 +43,8 @@ function makeEscrow(
       inspectionWindowHours: 48,
       deliveryMethod: 'courier',
       itemDescription: 'A vintage camera',
-      feeBps: 250,
+      feeBps: 50,
+      feeCapAmount: 750_000,
       requiresVerification: false,
       agreementText: null,
     },
@@ -56,13 +57,13 @@ function makeEscrow(
 }
 
 describe('ActionBar', () => {
-  it.each([
-    ['FUNDED' as EscrowState, 'SELLER' as EscrowRole, 'Mark as shipped', true],
-    ['FUNDED' as EscrowState, 'BUYER' as EscrowRole, 'Mark as shipped', false],
-    ['SHIPPED' as EscrowState, 'BUYER' as EscrowRole, 'Confirm delivery', true],
-    ['SHIPPED' as EscrowState, 'SELLER' as EscrowRole, 'Confirm delivery', false],
-    ['DELIVERED' as EscrowState, 'BUYER' as EscrowRole, 'Release funds', true],
-    ['DELIVERED' as EscrowState, 'SELLER' as EscrowRole, 'Release funds', false],
+  it.each<[EscrowState, EscrowRole, string, boolean]>([
+    ['FUNDED', 'SELLER', 'Mark as shipped', true],
+    ['FUNDED', 'BUYER', 'Mark as shipped', false],
+    ['SHIPPED', 'BUYER', 'Confirm delivery', true],
+    ['SHIPPED', 'SELLER', 'Confirm delivery', false],
+    ['DELIVERED', 'BUYER', 'Release funds', true],
+    ['DELIVERED', 'SELLER', 'Release funds', false],
   ])('in %s as %s, shows "%s": %s', (state, role, actionLabel, shouldShow) => {
     const escrow = makeEscrow(state);
     const currentUserId = role === 'BUYER' ? BUYER_ID : SELLER_ID;
@@ -76,11 +77,11 @@ describe('ActionBar', () => {
     }
   });
 
-  it.each([
-    ['AGREED' as EscrowState, 'BUYER' as EscrowRole, true],
-    ['AGREED' as EscrowState, 'SELLER' as EscrowRole, false],
-    ['PENDING_COUNTERPARTY' as EscrowState, 'BUYER' as EscrowRole, false],
-    ['FUNDED' as EscrowState, 'BUYER' as EscrowRole, false],
+  it.each<[EscrowState, EscrowRole, boolean]>([
+    ['AGREED', 'BUYER', true],
+    ['AGREED', 'SELLER', false],
+    ['PENDING_COUNTERPARTY', 'BUYER', false],
+    ['FUNDED', 'BUYER', false],
   ])('in %s as %s, offers the funding entry point: %s', (state, role, shouldShow) => {
     const currentUserId = role === 'BUYER' ? BUYER_ID : SELLER_ID;
     renderWithProviders(<ActionBar escrow={makeEscrow(state)} currentUserId={currentUserId} />);
@@ -98,13 +99,13 @@ describe('ActionBar', () => {
     expect(screen.getByText(/waiting for the buyer to fund/i)).toBeInTheDocument();
   });
 
-  it.each([
-    ['FUNDED' as EscrowState, 'BUYER' as EscrowRole, true],
-    ['FUNDED' as EscrowState, 'SELLER' as EscrowRole, false],
-    ['SHIPPED' as EscrowState, 'BUYER' as EscrowRole, true],
-    ['SHIPPED' as EscrowState, 'SELLER' as EscrowRole, false],
-    ['DELIVERED' as EscrowState, 'BUYER' as EscrowRole, true],
-    ['DELIVERED' as EscrowState, 'SELLER' as EscrowRole, false],
+  it.each<[EscrowState, EscrowRole, boolean]>([
+    ['FUNDED', 'BUYER', true],
+    ['FUNDED', 'SELLER', false],
+    ['SHIPPED', 'BUYER', true],
+    ['SHIPPED', 'SELLER', false],
+    ['DELIVERED', 'BUYER', true],
+    ['DELIVERED', 'SELLER', false],
   ])(
     'in %s as %s, offers "Raise a dispute" so a buyer can dispute before delivery too: %s',
     (state, role, shouldShow) => {
@@ -149,10 +150,10 @@ describe('ActionBar', () => {
     expect(screen.getByText(/waiting for the other party/i)).toBeInTheDocument();
   });
 
-  it.each([
-    ['PENDING_COUNTERPARTY' as EscrowState, true],
-    ['AGREED' as EscrowState, true],
-    ['DELIVERED' as EscrowState, false],
+  it.each<[EscrowState, boolean]>([
+    ['PENDING_COUNTERPARTY', true],
+    ['AGREED', true],
+    ['DELIVERED', false],
   ])('cancel is available in %s: %s', (state, shouldShow) => {
     renderWithProviders(<ActionBar escrow={makeEscrow(state)} currentUserId={BUYER_ID} />);
     if (shouldShow) {
@@ -170,11 +171,11 @@ describe('ActionBar', () => {
     expect(screen.getByRole('link', { name: 'Withdraw funds' })).toHaveAttribute('href', '/wallet');
   });
 
-  it.each([
-    ['RELEASED' as EscrowState, /funds were released to the seller/i],
-    ['REFUNDED' as EscrowState, /funds were refunded to the buyer/i],
-    ['CANCELLED' as EscrowState, /this escrow was cancelled/i],
-    ['DISPUTED' as EscrowState, /frozen while an arbiter reviews/i],
+  it.each<[EscrowState, RegExp]>([
+    ['RELEASED', /funds were released to the seller/i],
+    ['REFUNDED', /funds were refunded to the buyer/i],
+    ['CANCELLED', /this escrow was cancelled/i],
+    ['DISPUTED', /frozen while an arbiter reviews/i],
   ])('offers no actions in %s, and explains why instead', (state, expectedMessage) => {
     renderWithProviders(<ActionBar escrow={makeEscrow(state)} currentUserId={BUYER_ID} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);

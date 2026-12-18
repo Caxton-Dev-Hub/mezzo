@@ -59,7 +59,7 @@ export function PayoutAccountModal({ open, onClose }: PayoutAccountModalProps) {
   const saveMutation = useMutation({
     mutationFn: (input: PayoutAccountInput) => savePayoutAccount(input),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payout-account'] });
+      void queryClient.invalidateQueries({ queryKey: ['payout-account'] });
       reset();
       setVerifiedName(null);
       setVerifiedFor(null);
@@ -100,7 +100,7 @@ export function PayoutAccountModal({ open, onClose }: PayoutAccountModalProps) {
 
   return (
     <Modal open={open} onClose={handleClose} title="Add a payout account">
-      <form onSubmit={onSave} noValidate className="space-y-5">
+      <form onSubmit={(event) => void onSave(event)} noValidate className="space-y-5">
         <p className="text-sm text-fog">
           We verify your account name with your bank before saving it, so payouts always land in
           the right place.
@@ -144,7 +144,7 @@ export function PayoutAccountModal({ open, onClose }: PayoutAccountModalProps) {
             variant="secondary"
             size="sm"
             loading={verifyMutation.isPending}
-            onClick={onVerify}
+            onClick={() => void onVerify()}
           >
             Verify account
           </Button>

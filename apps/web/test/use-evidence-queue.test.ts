@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-const presignEvidence = vi.fn();
-const confirmEvidence = vi.fn();
-const getEvidenceBundle = vi.fn();
-const uploadFileToPresignedUrl = vi.fn();
-const compressImage = vi.fn();
+const presignEvidence = vi.fn<(...args: unknown[]) => unknown>();
+const confirmEvidence = vi.fn<(...args: unknown[]) => unknown>();
+const getEvidenceBundle = vi.fn<(...args: unknown[]) => unknown>();
+const uploadFileToPresignedUrl = vi.fn<(...args: unknown[]) => unknown>();
+const compressImage = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock('../lib/evidence-client', () => ({
   presignEvidence: (...args: unknown[]) => presignEvidence(...args),

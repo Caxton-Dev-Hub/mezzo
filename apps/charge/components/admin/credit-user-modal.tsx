@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet } from 'lucide-react';
 import { UserSearchInput } from '../user-search-input';
@@ -27,12 +27,20 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
   const [user, setUser] = useState<UserSearchResult | null>(null);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const idempotencyKeyRef = useRef<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
 
   const mutation = useMutation({
-    mutationFn: ({ userId, kobo }: { userId: string; kobo: number }) =>
-      creditUserAccount(userId, { amount: kobo, reason: reason.trim() }),
+    mutationFn: ({ userId, kobo }: { userId: string; kobo: number }) => {
+      idempotencyKeyRef.current ??= crypto.randomUUID();
+      return creditUserAccount(userId, {
+        amount: kobo,
+        reason: reason.trim(),
+        idempotencyKey: idempotencyKeyRef.current,
+      });
+    },
     onSuccess: async (_, { kobo }) => {
+      idempotencyKeyRef.current = null;
       toast.success(`Credited ${formatKobo(kobo)} to ${user?.email ?? 'the user'}`);
       await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       onClose();

@@ -12,7 +12,8 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { createEscrow, updateEscrowTerms } from '../../../lib/escrow-client';
 import { formatMoney, majorToMinorUnits, minorToMajorUnitsString } from '../../../lib/money';
-import { PLATFORM_FEE_BPS, VERIFICATION_EXEMPT_THRESHOLD_KOBO } from '../../../lib/constants';
+import { VERIFICATION_EXEMPT_THRESHOLD_KOBO } from '../../../lib/constants';
+import { describeCurrentPlatformFee } from '../../../lib/platform-fee';
 import { useEscrowWizardStore } from '../../../lib/escrow-wizard-store';
 import { useAuthStore } from '../../../lib/auth-store';
 import { ApiError } from '../../../lib/api-error';
@@ -81,7 +82,6 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
           inspectionWindowHours: values.inspectionWindowHours,
           deliveryMethod: values.deliveryMethod,
           itemDescription: values.itemDescription,
-          feeBps: PLATFORM_FEE_BPS,
           requiresVerification: values.role === 'BUYER' ? values.requiresVerification : false,
           agreementText: values.agreementText || undefined,
         });
@@ -94,7 +94,6 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
         inspectionWindowHours: values.inspectionWindowHours,
         deliveryMethod: values.deliveryMethod,
         itemDescription: values.itemDescription,
-        feeBps: PLATFORM_FEE_BPS,
         requiresVerification: values.role === 'BUYER' ? values.requiresVerification : false,
         agreementText: values.agreementText || undefined,
       });
@@ -116,7 +115,7 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
         : null;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
       <div>
         <Label>I am the</Label>
         <div className="grid grid-cols-2 gap-2">
@@ -199,7 +198,8 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
       </div>
 
       <p className="text-[13px] text-mute">
-        Platform fee: {(PLATFORM_FEE_BPS / 100).toFixed(2)}%, deducted from the release.
+        Platform fee: {describeCurrentPlatformFee(watch('currency'))}. The seller pays it when the
+        money is released. The buyer pays the payment processing fee at checkout.
       </p>
 
       {selectedRole === 'BUYER' ? (

@@ -65,7 +65,7 @@ export default function AdminDisputePage() {
   const hideMessageMutation = useMutation({
     mutationFn: () => hideChatMessage(hideTargetId!, { reason: hideReason.trim() }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-dispute', disputeId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-dispute', disputeId] });
       setHideTargetId(null);
       setHideReason('');
     },

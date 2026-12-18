@@ -38,7 +38,7 @@ const FAQS = [
   {
     question: 'What does Mezzo cost?',
     answer:
-      'One fee of 1.5% of the transaction, capped at ₦7,500, charged once when the money is released. Payouts to a Nigerian bank account are included and settle same day on business days. Nothing is charged while an escrow is open, and nothing is charged on a refund.',
+      'Mezzo charges the seller 0.5% of the transaction, capped at ₦7,500, once the money is released. The buyer pays the payment provider’s processing fee on top of the price and sees the exact amount before paying. Payouts to a Nigerian bank account are included and settle same day on business days. If an escrow is refunded Mezzo takes no fee and the buyer gets the full price back; the processing fee has already gone to the payment provider and is not returned.',
   },
   {
     question: 'What happens if the item arrives wrong or damaged?',
@@ -133,10 +133,10 @@ const DISPUTE_FACTS = [
 ];
 
 const FEES = [
-  { label: 'Escrow fee', value: '1.5%', note: 'of the transaction, capped at ₦7,500' },
-  { label: 'Paid by', value: 'Seller', note: 'or split with the buyer, agreed in the terms' },
+  { label: 'Escrow fee', value: '0.5%', note: 'paid by the seller, capped at ₦7,500' },
+  { label: 'Payment processing', value: 'At cost', note: 'paid by the buyer, shown before they pay' },
   { label: 'Payout to bank', value: '₦0', note: 'included, settles same day on business days' },
-  { label: 'Refund to buyer', value: '₦0', note: 'no fee is charged on a refunded escrow' },
+  { label: 'Refund to buyer', value: '₦0', note: 'no Mezzo fee; the full price goes back' },
 ];
 
 export default async function LandingPage() {
@@ -388,10 +388,11 @@ export default async function LandingPage() {
             <div className="max-w-2xl">
               <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-mute">Pricing</p>
               <h2 className="font-display mt-4 text-4xl leading-tight text-vellum sm:text-5xl">
-                One fee, taken at release
+                One Mezzo fee, taken at release
               </h2>
               <p className="mt-5 leading-relaxed text-fog">
-                Nothing is charged while an escrow is open, and nothing is charged on a refund.
+                The seller pays Mezzo only when the money is released. The buyer covers the payment
+                provider’s processing fee, and sees it before paying.
               </p>
             </div>
             <dl className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

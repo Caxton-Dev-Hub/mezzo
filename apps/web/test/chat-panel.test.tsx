@@ -3,7 +3,6 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
   EscrowDetailResponse,
-  EscrowRole,
   EscrowState,
 } from "@mezzo/shared-types";
 import { ChatPanel } from "../components/chat/chat-panel";
@@ -64,19 +63,20 @@ function makeEscrow(state: EscrowState = "FUNDED"): EscrowDetailResponse {
       inspectionWindowHours: 48,
       deliveryMethod: "courier",
       itemDescription: "A vintage camera",
-      feeBps: 250,
+      feeBps: 50,
+      feeCapAmount: 750_000,
       requiresVerification: false,
       agreementText: null,
     },
     parties: [
       {
         userId: BUYER_ID,
-        role: "BUYER" as EscrowRole,
+        role: "BUYER",
         termsAcceptedAt: new Date(),
       },
       {
         userId: SELLER_ID,
-        role: "SELLER" as EscrowRole,
+        role: "SELLER",
         termsAcceptedAt: new Date(),
       },
     ],

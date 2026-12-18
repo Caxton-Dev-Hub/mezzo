@@ -61,7 +61,7 @@ async function loadKit(network: StellarNetworkName): Promise<Kit> {
 function toWalletError(error: unknown): Error {
   const message =
     typeof error === 'object' && error !== null && 'message' in error
-      ? String((error as { message: unknown }).message)
+      ? String((error).message)
       : 'The wallet did not complete the request';
 
   if (/not (installed|available|found)/i.test(message)) {

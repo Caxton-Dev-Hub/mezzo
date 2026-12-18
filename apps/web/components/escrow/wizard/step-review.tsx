@@ -7,6 +7,7 @@ import { useEscrowWizardStore } from '../../../lib/escrow-wizard-store';
 import { getEvidenceBundle } from '../../../lib/evidence-client';
 import { inviteToEscrow } from '../../../lib/escrow-client';
 import { formatMoney } from '../../../lib/money';
+import { describePlatformFee } from '../../../lib/platform-fee';
 import { VERIFICATION_EXEMPT_THRESHOLD_KOBO } from '../../../lib/constants';
 import { ApiError } from '../../../lib/api-error';
 import { Button } from '../../ui/button';
@@ -76,7 +77,9 @@ export function StepReview() {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Platform fee</dt>
-          <dd className="text-vellum">{(terms.feeBps / 100).toFixed(2)}%</dd>
+          <dd className="text-right text-vellum">
+            {describePlatformFee(terms, terms.price.currency)}
+          </dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Verification</dt>
@@ -117,12 +120,12 @@ export function StepReview() {
               className="h-11 flex-1 truncate rounded-lg border border-line bg-surface px-3 text-[13px] text-vellum"
             />
             <div className="flex gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={handleCopy} className="gap-1.5">
+              <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopy()} className="gap-1.5">
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copied' : 'Copy'}
               </Button>
               {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                <Button type="button" variant="secondary" size="sm" onClick={handleShare} className="gap-1.5">
+                <Button type="button" variant="secondary" size="sm" onClick={() => void handleShare()} className="gap-1.5">
                   <Share2 className="h-3.5 w-3.5" />
                   Share
                 </Button>

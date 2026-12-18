@@ -118,7 +118,7 @@ export function EscrowOrb() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const current = NODES[active]!;
+  const current = NODES[active];
 
   return (
     <div

@@ -10,11 +10,11 @@ const ISSUER = 'GZYXWVUTSRQPONMLKJIHGFEDCBA765432ZYXWVUTSRQPONMLKJIHGFED';
 const HASH = 'a'.repeat(64);
 const MEMO = '4229f61e63d5490f801c753dfe38';
 
-const getStellarRailConfig = vi.fn();
-const getStellarEscrow = vi.fn();
-const openStellarFunding = vi.fn();
-const confirmStellarDeposit = vi.fn();
-const simulateStellarDeposit = vi.fn();
+const getStellarRailConfig = vi.fn<(...args: unknown[]) => unknown>();
+const getStellarEscrow = vi.fn<(...args: unknown[]) => unknown>();
+const openStellarFunding = vi.fn<(...args: unknown[]) => unknown>();
+const confirmStellarDeposit = vi.fn<(...args: unknown[]) => unknown>();
+const simulateStellarDeposit = vi.fn<(...args: unknown[]) => unknown>();
 
 vi.mock('../lib/stellar-client', () => ({
   getStellarRailConfig: () => getStellarRailConfig(),

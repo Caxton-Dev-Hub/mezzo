@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../../../lib/auth-store';
 import {
@@ -31,6 +31,7 @@ export default function AdminLedgerPage() {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<'NGN' | 'USD'>('NGN');
   const [adjustmentReason, setAdjustmentReason] = useState('');
+  const idempotencyKeyRef = useRef<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const reconciliationQuery = useQuery({
@@ -52,20 +53,24 @@ export default function AdminLedgerPage() {
   });
 
   const adjustmentMutation = useMutation({
-    mutationFn: () =>
-      postLedgerAdjustment({
+    mutationFn: () => {
+      idempotencyKeyRef.current ??= crypto.randomUUID();
+      return postLedgerAdjustment({
         debitAccountRef: debitAccountRef.trim(),
         creditAccountRef: creditAccountRef.trim(),
         amount: Number(amount),
         currency,
         reason: adjustmentReason.trim(),
-      }),
+        idempotencyKey: idempotencyKeyRef.current,
+      });
+    },
     onSuccess: () => {
+      idempotencyKeyRef.current = null;
       setDebitAccountRef('');
       setCreditAccountRef('');
       setAmount('');
       setAdjustmentReason('');
-      queryClient.invalidateQueries({ queryKey: ['admin-reconciliation'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-reconciliation'] });
     },
   });
 

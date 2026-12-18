@@ -127,7 +127,8 @@ function packet(
         inspectionWindowHours: 48,
         deliveryMethod: "GIG Logistics",
         itemDescription: "A vintage camera",
-        feeBps: 250,
+        feeBps: 50,
+        feeCapAmount: 750_000,
         requiresVerification: false,
         agreementText: null,
       },
@@ -389,9 +390,9 @@ describe("Arbiter dispute detail", () => {
     await user.clear(bps);
     await user.type(bps, "6000");
 
-    expect(within(form).getByText("₦585.00")).toBeInTheDocument();
+    expect(within(form).getByText("₦597.00")).toBeInTheDocument();
     expect(within(form).getByText("₦400.00")).toBeInTheDocument();
-    expect(within(form).getByText("₦15.00")).toBeInTheDocument();
+    expect(within(form).getByText("₦3.00")).toBeInTheDocument();
     expect(within(form).getByText("₦1,000.00")).toBeInTheDocument();
   });
 

@@ -78,7 +78,7 @@ export default function AdminEscrowsPage() {
         : forceRefundEscrow(forceTarget!.escrow.id, dto);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-escrows'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-escrows'] });
       setForceTarget(null);
       setForceReason('');
     },

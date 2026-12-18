@@ -11,7 +11,7 @@ if (!Blob.prototype.arrayBuffer) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.onerror = () => reject(reader.error);
+      reader.onerror = () => reject(reader.error ?? new Error('Could not read the blob'));
       reader.readAsArrayBuffer(this);
     });
   };

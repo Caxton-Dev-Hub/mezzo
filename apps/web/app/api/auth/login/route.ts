@@ -3,7 +3,7 @@ import { apiInternalUrl } from '../../../../lib/server-config';
 import { setRefreshCookie } from '../../../../lib/refresh-cookie';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const body = await request.json();
+  const body = (await request.json()) as unknown;
 
   const upstream = await fetch(`${apiInternalUrl()}/auth/login`, {
     method: 'POST',
@@ -11,7 +11,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     body: JSON.stringify(body),
   });
 
-  const data = await upstream.json();
+  const data = (await upstream.json()) as unknown;
 
   if (!upstream.ok) {
     return NextResponse.json(data, { status: upstream.status });

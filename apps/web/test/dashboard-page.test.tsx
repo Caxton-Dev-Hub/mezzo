@@ -19,7 +19,8 @@ function makeTerms(itemDescription: string): NonNullable<EscrowDetailResponse['t
     inspectionWindowHours: 48,
     deliveryMethod: 'GIG',
     itemDescription,
-    feeBps: 250,
+    feeBps: 50,
+    feeCapAmount: 750_000,
     requiresVerification: false,
     agreementText: null,
   };
@@ -242,7 +243,7 @@ describe('DashboardPage', () => {
         requestedTier: 'TIER_1',
         providerReference: 'ref-1',
         createdAt: new Date('2026-07-31T10:00:00Z'),
-      } as KycVerificationResponse,
+      },
     });
 
     renderWithProviders(<DashboardPage />);

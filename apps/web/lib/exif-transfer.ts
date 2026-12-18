@@ -71,7 +71,7 @@ export async function transferExif(source: Blob, target: Blob): Promise<Blob> {
 
   const offset = exifInsertOffset(targetBytes);
 
-  return new Blob([targetBytes.subarray(0, offset), segment, targetBytes.subarray(offset)] as any, {
+  return new Blob([targetBytes.subarray(0, offset), new Uint8Array(segment), targetBytes.subarray(offset)], {
     type: 'image/jpeg',
   });
 }

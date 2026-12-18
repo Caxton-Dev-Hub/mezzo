@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Loader2, Lock } from 'lucide-react';
 import type {
   EscrowDetailResponse,
+  FundingQuote,
   KycStatusResponse,
   PaymentIntentResponse,
 } from '@mezzo/shared-types';
@@ -19,18 +20,19 @@ import { ApiError } from '../../lib/api-error';
 interface FundingPanelProps {
   escrow: EscrowDetailResponse;
   intent: PaymentIntentResponse | null;
+  quote: FundingQuote | null;
   kycStatus: KycStatusResponse | null;
   isBuyer: boolean;
 }
 
-export function FundingPanel({ escrow, intent, kycStatus, isBuyer }: FundingPanelProps) {
+export function FundingPanel({ escrow, intent, quote, kycStatus, isBuyer }: FundingPanelProps) {
   const queryClient = useQueryClient();
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
 
   const fund = useMutation({
     mutationFn: () => initiateFunding(escrow.id),
     onSuccess: (created: PaymentIntentResponse) => {
-      queryClient.invalidateQueries({ queryKey: ['payment-intent', escrow.id] });
+      void queryClient.invalidateQueries({ queryKey: ['payment-intent', escrow.id] });
       if (created.authorizationUrl) {
         setCheckoutUrl(created.authorizationUrl);
         window.location.assign(created.authorizationUrl);
@@ -148,14 +150,37 @@ export function FundingPanel({ escrow, intent, kycStatus, isBuyer }: FundingPane
 
   return (
     <div className="space-y-3">
+      {quote && quote.processingFee.amount > 0 ? (
+        <dl className="space-y-2 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-fog">Agreed price</dt>
+            <dd className="font-mono tabular text-vellum">
+              {formatMoney(quote.price.amount, quote.price.currency)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-fog">Payment processing fee</dt>
+            <dd className="font-mono tabular text-vellum">
+              {formatMoney(quote.processingFee.amount, quote.processingFee.currency)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4 border-t border-line-soft pt-2">
+            <dt className="text-vellum">You pay</dt>
+            <dd className="font-mono tabular text-vellum">
+              {formatMoney(quote.total.amount, quote.total.currency)}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
       <Button type="button" className="w-full" loading={fund.isPending} onClick={() => fund.mutate()}>
         <Lock className="h-4 w-4" />
-        {escrow.terms
-          ? `Fund ${formatMoney(escrow.terms.price.amount, escrow.terms.price.currency)}`
-          : 'Fund escrow'}
+        {quote ? `Fund ${formatMoney(quote.total.amount, quote.total.currency)}` : 'Fund escrow'}
       </Button>
       <p className="text-[13px] text-mute">
         Mezzo holds your money — not the seller — until you confirm delivery.
+        {quote && quote.processingFee.amount > 0
+          ? ' The processing fee goes to the payment provider and is not returned if the escrow is refunded.'
+          : null}
       </p>
       {error ? (
         <p role="alert" className="text-[13px] text-danger">

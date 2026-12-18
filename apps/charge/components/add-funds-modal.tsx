@@ -121,6 +121,10 @@ export function AddFundsModal({ open, onClose }: AddFundsModalProps) {
           <Lock className="h-3 w-3" />
           Secure checkout. Your wallet is credited once payment is confirmed.
         </p>
+        <p className="text-center text-xs text-mute">
+          The payment processor&apos;s fee is taken from your deposit, so your wallet receives slightly
+          less than you pay.
+        </p>
       </form>
     </Modal>
   );

@@ -59,13 +59,13 @@ export default function KycVerifyPage() {
           label="Government ID"
           hint="A clear photo of your NIN, BVN slip, passport, or driver's licence."
           slot={slots.GOVERNMENT_ID}
-          onSelectFile={(file) => uploadDocument('GOVERNMENT_ID', file)}
+          onSelectFile={(file) => void uploadDocument('GOVERNMENT_ID', file)}
         />
         <KycDocumentSlot
           label="Selfie"
           hint="A clear photo of your face, taken now."
           slot={slots.SELFIE}
-          onSelectFile={(file) => uploadDocument('SELFIE', file)}
+          onSelectFile={(file) => void uploadDocument('SELFIE', file)}
         />
       </div>
 

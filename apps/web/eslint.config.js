@@ -18,6 +18,12 @@ module.exports = [
     },
   },
   {
+    files: ["test/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/require-await": "off",
+    },
+  },
+  {
     ignores: [".next/**", "next-env.d.ts", "postcss.config.mjs", "next.config.mjs", "eslint.config.js"],
   },
 ];

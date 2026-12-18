@@ -8,6 +8,7 @@ import { ArrowLeft, Download, ShieldAlert } from 'lucide-react';
 import { useAuthStore } from '../../../../../lib/auth-store';
 import { getEscrowReceipt, getEscrowReceiptPdf } from '../../../../../lib/receipt-client';
 import { formatMoney } from '../../../../../lib/money';
+import { describePlatformFee } from '../../../../../lib/platform-fee';
 import { formatDateTime } from '../../../../../lib/format-date';
 import { ESCROW_STATE_LABELS } from '../../../../../lib/escrow-state-labels';
 import { ApiError } from '../../../../../lib/api-error';
@@ -125,7 +126,7 @@ export default function EscrowReceiptPage() {
           </dd>
         </div>
         <div className="flex justify-between gap-4">
-          <dt className="text-fog">Platform fee ({(receipt.feeBps / 100).toFixed(2)}%)</dt>
+          <dt className="text-fog">Platform fee ({describePlatformFee(receipt, receipt.price.currency)})</dt>
           <dd className="font-mono tabular text-vellum">
             {formatMoney(receipt.feeAmount.amount, receipt.feeAmount.currency)}
           </dd>
@@ -136,6 +137,14 @@ export default function EscrowReceiptPage() {
             {formatMoney(receipt.netAmount.amount, receipt.netAmount.currency)}
           </dd>
         </div>
+        {receipt.processingFee.amount > 0 ? (
+          <div className="flex justify-between gap-4">
+            <dt className="text-fog">Payment processing fee, paid by buyer</dt>
+            <dd className="font-mono tabular text-vellum">
+              {formatMoney(receipt.processingFee.amount, receipt.processingFee.currency)}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       <dl className="mt-4 space-y-3 rounded-xl border border-line-soft bg-surface shadow-card p-4 text-sm">
