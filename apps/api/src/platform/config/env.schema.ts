@@ -16,6 +16,7 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   CORS_ORIGINS: stringWithDefault('http://localhost:3001,http://localhost:3100'),
   WEB_APP_URL: z.string().url().default('http://localhost:3001'),
+  CHARGE_APP_URL: z.string().url().default('http://localhost:3002'),
   DATABASE_URL: optionalUrl,
   JSON_STORE_PATH: stringWithDefault(DEFAULT_JSON_STORE_PATH),
   REDIS_URL: z.string().url(),
@@ -62,7 +63,10 @@ export const envSchema = z.object({
   S3_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().positive().default(900),
   EVIDENCE_TIMESTAMP_DRIFT_HOURS: z.coerce.number().int().positive().default(720),
   DISPUTE_EVIDENCE_WINDOW_HOURS: z.coerce.number().int().positive().default(72),
-  PAYMENT_PROVIDER: z.enum(['fake', 'paystack', 'flutterwave']).default('fake'),
+  PAYMENT_PROVIDER: z.preprocess(
+    blankToUndefined,
+    z.enum(['fake', 'paystack', 'flutterwave']).optional(),
+  ),
   PAYSTACK_SECRET_KEY: optionalString,
   PAYSTACK_BASE_URL: z.string().url().default('https://api.paystack.co'),
   FLUTTERWAVE_SECRET_KEY: optionalString,
@@ -121,16 +125,25 @@ export const envSchema = z.object({
   WHATSAPP_MESSAGE_DEDUPE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
 });
 
-type PaymentProviderSetting = z.infer<typeof envSchema>['PAYMENT_PROVIDER'];
+type PaymentProviderSetting = NonNullable<z.infer<typeof envSchema>['PAYMENT_PROVIDER']>;
 
-const PAYMENT_PROVIDER_CREDENTIALS: Record<PaymentProviderSetting, readonly (keyof Env)[]> = {
+const PAYMENT_PROVIDER_CREDENTIALS: Record<PaymentProviderSetting, readonly (keyof z.infer<typeof envSchema>)[]> = {
   fake: [],
   paystack: ['PAYSTACK_SECRET_KEY'],
   flutterwave: ['FLUTTERWAVE_SECRET_KEY', 'FLUTTERWAVE_SECRET_HASH'],
 };
 
 export const configSchema = envSchema.superRefine((env, ctx) => {
-  for (const key of PAYMENT_PROVIDER_CREDENTIALS[env.PAYMENT_PROVIDER]) {
+  if (env.NODE_ENV === 'production' && !env.PAYMENT_PROVIDER) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['PAYMENT_PROVIDER'],
+      message:
+        'PAYMENT_PROVIDER must be set explicitly when NODE_ENV is "production"; use "fake" only for a demo that takes no real money',
+    });
+  }
+
+  for (const key of PAYMENT_PROVIDER_CREDENTIALS[env.PAYMENT_PROVIDER ?? 'fake']) {
     if (!env[key]) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -205,9 +218,9 @@ export const configSchema = envSchema.superRefine((env, ctx) => {
       }
     }
   }
-});
+}).transform((env) => ({ ...env, PAYMENT_PROVIDER: env.PAYMENT_PROVIDER ?? ('fake' as const) }));
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = z.infer<typeof configSchema>;
 
 export function validateEnv(config: Record<string, unknown>): Env {
   const result = configSchema.safeParse(config);

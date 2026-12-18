@@ -21,6 +21,7 @@ describe('validateEnv defaults', () => {
     expect(env.NODE_ENV).toBe('development');
     expect(env.PORT).toBe(3000);
     expect(env.PAYMENT_PROVIDER).toBe('fake');
+    expect(env.CHARGE_APP_URL).toBe('http://localhost:3002');
   });
 
   it('coerces numeric variables out of their string form', () => {
@@ -102,6 +103,12 @@ describe('validateEnv cross-field rules', () => {
     expect(env.PAYMENT_PROVIDER).toBe('flutterwave');
   });
 
+  it.each([undefined, ''])('refuses to start in production when the provider is %p', (provider) => {
+    expect(() =>
+      validateEnv(baseEnv({ NODE_ENV: 'production', PAYMENT_PROVIDER: provider })),
+    ).toThrow(/PAYMENT_PROVIDER must be set explicitly/);
+  });
+
   it('refuses to run in production against the local json file store', () => {
     expect(() => validateEnv(baseEnv({ NODE_ENV: 'production' }))).toThrow(
       /DATABASE_URL is required when NODE_ENV is/,
@@ -110,7 +117,11 @@ describe('validateEnv cross-field rules', () => {
 
   it('accepts production once a real database url is supplied', () => {
     const env = validateEnv(
-      baseEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@db:5432/mezzo' }),
+      baseEnv({
+        NODE_ENV: 'production',
+        PAYMENT_PROVIDER: 'fake',
+        DATABASE_URL: 'postgres://user:pass@db:5432/mezzo',
+      }),
     );
 
     expect(env.NODE_ENV).toBe('production');
