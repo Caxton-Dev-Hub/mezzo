@@ -40,7 +40,7 @@ COPY packages/shared-types/package.json packages/shared-types/package.json
 COPY --from=build /app/packages/shared-types/dist packages/shared-types/dist
 COPY apps/web/package.json apps/web/next.config.mjs apps/web/
 COPY apps/web/public apps/web/public
-COPY --from=build /app/apps/web/.next apps/web/.next
+COPY --from=build --chown=node:node /app/apps/web/.next apps/web/.next
 WORKDIR /app/apps/web
 USER node
 EXPOSE 3001
