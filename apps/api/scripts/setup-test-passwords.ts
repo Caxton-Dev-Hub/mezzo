@@ -1,7 +1,7 @@
 #!/usr/bin/env ts-node
 /**
  * Setup script to hash and set passwords for test accounts
- * Run with: npm run setup:test-passwords
+ * Run with: pnpm exec ts-node scripts/setup-test-passwords.ts
  */
 
 import { DataSource } from 'typeorm';

@@ -45,12 +45,9 @@
   - Shop-specific operations
 
 #### Resource Ownership
-- **Guard**: `ResourceOwnershipGuard`
-- **Purpose**: Users can only access their own rentals
-- **Features**:
-  - Checks rental ownership before allowing access
-  - Admins and staff can bypass for support purposes
-  - Returns 403 Forbidden for unauthorized access
+- **Where**: `RentalsService`, after the rental is loaded
+- **Purpose**: Customers only reach their own rentals, staff only rentals at their shops
+- **Bypass**: Admin role
 
 ### 4. Data Integrity
 
@@ -64,18 +61,7 @@
 - **Applied to**: Rental status transitions, powerbank status changes
 - **Protection**: Ensures valid state machine transitions
 
-### 5. Sanitization (Planned)
-
-#### Text Input Sanitization
-- **Decorators**: `@Sanitize()`, `@StripHtml()`
-- **Features**:
-  - Trim whitespace
-  - Remove null bytes
-  - Strip HTML tags
-  - Limit string length
-- **Status**: Implementation ready, pending application to DTOs
-
-### 6. Logging & Audit
+### 5. Logging & Audit
 
 #### Sensitive Data Protection
 - **Principle**: Never log passwords, tokens, or full PII

@@ -5,17 +5,17 @@
 ### 1. Run the seed migration
 ```bash
 cd apps/api
-npm run migration:run
+pnpm migration:run
 ```
 
 ### 2. Set up test account passwords
 ```bash
-npm run setup:test-passwords
+pnpm exec ts-node scripts/setup-test-passwords.ts
 ```
 
 ### 3. Verify the seed was successful
 ```bash
-npm run seed:verify
+pnpm exec ts-node scripts/verify-charging-seed.ts
 ```
 
 ### 4. Start testing!
@@ -31,7 +31,7 @@ Login with any of these test accounts:
 1. Login as `customer1@mezzo.test`
 2. Browse available powerbanks at `/browse` (18 available!)
 3. Scan a QR code at `/scan` (use powerbank number like `YTH-001`)
-4. Rent a powerbank (₦600 charge, balance: ₦5000 → ₦4400)
+4. Rent a powerbank (top up the wallet first; ₦600 is charged)
 5. View your active rental
 6. Return the powerbank
 
@@ -51,7 +51,7 @@ Login with any of these test accounts:
 
 ### Users (5)
 - 1 Admin, 1 Staff, 3 Customers
-- **Customer balances**: ₦5,000 each (pre-funded and confirmed ✅)
+- **Customer balances**: ₦0. Top up a wallet before renting
 - 2 customers have active rentals
 
 ### Shops (3)
@@ -98,8 +98,8 @@ The seed is idempotent - safe to run multiple times. It uses `ON CONFLICT DO NOT
 
 ### Need to reset?
 ```bash
-npm run migration:revert
-npm run migration:run
+pnpm migration:revert
+pnpm migration:run
 ```
 
 ### Verify data manually
@@ -113,8 +113,8 @@ SELECT email, role FROM users WHERE email LIKE '%@mezzo.test';
 # Check powerbanks
 SELECT number, status FROM powerbanks WHERE number LIKE 'YTH-%';
 
-# Check wallet balances (amounts are in kobo, so 500000 = ₦5,000)
-SELECT ref, cached_balance FROM ledger_accounts WHERE ref LIKE 'USER:%';
+# Check wallet balances (amounts are in kobo)
+SELECT ref, cached_balance FROM ledger_accounts WHERE ref LIKE 'user:%';
 
 # Check rental charges (60000 kobo = ₦600)
 SELECT rental_id, charge_type, amount FROM rental_charges;
@@ -123,15 +123,6 @@ SELECT rental_id, charge_type, amount FROM rental_charges;
 **Note**: All amounts in the database are stored in **kobo** (1/100th of a naira).
 - Database: 500000 kobo = UI/API: ₦5,000
 - Database: 60000 kobo = UI/API: ₦600
-
-## 📚 Full Documentation
-
-See `.agents/tasks/CHARGING-SYSTEM-SEED.md` for complete details on:
-- All test accounts and credentials
-- Database schema reference
-- API endpoints to test
-- Edge cases and advanced scenarios
-- Integration details
 
 ## 🎉 You're Ready!
 
