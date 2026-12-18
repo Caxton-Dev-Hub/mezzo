@@ -181,6 +181,18 @@ export class LedgerService {
     return { amount, currency };
   }
 
+  async getBalanceForUpdate(
+    ref: string,
+    currency: Currency,
+    manager: EntityManager,
+  ): Promise<AccountBalance> {
+    await manager.findOne(LedgerAccount, {
+      where: { ref },
+      lock: { mode: 'pessimistic_write' },
+    });
+    return this.getBalanceOrZero(ref, currency, manager);
+  }
+
   async sumBalances(refs: string[], currency: Currency): Promise<AccountBalance> {
     if (refs.length === 0) {
       return { amount: 0, currency };

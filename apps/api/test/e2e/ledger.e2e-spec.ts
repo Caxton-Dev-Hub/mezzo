@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { ReconciliationService } from '../../src/platform/ledger/reconciliation.service';
@@ -57,6 +57,49 @@ describe('Ledger (e2e)', () => {
       { idempotencyKey: key },
     );
   }
+
+  it('lets only one of two concurrent spends through a locked balance that covers one', async () => {
+    const userId = randomUUID();
+    const walletRef = userWalletRef(userId, 'NGN');
+    await ledger.postTransaction(
+      [
+        {
+          accountRef: providerClearingRef('paystack', 'NGN'),
+          direction: EntryDirection.DEBIT,
+          money: Money.of(50_000, 'NGN'),
+        },
+        { accountRef: walletRef, direction: EntryDirection.CREDIT, money: Money.of(50_000, 'NGN') },
+      ],
+      { idempotencyKey: `top-up-${userId}` },
+    );
+    const dataSource = app.get(DataSource);
+
+    const spend = (attempt: number) =>
+      dataSource.transaction(async (manager) => {
+        const balance = await ledger.getBalanceForUpdate(walletRef, 'NGN', manager);
+        if (balance.amount < 40_000) {
+          return false;
+        }
+        await ledger.postTransaction(
+          [
+            { accountRef: walletRef, direction: EntryDirection.DEBIT, money: Money.of(40_000, 'NGN') },
+            {
+              accountRef: platformFeeRevenueRef('NGN'),
+              direction: EntryDirection.CREDIT,
+              money: Money.of(40_000, 'NGN'),
+            },
+          ],
+          { idempotencyKey: `spend-${userId}-${attempt}` },
+          manager,
+        );
+        return true;
+      });
+
+    const outcomes = await Promise.all([spend(1), spend(2)]);
+
+    expect(outcomes.filter(Boolean)).toHaveLength(1);
+    expect(await ledger.getBalance(walletRef)).toEqual({ amount: 10_000, currency: 'NGN' });
+  });
 
   it('commits a balanced posting and derives the correct account balances', async () => {
     const escrowId = randomUUID();

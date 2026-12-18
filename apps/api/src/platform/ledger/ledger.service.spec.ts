@@ -144,3 +144,24 @@ describe('LedgerService.getBalanceOrZero', () => {
     });
   });
 });
+
+describe('LedgerService.getBalanceForUpdate', () => {
+  it('locks the account row before reading the balance through the same transaction', async () => {
+    const { service } = buildHarness();
+    const managerFindOne = jest.fn().mockResolvedValue(null);
+    const manager = {
+      findOne: managerFindOne,
+      getRepository: () => ({ findOne: jest.fn().mockResolvedValue(null) }),
+    } as unknown as EntityManager;
+    const ref = userWalletRef('u1', 'NGN');
+
+    await expect(service.getBalanceForUpdate(ref, 'NGN', manager)).resolves.toEqual({
+      amount: 0,
+      currency: 'NGN',
+    });
+    expect(managerFindOne).toHaveBeenCalledWith(LedgerAccount, {
+      where: { ref },
+      lock: { mode: 'pessimistic_write' },
+    });
+  });
+});

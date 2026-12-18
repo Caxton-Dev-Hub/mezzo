@@ -1,6 +1,7 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PaystackHttpProvider } from './paystack-http.provider';
+import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { callArg, callArgs } from '../../../../test/support/mock-calls';
 
 const BASE_URL = 'https://api.paystack.test';
@@ -297,6 +298,24 @@ describe('PaystackHttpProvider.initiateTransfer', () => {
         }),
       );
 
+    await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(TransferRejectedError);
+  });
+
+  it('reports a 4xx answer to the transfer as a definite rejection', async () => {
+    const provider = buildProvider();
+    fetchMock
+      .mockResolvedValueOnce(okResponse({ status: true, data: { recipient_code: 'RCP_1' } }))
+      .mockResolvedValueOnce(errorResponse(400));
+
+    await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(TransferRejectedError);
+  });
+
+  it('does not treat a rate limit as a rejection', async () => {
+    const provider = buildProvider();
+    fetchMock
+      .mockResolvedValueOnce(okResponse({ status: true, data: { recipient_code: 'RCP_1' } }))
+      .mockResolvedValueOnce(errorResponse(429));
+
     await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
@@ -429,5 +448,45 @@ describe('PaystackHttpProvider.getBalance', () => {
     fetchMock.mockResolvedValue(errorResponse());
 
     await expect(provider.getBalance('NGN')).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+});
+
+describe('PaystackHttpProvider.getTransferStatus', () => {
+  it('verifies the transfer by its reference', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(okResponse({ status: true, data: { status: 'success' } }));
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('success');
+    expect(callArgs(fetchMock)[0][0]).toBe(`${BASE_URL}/transfer/verify/payout-ref`);
+  });
+
+  it('reports a transfer Paystack has never seen as not found', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(errorResponse(404));
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('not_found');
+  });
+
+  it.each(['failed', 'reversed', 'abandoned', 'otp'])('maps %s to failed', async (status) => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(okResponse({ status: true, data: { status } }));
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('failed');
+  });
+
+  it.each(['pending', 'processing', 'queued'])('maps %s to pending', async (status) => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(okResponse({ status: true, data: { status } }));
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('pending');
+  });
+
+  it('throws rather than guessing when the lookup itself fails', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(errorResponse(502));
+
+    await expect(provider.getTransferStatus('payout-ref')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

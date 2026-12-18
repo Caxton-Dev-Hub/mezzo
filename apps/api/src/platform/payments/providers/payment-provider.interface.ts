@@ -47,6 +47,8 @@ export interface InitiateTransferResult {
   reference: string;
 }
 
+export type ProviderTransferStatus = 'success' | 'failed' | 'pending' | 'not_found';
+
 export interface Bank {
   code: string;
   name: string;
@@ -71,6 +73,7 @@ export interface PaymentProvider {
   initializeTransaction(input: InitializeTransactionInput): Promise<InitializeTransactionResult>;
   listTransactions(window: TransactionWindow): Promise<ProviderTransaction[]>;
   initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult>;
+  getTransferStatus(reference: string): Promise<ProviderTransferStatus>;
   listBanks(): Promise<Bank[]>;
   resolveAccount(input: ResolveAccountInput): Promise<ResolveAccountResult>;
   getBalance(currency: Currency): Promise<ProviderBalance>;

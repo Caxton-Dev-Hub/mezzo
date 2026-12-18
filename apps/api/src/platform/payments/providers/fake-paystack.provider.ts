@@ -11,6 +11,7 @@ import {
   PaymentProviderName,
   ProviderBalance,
   ProviderTransaction,
+  ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
   TransactionWindow,
@@ -28,6 +29,8 @@ export class FakePaystackProvider implements PaymentProvider {
   readonly name: PaymentProviderName = 'paystack';
 
   private readonly transactions: ProviderTransaction[] = [];
+
+  private readonly transferReferences = new Set<string>();
 
   private balanceKobo = 0;
 
@@ -50,10 +53,15 @@ export class FakePaystackProvider implements PaymentProvider {
   }
 
   initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult> {
+    this.transferReferences.add(input.reference);
     return Promise.resolve({
       transferCode: `fake-transfer-${randomUUID()}`,
       reference: input.reference,
     });
+  }
+
+  getTransferStatus(reference: string): Promise<ProviderTransferStatus> {
+    return Promise.resolve(this.transferReferences.has(reference) ? 'success' : 'not_found');
   }
 
   listBanks(): Promise<Bank[]> {
