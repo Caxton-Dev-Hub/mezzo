@@ -11,6 +11,7 @@ export function toPaymentIntentResponse(
     id: intent.id,
     escrowId: intent.escrowId,
     amount: intent.amount,
+    processingFeeAmount: intent.processingFeeAmount,
     currency: intent.currency,
     status: intent.status,
     reference: intent.providerReference,

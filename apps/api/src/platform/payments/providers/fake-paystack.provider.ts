@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Currency } from '../../common/money/currency';
+import { Money } from '../../common/money/money';
 import {
   Bank,
   InitializeTransactionInput,
@@ -14,8 +15,11 @@ import {
   ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
+  SettledAmount,
+  SettlementLookup,
   TransactionWindow,
 } from './payment-provider.interface';
+import { SettlementUnavailableError } from '../errors/settlement-unavailable.error';
 
 const FAKE_BANKS: Bank[] = [
   { code: '058', name: 'GTBank' },
@@ -32,9 +36,18 @@ export class FakePaystackProvider implements PaymentProvider {
 
   private readonly transferReferences = new Set<string>();
 
+  private readonly initialized = new Map<string, InitializeTransactionInput>();
+
+  private depositFeeKobo = 0;
+
   private balanceKobo = 0;
 
+  quoteProcessingFee(price: Money): Money {
+    return Money.of(this.depositFeeKobo, price.currency);
+  }
+
   initializeTransaction(input: InitializeTransactionInput): Promise<InitializeTransactionResult> {
+    this.initialized.set(input.reference, input);
     return Promise.resolve({
       authorizationUrl: `https://checkout.fake-paystack.test/${randomUUID()}`,
       reference: input.reference,
@@ -50,6 +63,18 @@ export class FakePaystackProvider implements PaymentProvider {
           transaction.paidAt <= window.to,
       ),
     );
+  }
+
+  getSettledAmount({ reference }: SettlementLookup): Promise<SettledAmount> {
+    const input = this.initialized.get(reference);
+    if (!input) {
+      return Promise.reject(new SettlementUnavailableError());
+    }
+    return Promise.resolve({
+      reference,
+      amountKobo: input.amountKobo - this.depositFeeKobo,
+      currency: input.currency,
+    });
   }
 
   initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult> {
@@ -84,7 +109,13 @@ export class FakePaystackProvider implements PaymentProvider {
     this.balanceKobo = amountKobo;
   }
 
+  seedDepositFee(amountKobo: number): void {
+    this.depositFeeKobo = amountKobo;
+  }
+
   reset(): void {
+    this.initialized.clear();
+    this.depositFeeKobo = 0;
     this.transactions.length = 0;
     this.balanceKobo = 0;
   }

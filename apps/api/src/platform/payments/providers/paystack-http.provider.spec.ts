@@ -1,6 +1,7 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PaystackHttpProvider } from './paystack-http.provider';
+import { SettlementUnavailableError } from '../errors/settlement-unavailable.error';
 import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { callArg, callArgs } from '../../../../test/support/mock-calls';
 
@@ -487,6 +488,30 @@ describe('PaystackHttpProvider.getTransferStatus', () => {
 
     await expect(provider.getTransferStatus('payout-ref')).rejects.toBeInstanceOf(
       ServiceUnavailableException,
+    );
+  });
+});
+
+describe('PaystackHttpProvider.getSettledAmount', () => {
+  const lookup = { transactionId: '7', reference: 'ref-1' };
+  const data = { reference: 'ref-1', status: 'success', currency: 'NGN', amount: 100_000 };
+
+  it('takes the fee off the verified amount', async () => {
+    fetchMock.mockResolvedValue(okResponse({ status: true, data: { ...data, fees: 1_500 } }));
+
+    await expect(buildProvider().getSettledAmount(lookup)).resolves.toEqual({
+      reference: 'ref-1',
+      amountKobo: 98_500,
+      currency: 'NGN',
+    });
+    expect(callArg<string>(fetchMock, 0, 0)).toBe(`${BASE_URL}/transaction/verify/ref-1`);
+  });
+
+  it('refuses to guess when the fee is missing', async () => {
+    fetchMock.mockResolvedValue(okResponse({ status: true, data: { ...data, fees: null } }));
+
+    await expect(buildProvider().getSettledAmount(lookup)).rejects.toBeInstanceOf(
+      SettlementUnavailableError,
     );
   });
 });

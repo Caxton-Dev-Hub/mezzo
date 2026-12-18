@@ -3,6 +3,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import type { FundingQuote } from '@mezzo/shared-types';
 import { PaymentIntent } from '../database/entities/payment-intent.entity';
 import { PaymentWebhookEvent } from '../database/entities/payment-webhook-event.entity';
 import { PaymentIntentStatus } from './entities/payment-intent-status.enum';
@@ -10,7 +11,7 @@ import { EscrowService } from '../../escrow/escrow/escrow.service';
 import { EscrowStateMachine } from '../../escrow/escrow/escrow-state-machine';
 import { EscrowState } from '../../escrow/escrow/entities/escrow-state.enum';
 import { EscrowRole } from '../../escrow/escrow/entities/escrow-role.enum';
-import { LedgerService } from '../ledger/ledger.service';
+import { LedgerService, PostingLine } from '../ledger/ledger.service';
 import { escrowHoldingRef, providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { KycService } from '../identity/kyc/kyc.service';
@@ -22,6 +23,7 @@ import { PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.
 import { TracingService } from '../observability/tracing.service';
 import { PayoutService } from './payout.service';
 import { WebhookSignatureService } from './webhook-signature.service';
+import { SettledAmountService } from './settled-amount.service';
 import { PaymentPurposeRegistry } from './payment-purpose.registry';
 import { FlutterwaveWebhookDto, PaystackWebhookDto } from './dto/payments.schemas';
 import {
@@ -60,6 +62,7 @@ export class PaymentsService {
     private readonly paymentProvider: PaymentProvider,
     private readonly webhookSignature: WebhookSignatureService,
     private readonly purposeRegistry: PaymentPurposeRegistry,
+    private readonly settledAmounts: SettledAmountService,
   ) {}
 
   private async generatePaymentReference(): Promise<string> {
@@ -98,9 +101,10 @@ export class PaymentsService {
     }
 
     const reference = await this.generatePaymentReference();
+    const processingFee = this.paymentProvider.quoteProcessingFee(price);
     const { authorizationUrl } = await this.paymentProvider.initializeTransaction({
       email: buyer.email,
-      amountKobo: price.amount,
+      amountKobo: price.add(processingFee).amount,
       currency: price.currency,
       reference,
       escrowId,
@@ -112,6 +116,7 @@ export class PaymentsService {
         escrowId,
         buyerId,
         amount: price.amount,
+        processingFeeAmount: processingFee.amount,
         currency: price.currency,
         provider: this.paymentProvider.name,
         providerReference: reference,
@@ -131,7 +136,21 @@ export class PaymentsService {
       order: { createdAt: 'DESC' },
     });
 
-    return { intent: intent ? toPaymentIntentResponse(intent) : null };
+    const { terms } = await this.escrowService.getDetail(escrowId);
+
+    return {
+      intent: intent ? toPaymentIntentResponse(intent) : null,
+      quote: terms ? this.quoteFunding(Money.of(terms.priceAmount, terms.priceCurrency)) : null,
+    };
+  }
+
+  private quoteFunding(price: Money): FundingQuote {
+    const processingFee = this.paymentProvider.quoteProcessingFee(price);
+    return {
+      price: price.toJSON(),
+      processingFee: processingFee.toJSON(),
+      total: price.add(processingFee).toJSON(),
+    };
   }
 
   async listAllIntents(status?: PaymentIntentStatus): Promise<PaymentIntent[]> {
@@ -204,7 +223,9 @@ export class PaymentsService {
     }
 
     const { escrow: current, parties } = await this.escrowService.getDetail(intent.escrowId!);
-    const amountMatches = event.amount === intent.amount && event.currency === intent.currency;
+    const amountMatches =
+      event.amount === intent.amount + intent.processingFeeAmount &&
+      event.currency === intent.currency;
 
     if (!amountMatches || current.state !== EscrowState.AGREED) {
       intent.status = PaymentIntentStatus.QUARANTINED;
@@ -280,20 +301,28 @@ export class PaymentsService {
       return;
     }
 
+    const gross = Money.of(intent.amount, intent.currency);
+    const { net, fee } = await this.settledAmounts.settle(
+      event.provider,
+      { transactionId: event.eventId, reference: event.reference },
+      gross,
+    );
+    const clearingRef = providerClearingRef(intent.provider, intent.currency);
+    const lines: PostingLine[] = [
+      { accountRef: clearingRef, direction: EntryDirection.DEBIT, money: gross },
+      {
+        accountRef: userWalletRef(intent.buyerId, intent.currency),
+        direction: EntryDirection.CREDIT,
+        money: net,
+      },
+    ];
+    if (fee.amount > 0) {
+      lines.push({ accountRef: clearingRef, direction: EntryDirection.CREDIT, money: fee });
+    }
+
     await this.dataSource.transaction(async (manager) => {
       await this.ledgerService.postTransaction(
-        [
-          {
-            accountRef: providerClearingRef(intent.provider, intent.currency),
-            direction: EntryDirection.DEBIT,
-            money: Money.of(intent.amount, intent.currency),
-          },
-          {
-            accountRef: userWalletRef(intent.buyerId, intent.currency),
-            direction: EntryDirection.CREDIT,
-            money: Money.of(intent.amount, intent.currency),
-          },
-        ],
+        lines,
         { idempotencyKey: `wallet-topup:${intent.id}`, correlationId: intent.id },
         manager,
       );

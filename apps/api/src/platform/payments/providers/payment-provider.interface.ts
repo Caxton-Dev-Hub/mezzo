@@ -1,4 +1,5 @@
 import { Currency } from '../../common/money/currency';
+import { Money } from '../../common/money/money';
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
 
@@ -26,6 +27,17 @@ export interface ProviderTransaction {
   currency: Currency;
   status: ProviderTransactionStatus;
   paidAt: Date | null;
+}
+
+export interface SettlementLookup {
+  transactionId: string;
+  reference: string;
+}
+
+export interface SettledAmount {
+  reference: string;
+  amountKobo: number;
+  currency: string;
 }
 
 export interface TransactionWindow {
@@ -70,8 +82,10 @@ export interface ProviderBalance {
 
 export interface PaymentProvider {
   readonly name: PaymentProviderName;
+  quoteProcessingFee(price: Money): Money;
   initializeTransaction(input: InitializeTransactionInput): Promise<InitializeTransactionResult>;
   listTransactions(window: TransactionWindow): Promise<ProviderTransaction[]>;
+  getSettledAmount(lookup: SettlementLookup): Promise<SettledAmount>;
   initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult>;
   getTransferStatus(reference: string): Promise<ProviderTransferStatus>;
   listBanks(): Promise<Bank[]>;

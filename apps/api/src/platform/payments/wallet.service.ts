@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { randomBytes } from 'node:crypto';
 import type { WalletActivityKind, WalletActivityResponse, WalletBalancesResponse } from '@mezzo/shared-types';
 import { Payout } from '../database/entities/payout.entity';
@@ -15,9 +15,6 @@ import { Currency } from '../common/money/currency';
 import { Money } from '../common/money/money';
 import { UsersService } from '../identity/users/users.service';
 import { PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.interface';
-import { Inject } from '@nestjs/common';
-import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
 
 const PLATFORM_CURRENCY: Currency = 'NGN';
 const ACTIVITY_LIMIT = 20;
@@ -98,7 +95,7 @@ export class WalletService {
   async initiateFunding(userId: string, amountKobo: number): Promise<{ authorizationUrl: string; reference: string }> {
     const user = await this.usersService.findById(userId);
     if (!user) {
-      throw new Error('User not found');
+      throw new NotFoundException('User not found');
     }
 
     const reference = await this.generatePaymentReference();

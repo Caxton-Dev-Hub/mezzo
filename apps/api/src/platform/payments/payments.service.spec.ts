@@ -10,6 +10,8 @@ import { OnlyBuyerMayFundError } from './errors/only-buyer-may-fund.error';
 import { IntentNotQuarantinedError } from './errors/intent-not-quarantined.error';
 import { PaymentProvider } from './providers/payment-provider.interface';
 import { WebhookSignatureService } from './webhook-signature.service';
+import { SettledAmountService } from './settled-amount.service';
+import { SettlementUnavailableError } from './errors/settlement-unavailable.error';
 import { PaymentPurposeRegistry } from './payment-purpose.registry';
 import { PayoutService } from './payout.service';
 import { EscrowService } from '../../escrow/escrow/escrow.service';
@@ -18,7 +20,7 @@ import { EscrowState } from '../../escrow/escrow/entities/escrow-state.enum';
 import { EscrowRole } from '../../escrow/escrow/entities/escrow-role.enum';
 import { LedgerService, PostingLine } from '../ledger/ledger.service';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
-import { escrowHoldingRef, providerClearingRef } from '../ledger/account-refs';
+import { escrowHoldingRef, providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { KycService } from '../identity/kyc/kyc.service';
 import { UsersService } from '../identity/users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -59,6 +61,7 @@ function buildIntent(overrides: Partial<PaymentIntent> = {}): PaymentIntent {
     escrowId: ESCROW_ID,
     buyerId: BUYER_ID,
     amount: 100_000,
+    processingFeeAmount: 0,
     currency: 'NGN',
     provider: 'paystack',
     providerReference: 'ref-1',
@@ -83,6 +86,7 @@ interface Harness {
   findById: jest.Mock;
   notify: jest.Mock;
   initializeTransaction: jest.Mock;
+  quoteProcessingFee: jest.Mock;
   verifyPaystack: jest.Mock;
   verifyFlutterwave: jest.Mock;
   handleTransferWebhook: jest.Mock;
@@ -90,6 +94,7 @@ interface Harness {
   transactionSpy: jest.Mock;
   manager: EntityManager;
   settle: jest.Mock;
+  settleDeposit: jest.Mock;
 }
 
 function buildHarness(
@@ -176,8 +181,10 @@ function buildHarness(
   const initializeTransaction = jest
     .fn()
     .mockResolvedValue({ authorizationUrl: 'https://pay.example/checkout' });
+  const quoteProcessingFee = jest.fn().mockReturnValue(Money.zero('NGN'));
   const paymentProvider = {
     name: 'paystack',
+    quoteProcessingFee,
     initializeTransaction,
     initiateTransfer: jest.fn(),
   } as unknown as PaymentProvider;
@@ -191,6 +198,13 @@ function buildHarness(
 
   const settle = jest.fn().mockResolvedValue(undefined);
   const purposeRegistry = { settle } as unknown as PaymentPurposeRegistry;
+
+  const settleDeposit = jest
+    .fn()
+    .mockImplementation((_provider: string, _lookup: unknown, gross: Money) =>
+      Promise.resolve({ net: gross, fee: Money.zero('NGN') }),
+    );
+  const settledAmounts = { settle: settleDeposit } as unknown as SettledAmountService;
 
   const service = new PaymentsService(
     intents,
@@ -208,6 +222,7 @@ function buildHarness(
     paymentProvider,
     webhookSignature,
     purposeRegistry,
+    settledAmounts,
   );
 
   return {
@@ -224,6 +239,7 @@ function buildHarness(
     findById,
     notify,
     initializeTransaction,
+    quoteProcessingFee,
     verifyPaystack,
     verifyFlutterwave,
     handleTransferWebhook,
@@ -231,8 +247,51 @@ function buildHarness(
     transactionSpy,
     manager,
     settle,
+    settleDeposit,
   };
 }
+
+describe('PaymentsService processing fee', () => {
+  const charge = (amount: number) =>
+    ({
+      event: 'charge.success',
+      data: { id: 1, reference: 'ref-1', amount, currency: 'NGN', status: 'success' },
+    }) as never;
+
+  it('charges the buyer the price plus the fee and records each part', async () => {
+    const harness = buildHarness();
+    harness.quoteProcessingFee.mockReturnValue(Money.of(2_198, 'NGN'));
+
+    await harness.service.initiateFunding(BUYER_ID, ESCROW_ID);
+
+    expect(harness.initializeTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({ amountKobo: 102_198 }),
+    );
+    expect(harness.intentsSave).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 100_000, processingFeeAmount: 2_198 }),
+    );
+  });
+
+  it('holds only the agreed price once the full charge arrives', async () => {
+    const harness = buildHarness({ existingIntent: buildIntent({ processingFeeAmount: 2_198 }) });
+
+    await harness.service.handlePaystackWebhook(Buffer.from('{}'), 'sig', charge(102_198));
+
+    const lines = callArg<PostingLine[]>(harness.postTransaction, 0, 0);
+    expect(lines.map((line) => line.money.amount)).toEqual([100_000, 100_000]);
+  });
+
+  it('quarantines a charge that is missing the fee', async () => {
+    const harness = buildHarness({ existingIntent: buildIntent({ processingFeeAmount: 2_198 }) });
+
+    await harness.service.handlePaystackWebhook(Buffer.from('{}'), 'sig', charge(100_000));
+
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.intentsSave).toHaveBeenCalledWith(
+      expect.objectContaining({ status: PaymentIntentStatus.QUARANTINED }),
+    );
+  });
+});
 
 describe('PaymentsService.initiateFunding', () => {
   it('refuses anyone but the buyer', async () => {
@@ -403,6 +462,11 @@ describe('PaymentsService.getLatestIntent', () => {
 
     await expect(harness.service.getLatestIntent(BUYER_ID, ESCROW_ID)).resolves.toEqual({
       intent: null,
+      quote: {
+        price: { amount: 100_000, currency: 'NGN' },
+        processingFee: { amount: 0, currency: 'NGN' },
+        total: { amount: 100_000, currency: 'NGN' },
+      },
     });
   });
 
@@ -734,6 +798,49 @@ describe('PaymentsService settlement handlers', () => {
       expect.objectContaining({ fundingType: 'ESCROW' }),
       harness.manager,
     );
+  });
+
+  it('credits the wallet with what the provider settled and takes the fee out of clearing', async () => {
+    const intent = buildIntent({ fundingType: 'WALLET', escrowId: null });
+    const harness = buildHarness({ existingIntent: intent });
+    harness.settleDeposit.mockResolvedValue({
+      net: Money.of(98_600, 'NGN'),
+      fee: Money.of(1_400, 'NGN'),
+    });
+    const dto = paystackCharge(intent.amount);
+
+    await harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto);
+
+    expect(harness.settleDeposit).toHaveBeenCalledWith(
+      'paystack',
+      { transactionId: '7', reference: 'ref-1' },
+      Money.of(100_000, 'NGN'),
+    );
+    const clearing = providerClearingRef('paystack', 'NGN');
+    expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
+      { accountRef: clearing, direction: EntryDirection.DEBIT, money: Money.of(100_000, 'NGN') },
+      {
+        accountRef: userWalletRef(BUYER_ID, 'NGN'),
+        direction: EntryDirection.CREDIT,
+        money: Money.of(98_600, 'NGN'),
+      },
+      { accountRef: clearing, direction: EntryDirection.CREDIT, money: Money.of(1_400, 'NGN') },
+    ]);
+  });
+
+  it('leaves a top-up unprocessed for a provider retry when the settled amount is unavailable', async () => {
+    const intent = buildIntent({ fundingType: 'WALLET', escrowId: null });
+    const harness = buildHarness({ existingIntent: intent });
+    harness.settleDeposit.mockRejectedValue(new SettlementUnavailableError());
+    const dto = paystackCharge(intent.amount);
+
+    await expect(
+      harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto),
+    ).rejects.toBeInstanceOf(SettlementUnavailableError);
+
+    expect(intent.status).toBe(PaymentIntentStatus.PENDING);
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.webhookSave).not.toHaveBeenCalled();
   });
 
   it('settles nothing when a top-up is quarantined for a mismatched amount', async () => {

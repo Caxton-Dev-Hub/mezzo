@@ -26,10 +26,3 @@ export const flutterwaveWebhookSchema = z.object({
 });
 
 export type FlutterwaveWebhookDto = z.infer<typeof flutterwaveWebhookSchema>;
-
-export const reconciliationWindowSchema = z.object({
-  from: z.string().datetime(),
-  to: z.string().datetime(),
-});
-
-export type ReconciliationWindowDto = z.infer<typeof reconciliationWindowSchema>;

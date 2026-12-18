@@ -17,6 +17,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PaymentsReconciliationService } from './payments-reconciliation.service';
 import { ProviderFloatService } from './provider-float.service';
+import { SettledAmountService } from './settled-amount.service';
 import { PayoutController } from './payout.controller';
 import { PayoutService } from './payout.service';
 import { PayoutSettlementProcessor } from './payout-settlement.processor';
@@ -55,6 +56,7 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
     PaymentsService,
     PaymentsReconciliationService,
     ProviderFloatService,
+    SettledAmountService,
     PayoutService,
     PayoutSettlementProcessor,
     WalletService,

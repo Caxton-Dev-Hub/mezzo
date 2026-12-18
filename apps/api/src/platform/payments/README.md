@@ -35,16 +35,39 @@ sequenceDiagram
     end
 ```
 
-## Why funding amount is exactly the price, not price-plus-fee
+## The buyer pays the processing fee on top of the price
 
-The milestone prompt says the buyer is charged "price + buyer-side fees",
-but Milestone 7's release math only works if the escrow holding account
-equals `price` exactly: release posts `price - fee` to the seller and `fee`
-to `platform:fee_revenue`, which only balances back to the held amount if
-`price` is what was held in the first place. Introducing a separate,
-undefined "buyer fee" now — with no destination account and no test
-coverage — would conflict with that arithmetic for no tested benefit, so
-`PaymentIntent.amount` is `EscrowTerms.priceAmount` and nothing else.
+Two different fees touch an escrow, and each has one payer:
+
+| Fee | Payer | When |
+| --- | --- | --- |
+| Mezzo's platform fee (0.5%, capped at ₦7,500) | Seller | Deducted at release or resolution |
+| The gateway's processing fee | Buyer | Added at checkout |
+
+The holding account must equal the agreed price, because the release, refund and
+split postings are all computed from it. If the gateway took its cut out of that
+price, Mezzo would have to make up the difference. Flutterwave's Nigerian rate is
+2% plus 7.5% VAT with no published cap, which is more than the whole platform
+fee on every deal, so absorbing it would lose money on each one.
+
+`PaymentProvider.quoteProcessingFee()` returns the fee to add. It is grossed up
+(`grossUpFee()`), since the gateway charges its percentage on the total it
+collects and not on the price. `PaymentIntent.amount` stays the price and
+`processingFeeAmount` is stored beside it. The webhook must report exactly their
+sum, or the payment is quarantined. The ledger posts only the price: the fee
+passes through the gateway and is never Mezzo's money. A refund returns the full
+price but not the processing fee, which the checkout says before the buyer pays.
+
+`GET /payments/escrows/:id/intent` carries a `quote`, so the buyer sees the total
+before starting a payment.
+
+The rates are constants in each provider class. If the gateway changes its
+pricing, or a buyer pays a naira escrow with a foreign card (a higher rate that is
+unknown until they pay), the settled amount differs from the price and the gap
+shows up in the provider float report.
+
+The gateway dashboard must be set so that the merchant bears the fee. If it also
+adds its own fee at checkout, the buyer is charged twice.
 
 ## Composing the ledger post and the state transition atomically
 
@@ -359,6 +382,29 @@ Once a charge webhook has settled an intent, `PaymentsService` hands it to `Paym
 
 - **Handlers run inside the webhook's transaction, not on events.** A crash between the wallet credit and the debt collection must not leave the money half-moved. An event emitter would run the handler after the commit.
 - **Debt is collected only on a wallet top-up.** This code used to clear rental debt after an escrow funding too. An escrow payment goes into escrow holding and never touches the wallet, so on that path it was spending wallet money the customer had not just added.
+
+## Wallet top-ups are credited net of the provider's fee
+
+The customer pays the processing fee out of the deposit. Crediting the full
+deposit would promise customers money the gateway never handed over, and every
+top-up would widen the float shortfall.
+
+- **The amount comes from the provider, not a rate table.** After a top-up
+  webhook, `SettledAmountService` verifies the transaction with the gateway
+  that took it (Flutterwave's `amount_settled`, Paystack's `amount - fees`).
+  Fee rates, caps and taxes change and differ by payment method, so a rate
+  kept here would drift. Fractions of a kobo are dropped, never credited.
+- **The fee is visible in the ledger.** The posting debits clearing with the
+  gross, credits the wallet with the net and credits clearing with the fee.
+  Clearing therefore ends at what the gateway actually holds.
+  `PaymentIntent.amount` stays the gross, because that is what the customer
+  was charged and what the webhook amount is checked against.
+- **An unconfirmed settlement is retried, not guessed.** If verification fails
+  the webhook returns 503 and records nothing, so a redelivery processes it
+  from scratch. Flutterwave only redelivers when webhook retries are enabled
+  in its dashboard, so that setting must be on.
+- **Escrow funding is not netted.** The holding account must equal the agreed
+  price (see above), so the platform still absorbs the fee on that path.
 
 ## Direct wallet top-up is validated by the shared schema
 

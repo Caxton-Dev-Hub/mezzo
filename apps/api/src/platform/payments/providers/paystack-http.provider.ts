@@ -14,11 +14,22 @@ import {
   ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
+  SettledAmount,
+  SettlementLookup,
   TransactionWindow,
 } from './payment-provider.interface';
 import { Currency } from '../../common/money/currency';
+import { Money } from '../../common/money/money';
+import { grossUpFee } from '../processing-fee';
+import { SettlementUnavailableError } from '../errors/settlement-unavailable.error';
 import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { isDefinitiveRefusal } from './transfer-refusal';
+
+const LOCAL_FEE_BPS = 150;
+const LOCAL_FLAT_FEE_KOBO = 10_000;
+const LOCAL_FLAT_FEE_FROM_KOBO = 250_000;
+const LOCAL_FEE_CAP_KOBO = 200_000;
+const INTERNATIONAL_FEE_BPS = 390;
 
 interface PaystackInitializeResponse {
   status: boolean;
@@ -60,6 +71,17 @@ interface PaystackResolveAccountResponse {
   data: { account_number: string; account_name: string };
 }
 
+interface PaystackVerifyTransactionResponse {
+  status: boolean;
+  data: {
+    reference: string;
+    status: string;
+    currency: string;
+    amount: number;
+    fees: number | null;
+  };
+}
+
 interface PaystackBalanceResponse {
   status: boolean;
   data: Array<{ currency: string; balance: number }>;
@@ -84,16 +106,28 @@ export class PaystackHttpProvider implements PaymentProvider {
 
   constructor(private readonly configService: ConfigService) {}
 
+  quoteProcessingFee(price: Money): Money {
+    if (price.currency !== 'NGN') {
+      return grossUpFee(price, { bps: INTERNATIONAL_FEE_BPS });
+    }
+    const withoutFlatFee = grossUpFee(price, { bps: LOCAL_FEE_BPS });
+    if (price.add(withoutFlatFee).amount < LOCAL_FLAT_FEE_FROM_KOBO) {
+      return withoutFlatFee;
+    }
+    return grossUpFee(price, {
+      bps: LOCAL_FEE_BPS,
+      flat: LOCAL_FLAT_FEE_KOBO,
+      cap: LOCAL_FEE_CAP_KOBO,
+    });
+  }
+
   async initializeTransaction(
     input: InitializeTransactionInput,
   ): Promise<InitializeTransactionResult> {
-    // Determine callback URL based on funding type
     let callbackUrl: string;
     if (input.metadata?.fundingType === 'WALLET') {
-      // Redirect to charge app wallet page after wallet funding
       callbackUrl = `${this.configService.getOrThrow<string>('CHARGE_APP_URL')}/wallet`;
     } else {
-      // Redirect to main web app for escrow funding
       callbackUrl = `${this.configService.getOrThrow<string>('WEB_APP_URL')}/escrow/${input.escrowId}/fund`;
     }
 
@@ -142,6 +176,31 @@ export class PaystackHttpProvider implements PaymentProvider {
       status: this.mapStatus(transaction.status),
       paidAt: transaction.paid_at ? new Date(transaction.paid_at) : null,
     }));
+  }
+
+  async getSettledAmount({ reference }: SettlementLookup): Promise<SettledAmount> {
+    const response = await fetch(
+      `${this.baseUrl()}/transaction/verify/${encodeURIComponent(reference)}`,
+      { method: 'GET', headers: this.headers() },
+    );
+
+    if (!response.ok) {
+      throw await this.failure(response, 'Paystack transaction verification failed');
+    }
+
+    const { data } = (await response.json()) as PaystackVerifyTransactionResponse;
+    if (data.status !== 'success' || typeof data.fees !== 'number') {
+      this.logger.error(
+        `Paystack transaction ${reference} has no usable fee (status ${data.status})`,
+      );
+      throw new SettlementUnavailableError();
+    }
+
+    return {
+      reference: data.reference,
+      amountKobo: data.amount - data.fees,
+      currency: data.currency,
+    };
   }
 
   async initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult> {

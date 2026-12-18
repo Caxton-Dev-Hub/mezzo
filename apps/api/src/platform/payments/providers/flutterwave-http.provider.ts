@@ -14,12 +14,19 @@ import {
   ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
+  SettledAmount,
+  SettlementLookup,
   TransactionWindow,
 } from './payment-provider.interface';
 import { Currency } from '../../common/money/currency';
-import { majorToMinorUnits, minorToMajorUnits } from '../../common/money/minor-units';
+import { Money } from '../../common/money/money';
+import { majorToMinorUnits, majorToMinorUnitsFloor, minorToMajorUnits } from '../../common/money/minor-units';
+import { grossUpFee } from '../processing-fee';
+import { SettlementUnavailableError } from '../errors/settlement-unavailable.error';
 import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { isDefinitiveRefusal } from './transfer-refusal';
+
+const FEE_BPS_INCLUDING_VAT: Record<Currency, number> = { NGN: 215, USD: 516 };
 
 interface FlutterwavePaymentResponse {
   status: string;
@@ -46,6 +53,16 @@ interface FlutterwaveListTransactionsResponse {
     status: string;
     created_at: string | null;
   }>;
+}
+
+interface FlutterwaveVerifyTransactionResponse {
+  status: string;
+  data: {
+    tx_ref: string;
+    status: string;
+    currency: string;
+    amount_settled?: number | string | null;
+  } | null;
 }
 
 interface FlutterwaveBalancesResponse {
@@ -81,16 +98,17 @@ export class FlutterwaveHttpProvider implements PaymentProvider {
     return fetch(url, { ...init, dispatcher: this.proxyAgent });
   }
 
+  quoteProcessingFee(price: Money): Money {
+    return grossUpFee(price, { bps: FEE_BPS_INCLUDING_VAT[price.currency] });
+  }
+
   async initializeTransaction(
     input: InitializeTransactionInput,
   ): Promise<InitializeTransactionResult> {
-    // Determine redirect URL based on funding type
     let redirectUrl: string;
     if (input.metadata?.fundingType === 'WALLET') {
-      // Redirect to charge app wallet page after wallet funding
       redirectUrl = `${this.configService.getOrThrow<string>('CHARGE_APP_URL')}/wallet`;
     } else {
-      // Redirect to main web app for escrow funding
       redirectUrl = `${this.configService.getOrThrow<string>('WEB_APP_URL')}/escrow/${input.escrowId}/fund`;
     }
 
@@ -138,6 +156,28 @@ export class FlutterwaveHttpProvider implements PaymentProvider {
       status: this.mapStatus(transaction.status),
       paidAt: transaction.created_at ? new Date(transaction.created_at) : null,
     }));
+  }
+
+  async getSettledAmount({ transactionId }: SettlementLookup): Promise<SettledAmount> {
+    const response = await this.request(
+      `${this.baseUrl()}/transactions/${encodeURIComponent(transactionId)}/verify`,
+      { method: 'GET', headers: this.headers() },
+    );
+
+    if (!response.ok) {
+      throw await this.failure(response, 'Flutterwave transaction verification failed');
+    }
+
+    const { data } = (await response.json()) as FlutterwaveVerifyTransactionResponse;
+    const amountKobo = majorToMinorUnitsFloor(String(data?.amount_settled ?? ''));
+    if (!data || data.status.toLowerCase() !== 'successful' || amountKobo === null) {
+      this.logger.error(
+        `Flutterwave transaction ${transactionId} has no usable settled amount (status ${data?.status ?? 'missing'})`,
+      );
+      throw new SettlementUnavailableError();
+    }
+
+    return { reference: data.tx_ref, amountKobo, currency: data.currency };
   }
 
   async initiateTransfer(input: InitiateTransferInput): Promise<InitiateTransferResult> {

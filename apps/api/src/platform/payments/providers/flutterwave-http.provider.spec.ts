@@ -7,6 +7,7 @@ import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { fetch as mockedFetch, ProxyAgent } from 'undici';
 import { FlutterwaveHttpProvider } from './flutterwave-http.provider';
+import { SettlementUnavailableError } from '../errors/settlement-unavailable.error';
 import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { callArg, callArgs } from '../../../../test/support/mock-calls';
 
@@ -320,6 +321,55 @@ describe('FlutterwaveHttpProvider.getTransferStatus', () => {
     fetchMock.mockResolvedValue(errorResponse(502));
 
     await expect(provider.getTransferStatus('payout-ref')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+});
+
+describe('FlutterwaveHttpProvider.getSettledAmount', () => {
+  const lookup = { transactionId: '1234', reference: 'ref-1' };
+
+  function verified(overrides: Record<string, unknown> = {}) {
+    return okResponse({
+      status: 'success',
+      data: {
+        tx_ref: 'ref-1',
+        status: 'successful',
+        currency: 'NGN',
+        amount: 1000,
+        app_fee: 14,
+        amount_settled: 986,
+        ...overrides,
+      },
+    });
+  }
+
+  it('reports the settled amount of the verified transaction in kobo', async () => {
+    fetchMock.mockResolvedValue(verified());
+
+    await expect(buildProvider().getSettledAmount(lookup)).resolves.toEqual({
+      reference: 'ref-1',
+      amountKobo: 98_600,
+      currency: 'NGN',
+    });
+    expect(callArg<string>(fetchMock, 0, 0)).toBe(`${BASE_URL}/transactions/1234/verify`);
+  });
+
+  it.each([{ amount_settled: null }, { amount_settled: undefined }, { status: 'pending' }])(
+    'refuses to guess when verification returns %p',
+    async (overrides) => {
+      fetchMock.mockResolvedValue(verified(overrides));
+
+      await expect(buildProvider().getSettledAmount(lookup)).rejects.toBeInstanceOf(
+        SettlementUnavailableError,
+      );
+    },
+  );
+
+  it('raises when verification is unreachable', async () => {
+    fetchMock.mockResolvedValue(errorResponse());
+
+    await expect(buildProvider().getSettledAmount(lookup)).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
   });
