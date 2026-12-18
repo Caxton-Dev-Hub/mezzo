@@ -1,5 +1,4 @@
 [
-  "platform/common/guards/resource-ownership.guard.ts -> charge/database/entities/rental.entity.ts",
   "platform/database/entities/payment-intent.entity.ts -> escrow/database/entities/escrow.entity.ts",
   "platform/identity/kyc/kyc.module.ts -> escrow/evidence/evidence.module.ts",
   "platform/identity/kyc/kyc.service.spec.ts -> escrow/evidence/media-analysis.service.ts",

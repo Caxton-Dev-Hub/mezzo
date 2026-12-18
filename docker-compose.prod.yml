@@ -63,6 +63,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-mezzo}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-mezzo}
       REDIS_URL: redis://redis:6379
       WEB_APP_URL: ${WEB_APP_URL:?}
+      CHARGE_APP_URL: ${CHARGE_APP_URL:-https://charge.mezzoescrow.xyz}
       CORS_ORIGINS: ${CORS_ORIGINS:?},https://charge.mezzoescrow.xyz
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?}
@@ -74,7 +75,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
       S3_BUCKET: ${S3_BUCKET:-mezzo-evidence}
       S3_FORCE_PATH_STYLE: 'true'
-      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:?}
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
       FLUTTERWAVE_SECRET_KEY: ${FLUTTERWAVE_SECRET_KEY:-}
       FLUTTERWAVE_SECRET_HASH: ${FLUTTERWAVE_SECRET_HASH:-}

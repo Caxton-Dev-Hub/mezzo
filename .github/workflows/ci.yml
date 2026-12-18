@@ -63,6 +63,7 @@ jobs:
       - run: pnpm --filter @mezzo/shared-types build
       - run: pnpm --filter @mezzo/api exec jest --config jest.config.js --maxWorkers=2
       - run: pnpm --filter @mezzo/web run test
+      - run: pnpm --filter @mezzo/charge run test
 
   api-e2e:
     name: API e2e (Testcontainers)

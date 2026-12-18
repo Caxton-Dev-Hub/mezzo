@@ -5,6 +5,9 @@
 
 set -e
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
 echo "🚀 Starting Mezzo dev environment..."
 
 # Start Docker containers (databases)
@@ -18,20 +21,20 @@ echo "✅ Docker containers started"
 
 # Start API dev server
 echo "🔵 Starting API (port 3000)..."
-cd /home/user/Desktop/projects/mezzo/apps/api
-npm run start:dev &
+cd "$ROOT_DIR"/apps/api
+pnpm run start:dev &
 API_PID=$!
 
 # Start Web dev server
 echo "🟢 Starting Web (port 3001)..."
-cd /home/user/Desktop/projects/mezzo/apps/web
-npm run dev &
+cd "$ROOT_DIR"/apps/web
+pnpm run dev &
 WEB_PID=$!
 
 # Start Charge dev server
 echo "🟡 Starting Charge (port 3002)..."
-cd /home/user/Desktop/projects/mezzo/apps/charge
-npm run dev &
+cd "$ROOT_DIR"/apps/charge
+pnpm run dev &
 CHARGE_PID=$!
 
 echo ""

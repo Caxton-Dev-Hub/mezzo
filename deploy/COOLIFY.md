@@ -238,9 +238,15 @@ configuration; if the connection fails, the cause is almost always
 
 - Set `PAYMENT_PROVIDER` to `paystack` or `flutterwave` and add its keys. The app
   refuses to boot if the selected provider's credentials are missing, so change
-  both in the same save.
+  both in the same save. It also refuses to boot in production when
+  `PAYMENT_PROVIDER` is empty, so live payments cannot fall back to `fake`.
+- In the gateway dashboard, keep transaction fees charged to the merchant. Mezzo
+  already adds the processing fee to the buyer's escrow payment, and the
+  customer would pay it twice otherwise.
 - Flutterwave webhooks need `FLUTTERWAVE_SECRET_HASH` to match the dashboard.
-  Point provider webhooks at `https://api.mezzoescrow.xyz`.
+  Point provider webhooks at `https://api.mezzoescrow.xyz`. Turn on webhook
+  retries in the Flutterwave dashboard: a wallet top-up whose settled amount
+  cannot be confirmed answers 503 and relies on the redelivery.
 - Turn on **Automatic Deployment** if you connected via GitHub App.
 - Set up **Scheduled Backups** on the Postgres service — the named volume is not
   backed up by anything otherwise.
