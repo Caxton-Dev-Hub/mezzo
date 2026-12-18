@@ -248,7 +248,7 @@ describe('ShopsService', () => {
       await service.listShops({ id: 'staff-id', role: UserRole.STAFF });
 
       expect(shopsRepo.find).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: expect.objectContaining({ _value: ['shop-a'] }) } }),
+        expect.objectContaining({ where: { id: expect.objectContaining({ _value: ['shop-a'] }) as unknown } }),
       );
     });
   });

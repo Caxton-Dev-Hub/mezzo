@@ -18,7 +18,7 @@ interface CachedPricing {
 export class PricingService {
   private readonly logger = new Logger(PricingService.name);
   private cache: CachedPricing | null = null;
-  private readonly CACHE_TTL_MS = 60_000; // 60 seconds
+  private readonly CACHE_TTL_MS = 60_000;
 
   constructor(
     @InjectRepository(RentalPricing)
@@ -28,7 +28,6 @@ export class PricingService {
   async getActivePricing(): Promise<RentalPricing> {
     const now = Date.now();
 
-    // Return cached value if still valid
     if (this.cache && this.cache.expiresAt > now) {
       return this.cache.value;
     }

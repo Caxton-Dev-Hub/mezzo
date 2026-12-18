@@ -7,6 +7,7 @@ import { ShopsService } from '../shops/shops.service';
 import {
   PowerbankNotFoundError,
   PowerbankNumberInUseError,
+  PowerbankOnRentalError,
   InvalidPowerbankNumberError,
 } from './powerbanks.errors';
 import { CreatePowerbankDto } from './dto/powerbanks.schemas';
@@ -66,6 +67,8 @@ export class PowerbanksService {
       throw new PowerbankNotFoundError(id);
     }
 
+    this.assertNotOnRental(powerbank);
+
     const previousStatus = powerbank.status;
     powerbank.status = PowerbankStatus.AVAILABLE;
     const updated = await this.powerbanks.save(powerbank);
@@ -87,6 +90,8 @@ export class PowerbanksService {
     if (!powerbank) {
       throw new PowerbankNotFoundError(id);
     }
+
+    this.assertNotOnRental(powerbank);
 
     const previousStatus = powerbank.status;
     powerbank.status = PowerbankStatus.MAINTENANCE;
@@ -154,5 +159,14 @@ export class PowerbanksService {
       throw new PowerbankNotFoundError(id);
     }
     return powerbank;
+  }
+
+  private assertNotOnRental(powerbank: Powerbank): void {
+    if (
+      powerbank.status === PowerbankStatus.RENTED ||
+      powerbank.status === PowerbankStatus.OVERDUE
+    ) {
+      throw new PowerbankOnRentalError(powerbank.id);
+    }
   }
 }

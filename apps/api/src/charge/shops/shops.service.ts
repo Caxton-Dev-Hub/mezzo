@@ -111,7 +111,7 @@ export class ShopsService {
   }
 
   async getShopStaff(shopId: string): Promise<Array<{ assignment: StaffAssignment; user: User }>> {
-    await this.getShop(shopId); // Verify shop exists
+    await this.getShop(shopId);
 
     const assignments = await this.staffAssignments.find({
       where: { shopId },
@@ -271,7 +271,6 @@ export class ShopsService {
       after: { status: VerificationSubmissionStatus.APPROVED },
     });
 
-    // Emit event for notification
     this.eventEmitter.emit('verification.approved', {
       verificationId: verification.id,
       userId: verification.userId,
@@ -309,7 +308,6 @@ export class ShopsService {
       after: { status: VerificationSubmissionStatus.REJECTED },
     });
 
-    // Emit event for notification
     this.eventEmitter.emit('verification.rejected', {
       verificationId: verification.id,
       userId: verification.userId,

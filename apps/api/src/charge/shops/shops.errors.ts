@@ -41,19 +41,6 @@ export class VerificationAlreadyExistsError extends DomainError {
   }
 }
 
-export class StaffNotAssignedError extends DomainError {
-  readonly code = 'STAFF_NOT_ASSIGNED';
-  readonly statusCode = HttpStatus.FORBIDDEN;
-
-  constructor(userId?: string, shopId?: string) {
-    super(
-      userId && shopId
-        ? `Staff user ${userId} is not assigned to shop ${shopId}`
-        : 'Staff user is not assigned to the specified shop',
-    );
-  }
-}
-
 export class StaffRoleRequiredError extends DomainError {
   readonly code = 'STAFF_ROLE_REQUIRED';
   readonly statusCode = HttpStatus.BAD_REQUEST;

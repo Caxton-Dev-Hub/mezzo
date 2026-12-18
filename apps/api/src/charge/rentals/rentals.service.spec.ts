@@ -146,8 +146,8 @@ describe('RentalsService', () => {
               createdAt: new Date('2024-01-01T00:00:00Z'),
             }),
             calculateBaseCharge: jest.fn().mockResolvedValue(BASE_RATE_KOBO),
-            calculateOverageCharge: jest.fn().mockImplementation(async (hours: number) => 
-              Math.min(hours * HOURLY_OVERAGE_KOBO, MAX_OVERAGE_KOBO)
+            calculateOverageCharge: jest.fn().mockImplementation((hours: number) =>
+              Promise.resolve(Math.min(hours * HOURLY_OVERAGE_KOBO, MAX_OVERAGE_KOBO)),
             ),
             clearCache: jest.fn(),
           },

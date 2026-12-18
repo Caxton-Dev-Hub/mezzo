@@ -4,18 +4,26 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
+import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 import { Powerbank } from '../database/entities/powerbank.entity';
 
 export const SHOP_ACCESS_KEY = 'shopAccess';
 
 export interface ShopAccessConfig {
-  source: 'param' | 'body' | 'query'; // Where to find shopId
-  field: string; // Field name (e.g., 'shopId')
-  resourceType?: 'powerbank' | 'rental' | 'accessory'; // If checking via related resource
+  source: 'param' | 'body' | 'query';
+  field: string;
+  resourceType?: 'powerbank' | 'rental' | 'accessory';
 }
 
 export const RequireShopAccess = (config: ShopAccessConfig) =>
   Reflect.metadata(SHOP_ACCESS_KEY, config);
+
+interface ShopAccessRequest {
+  user?: AuthenticatedUser;
+  params: Record<string, unknown>;
+  query: Record<string, unknown>;
+  body?: Record<string, unknown>;
+}
 
 @Injectable()
 export class ShopAccessGuard implements CanActivate {
@@ -31,22 +39,20 @@ export class ShopAccessGuard implements CanActivate {
     const config = this.reflector.get<ShopAccessConfig>(SHOP_ACCESS_KEY, context.getHandler());
 
     if (!config) {
-      return true; // No shop access check configured
+      return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<ShopAccessRequest>();
     const user = request.user;
 
     if (!user) {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Admins have access to all shops
     if (user.role === UserRole.ADMIN) {
       return true;
     }
 
-    // Staff must be assigned to the shop
     if (user.role === UserRole.STAFF) {
       const shopId = await this.extractShopId(request, config);
 
@@ -68,31 +74,22 @@ export class ShopAccessGuard implements CanActivate {
       return true;
     }
 
-    // Other roles don't have shop access
     throw new ForbiddenException('Insufficient permissions');
   }
 
-  private async extractShopId(request: any, config: ShopAccessConfig): Promise<string | null> {
-    let value: string | undefined;
+  private async extractShopId(request: ShopAccessRequest, config: ShopAccessConfig): Promise<string | null> {
+    const fields = {
+      param: request.params,
+      body: request.body,
+      query: request.query,
+    }[config.source];
+    const field = fields?.[config.field];
+    const value = typeof field === 'string' ? field : undefined;
 
-    switch (config.source) {
-      case 'param':
-        value = request.params[config.field];
-        break;
-      case 'body':
-        value = request.body[config.field];
-        break;
-      case 'query':
-        value = request.query[config.field];
-        break;
-    }
-
-    // If we have a direct shopId, return it
     if (value && config.field === 'shopId') {
       return value;
     }
 
-    // If we're checking via a related resource, look it up
     if (config.resourceType && value) {
       return this.getShopIdFromResource(config.resourceType, value);
     }

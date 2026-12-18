@@ -8,6 +8,7 @@ import { ShopsService } from '../shops/shops.service';
 import {
   PowerbankNotFoundError,
   PowerbankNumberInUseError,
+  PowerbankOnRentalError,
   InvalidPowerbankNumberError,
 } from './powerbanks.errors';
 
@@ -245,6 +246,23 @@ describe('PowerbanksService', () => {
         after: { status: PowerbankStatus.MAINTENANCE },
       });
     });
+  });
+
+  describe('a powerbank out on a rental', () => {
+    it.each([PowerbankStatus.RENTED, PowerbankStatus.OVERDUE])(
+      'cannot be made available or sent to maintenance while %s',
+      async (status) => {
+        powerbanksRepo.findOne.mockResolvedValue({ id: 'pb-id', number: '5', status } as Powerbank);
+
+        await expect(service.markAvailable('pb-id', 'actor-id')).rejects.toThrow(
+          PowerbankOnRentalError,
+        );
+        await expect(service.markMaintenance('pb-id', 'actor-id')).rejects.toThrow(
+          PowerbankOnRentalError,
+        );
+        expect(powerbanksRepo.save.mock.calls).toHaveLength(0);
+      },
+    );
   });
 
   describe('markLost', () => {
