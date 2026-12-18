@@ -44,6 +44,7 @@ export function toEscrowDetailResponse(
 ): EscrowDetailResponse {
   return {
     id: escrow.id,
+    code: escrow.code,
     state: escrow.state,
     version: escrow.version,
     terms: terms ? toEscrowTermsResponse(terms) : null,

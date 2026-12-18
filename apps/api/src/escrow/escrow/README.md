@@ -193,6 +193,17 @@ what the state machine already recorded — neither one can move an escrow.
 - **Terms are frozen at `AGREED`.** `updateTerms` only works while
   `DRAFT` or `PENDING_COUNTERPARTY`; anything later throws
   `TermsFrozenError`.
+- **An acceptance covers only the terms it was given against.**
+  `updateTerms` clears every party's `termsAcceptedAt` in the same
+  transaction that saves the new terms. Without that, a seller could raise
+  the price after the buyer accepted, accept themselves, and move the
+  escrow to `AGREED` on a price the buyer never saw.
+- **Accepting terms is only meaningful while `PENDING_COUNTERPARTY`.**
+  `acceptTerms` throws `IllegalTransitionError` in any other state rather
+  than stamping a timestamp that can never lead anywhere, and a repeat
+  acceptance keeps the original timestamp. The move to `AGREED` uses
+  `transitionIdempotent`, so when both parties accept at the same moment
+  the second request returns the agreed escrow instead of a 409.
 - **Invite tokens are single-use and expiring.** A used or expired token
   can never move an escrow to `AGREED` — `acceptInvite` fails before a
   second `EscrowParty` is ever created, so the state machine's own

@@ -62,6 +62,7 @@ export type EscrowPartyResponse = z.infer<typeof escrowPartyResponseSchema>;
 
 export const escrowDetailResponseSchema = z.object({
   id: z.string().uuid(),
+  code: z.string(),
   state: escrowStateSchema,
   version: z.number().int(),
   terms: escrowTermsResponseSchema.nullable(),

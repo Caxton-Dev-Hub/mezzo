@@ -24,6 +24,7 @@ import { CannotJoinOwnEscrowError } from './errors/cannot-join-own-escrow.error'
 import { InviteNotFoundError } from './errors/invite-not-found.error';
 import { InviteNoLongerValidError } from './errors/invite-no-longer-valid.error';
 import { MissingCreationEvidenceError } from './errors/missing-creation-evidence.error';
+import { IllegalTransitionError } from './errors/illegal-transition.error';
 import { EvidencePhase } from '../evidence/entities/evidence-phase.enum';
 import { toEvidenceItemResponse } from '../evidence/dto/evidence-response';
 import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
@@ -252,15 +253,25 @@ export class EscrowService {
       throw new NotEscrowPartyError();
     }
 
-    party.termsAcceptedAt = new Date();
-    await this.parties.save(party);
+    const current = await this.escrows.findOne({ where: { id: escrowId } });
+    if (!current) {
+      throw new NotFoundException('Escrow not found');
+    }
+    if (current.state !== EscrowState.PENDING_COUNTERPARTY) {
+      throw new IllegalTransitionError(current.state, EscrowState.AGREED);
+    }
+
+    if (party.termsAcceptedAt === null) {
+      party.termsAcceptedAt = new Date();
+      await this.parties.save(party);
+    }
 
     const allParties = await this.parties.find({ where: { escrowId } });
     const bothAccepted =
-      allParties.length === 2 && allParties.every((current) => current.termsAcceptedAt !== null);
+      allParties.length === 2 && allParties.every((row) => row.termsAcceptedAt !== null);
 
     if (bothAccepted) {
-      const escrow = await this.stateMachine.transition(escrowId, EscrowState.AGREED, {
+      const escrow = await this.stateMachine.transitionIdempotent(escrowId, EscrowState.AGREED, {
         actorId: userId,
         reason: 'Both parties accepted terms',
       });
@@ -275,11 +286,7 @@ export class EscrowService {
       return escrow;
     }
 
-    const escrow = await this.escrows.findOne({ where: { id: escrowId } });
-    if (!escrow) {
-      throw new NotFoundException('Escrow not found');
-    }
-    return escrow;
+    return current;
   }
 
   async updateTerms(
@@ -315,7 +322,11 @@ export class EscrowService {
     terms.requiresVerification = dto.requiresVerification;
     terms.agreementText = dto.agreementText ?? null;
 
-    return this.terms.save(terms);
+    return this.dataSource.transaction(async (manager) => {
+      const saved = await manager.save(EscrowTerms, terms);
+      await manager.update(EscrowParty, { escrowId }, { termsAcceptedAt: null });
+      return saved;
+    });
   }
 
   async cancel(escrowId: string, actorId: string): Promise<Escrow> {

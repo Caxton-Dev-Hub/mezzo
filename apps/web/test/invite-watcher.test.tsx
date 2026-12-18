@@ -49,6 +49,7 @@ function makeEscrow(partyCount: 1 | 2): EscrowDetailResponse {
   }
   return {
     id: ESCROW_ID,
+    code: 'ESC-000001',
     state: 'PENDING_COUNTERPARTY',
     version: 1,
     terms: {
