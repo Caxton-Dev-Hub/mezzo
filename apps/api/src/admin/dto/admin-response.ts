@@ -24,7 +24,6 @@ import { AuditEvent } from '../../platform/database/entities/audit-event.entity'
 import { ArbitrationRecord } from '../../escrow/database/entities/arbitration-record.entity';
 import { toDisputeResponse } from '../../escrow/disputes/dto/dispute-response';
 import { toArbitrationRecordResponse } from '../../escrow/arbitration/dto/arbitration-response';
-import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { EscrowRole } from '../../escrow/escrow/entities/escrow-role.enum';
 import { KycTier } from '../../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../../platform/identity/kyc/entities/kyc-verification-status.enum';
@@ -33,18 +32,6 @@ import { EntryDirection } from '../../platform/ledger/entities/entry-direction.e
 
 export interface WhatsappTransactionalSettingsResponse {
   whatsappTransactionalEnabled: boolean;
-}
-
-export interface AdminUserResponse {
-  id: string;
-  email: string;
-  role: UserRole;
-  kycTier: KycTier;
-  createdAt: Date;
-}
-
-export function toAdminUserResponse(user: User): AdminUserResponse {
-  return { id: user.id, email: user.email, role: user.role, kycTier: user.kycTier, createdAt: user.createdAt };
 }
 
 export type { AdminDisputeSummaryResponse, AuditEventResponse };

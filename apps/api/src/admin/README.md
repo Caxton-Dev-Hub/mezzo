@@ -60,6 +60,16 @@ updates a `LedgerEntry` or a cached balance directly outside that method;
 "editing the ledger" as an admin action does not exist. Every adjustment is
 audited with the reason the caller supplied.
 
+## Manual money movements are safe to submit twice
+
+`POST /admin/ledger/adjustments` and `POST /admin/users/:id/credit` both require
+an `idempotencyKey` from the form. The ledger key used to contain `Date.now()`,
+so a double click or a retry after a lost response moved the money twice. The key
+now combines the admin, the target, the amount and the submitted key. A repeat
+returns the first posting, while a changed amount counts as a new movement. The
+posting and its audit event commit in one transaction, so neither exists without
+the other.
+
 ## Only the latest funding attempt counts as a stuck payment
 
 Every Fund click creates a new payment intent with its own reference (see the

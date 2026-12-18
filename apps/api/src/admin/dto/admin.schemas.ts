@@ -6,6 +6,7 @@ export const postAdjustmentSchema = z.object({
   creditAccountRef: z.string().min(1),
   amount: z.number().int().positive(),
   currency: z.enum(['NGN', 'USD']),
+  idempotencyKey: z.string().uuid(),
   reason: z.string().trim().min(1).max(2000),
 });
 
@@ -28,8 +29,9 @@ export type UpdateWhatsappTransactionalEnabledDto = z.infer<
 >;
 
 export const creditUserAccountSchema = z.object({
-  amount: z.number().int().positive().max(10000000), // Max 100,000 NGN in kobo
+  amount: z.number().int().positive().max(10000000),
   reason: z.string().trim().min(10).max(500),
+  idempotencyKey: z.string().uuid(),
 });
 
 export type CreditUserAccountDto = z.infer<typeof creditUserAccountSchema>;

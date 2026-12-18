@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -45,7 +45,7 @@ import { UserStatus } from '../platform/identity/users/entities/user-status.enum
 import { WaitlistService } from '../escrow/waitlist/waitlist.service';
 import { ChatService } from '../escrow/chat/chat.service';
 import { TokenService } from '../platform/identity/auth/token.service';
-import { AuditService } from '../platform/audit/audit.service';
+import { AuditService, RecordAuditEventInput } from '../platform/audit/audit.service';
 import { RequestContextService } from '../platform/common/context/request-context';
 import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
 import { toArbitrationRecordResponse } from '../escrow/arbitration/dto/arbitration-response';
@@ -72,11 +72,13 @@ import {
   WhatsappTransactionalSettingsResponse,
 } from './dto/admin-response';
 import {
+  CreditUserAccountDto,
   OverrideKycTierDto,
   PostAdjustmentDto,
   UpdateWhatsappTransactionalEnabledDto,
 } from './dto/admin.schemas';
-import { ReviewKycVerificationDto } from '@mezzo/shared-types';
+import type { ReviewKycVerificationDto, UpdatePricingDto } from '@mezzo/shared-types';
+import { isUniqueViolation } from '../platform/ledger/is-unique-violation';
 import { User } from '../platform/database/entities/user.entity';
 import { Rental, RentalStatus } from '../charge/database/entities/rental.entity';
 import { RentalPricing } from '../charge/database/entities/rental-pricing.entity';
@@ -94,6 +96,17 @@ const REVENUE_ACCOUNT_TYPES = [LedgerAccountType.RENTAL_REVENUE, LedgerAccountTy
 const NET_REVENUE_SQL =
   'COALESCE(SUM(CASE WHEN entry.direction = :credit THEN CAST(entry.amount AS BIGINT) ELSE -CAST(entry.amount AS BIGINT) END), 0)';
 const SALES_COUNT_SQL = 'COUNT(*) FILTER (WHERE entry.direction = :credit)';
+
+interface RecentTransactionRow {
+  entry_id: string;
+  entry_amount: string;
+  entry_currency: string;
+  entry_direction: EntryDirection;
+  entry_created_at: Date;
+  account_type: LedgerAccountType;
+  user_id: string | null;
+  user_email: string | null;
+}
 
 @Injectable()
 export class AdminService {
@@ -182,17 +195,13 @@ export class AdminService {
       { accountRef: dto.creditAccountRef, direction: EntryDirection.CREDIT, money },
     ];
 
-    const correlationId = this.requestContext.correlationId();
-    const idempotencyKey = `admin-adjustment:${actorId}:${dto.debitAccountRef}:${dto.creditAccountRef}:${dto.amount}:${dto.currency}:${Date.now()}`;
+    const idempotencyKey = `admin-adjustment:${actorId}:${dto.debitAccountRef}:${dto.creditAccountRef}:${dto.amount}:${dto.currency}:${dto.idempotencyKey}`;
 
-    const posting = await this.ledgerService.postTransaction(lines, { idempotencyKey, correlationId });
-    const entries = await this.ledgerService.listEntriesForPosting(posting.id);
-
-    await this.auditService.record({
+    const posting = await this.postAudited(lines, idempotencyKey, (posted) => ({
       actorId,
       action: 'LEDGER_ADJUSTMENT_POSTED',
       entityType: 'ledger_posting',
-      entityId: posting.id,
+      entityId: posted.id,
       reason: dto.reason,
       after: {
         debitAccountRef: dto.debitAccountRef,
@@ -200,10 +209,42 @@ export class AdminService {
         amount: dto.amount,
         currency: dto.currency,
       },
-      correlationId,
-    });
+    }));
+    const entries = await this.ledgerService.listEntriesForPosting(posting.id);
 
     return toLedgerPostingResponse(posting, entries);
+  }
+
+  private async postAudited(
+    lines: PostingLine[],
+    idempotencyKey: string,
+    auditEvent: (posting: LedgerPosting) => RecordAuditEventInput,
+  ): Promise<LedgerPosting> {
+    const correlationId = this.requestContext.correlationId();
+    const existing = await this.ledgerPostings.findOne({ where: { idempotencyKey } });
+    if (existing) {
+      return existing;
+    }
+
+    try {
+      return await this.ledgerPostings.manager.transaction(async (manager) => {
+        const posting = await this.ledgerService.postTransaction(
+          lines,
+          { idempotencyKey, correlationId },
+          manager,
+        );
+        await this.auditService.record({ ...auditEvent(posting), correlationId }, manager);
+        return posting;
+      });
+    } catch (error) {
+      const raced = isUniqueViolation(error)
+        ? await this.ledgerPostings.findOne({ where: { idempotencyKey } })
+        : null;
+      if (raced) {
+        return raced;
+      }
+      throw error;
+    }
   }
 
   async listKycQueue(status?: KycVerificationStatus): Promise<AdminKycVerificationResponse[]> {
@@ -786,14 +827,8 @@ export class AdminService {
         .andWhere('entry.created_at >= CURRENT_DATE')
         .getRawOne<{ total: string }>(),
       this.rentals.count({ where: { status: RentalStatus.ACTIVE } }),
-      
-      // Total users count
       this.users.count(),
-      
-      // Total transactions count (ledger postings)
       this.ledgerPostings.count(),
-      
-      // Total powerbanks count
       this.powerbanks.count(),
     ]);
 
@@ -851,7 +886,7 @@ export class AdminService {
       .groupBy('TO_CHAR(entry.created_at, \'YYYY-MM-DD\')')
       .addGroupBy('entry.currency')
       .orderBy('date', 'DESC')
-      .getRawMany();
+      .getRawMany<{ date: string; revenueAmount: string; revenueCurrency: string; transactionCount: string }>();
 
     return result.map((row) => ({
       date: row.date,
@@ -879,7 +914,7 @@ export class AdminService {
       ])
       .orderBy('entry.createdAt', 'DESC')
       .limit(limit)
-      .getRawMany();
+      .getRawMany<RecentTransactionRow>();
 
     return entries.map((row) => ({
       id: row.entry_id,
@@ -922,35 +957,28 @@ export class AdminService {
       .setParameter('credit', EntryDirection.CREDIT);
   }
 
-  async creditUserAccount(adminId: string, userId: string, amountKobo: number, reason: string) {
-    if (amountKobo <= 0) {
-      throw new Error('Amount must be positive');
+  async creditUserAccount(adminId: string, userId: string, dto: CreditUserAccountDto) {
+    const user = await this.usersService.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
     }
 
-    const correlationId = this.requestContext.correlationId();
-    
-    // Post double-entry transaction: debit treasury, credit user wallet
-    const money = Money.of(amountKobo, 'NGN');
+    const money = Money.of(dto.amount, 'NGN');
     const lines: PostingLine[] = [
       { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
       { accountRef: userWalletRef(userId, 'NGN'), direction: EntryDirection.CREDIT, money },
     ];
 
-    const idempotencyKey = `admin-credit:${adminId}:${userId}:${amountKobo}:${Date.now()}`;
-    const posting = await this.ledgerService.postTransaction(lines, { idempotencyKey, correlationId });
-
-    // Record audit event
-    await this.auditService.record({
+    const idempotencyKey = `admin-credit:${adminId}:${userId}:${dto.amount}:${dto.idempotencyKey}`;
+    const posting = await this.postAudited(lines, idempotencyKey, (posted) => ({
       actorId: adminId,
       action: 'USER_ACCOUNT_CREDITED',
       entityType: 'user',
       entityId: userId,
-      reason,
-      after: { amount: amountKobo, currency: 'NGN', transactionId: posting.id },
-      correlationId,
-    });
+      reason: dto.reason,
+      after: { amount: dto.amount, currency: 'NGN', transactionId: posted.id },
+    }));
 
-    // Get updated balance
     const walletRef = userWalletRef(userId, 'NGN');
     const balance = await this.ledgerService.getBalance(walletRef);
 
@@ -975,16 +1003,13 @@ export class AdminService {
     });
   }
 
-  async updatePricing(actorId: string, dto: any) {
+  async updatePricing(actorId: string, dto: UpdatePricingDto) {
     const correlationId = this.requestContext.correlationId();
 
-    // Read current active pricing for before-state
     const currentPricing = await this.pricingService.getActivePricing();
 
-    // Check if currentPricing is the fallback stub (indicates no prior DB pricing)
     const isFallbackPricing = currentPricing.id === '00000000-0000-0000-0000-000000000000';
 
-    // Create new pricing row
     const newPricing = this.pricingRepository.create({
       baseRateAmount: dto.base_rate_amount.toString(),
       baseRateCurrency: 'NGN',
@@ -997,15 +1022,11 @@ export class AdminService {
 
     const savedPricing = await this.pricingRepository.save(newPricing);
 
-    // Clear pricing cache only if the new pricing is immediately active (effectiveFrom <= now)
-    // If effectiveFrom is in the future, clearing the cache now would cause cache thrash:
-    // the cache would be re-populated with the old pricing until the new pricing becomes active.
     const now = new Date();
     if (savedPricing.effectiveFrom <= now) {
       this.pricingService.clearCache();
     }
 
-    // Record audit event
     await this.auditService.record({
       actorId,
       action: 'RENTAL_PRICING_UPDATED',
@@ -1013,7 +1034,7 @@ export class AdminService {
       entityId: savedPricing.id,
       reason: dto.reason,
       before: isFallbackPricing
-        ? null // No prior database pricing existed
+        ? null
         : {
             base_rate_amount: Number(currentPricing.baseRateAmount),
             hourly_overage_amount: Number(currentPricing.hourlyOverageAmount),

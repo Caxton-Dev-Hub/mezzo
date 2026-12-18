@@ -468,7 +468,7 @@ export class AdminController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(creditUserAccountSchema)) dto: CreditUserAccountDto,
   ) {
-    return this.adminService.creditUserAccount(currentUser.id, id, dto.amount, dto.reason);
+    return this.adminService.creditUserAccount(currentUser.id, id, dto);
   }
 
   @Get('charge/pricing')

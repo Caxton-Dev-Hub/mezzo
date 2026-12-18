@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { AdminService } from './admin.service';
 import { EscrowService } from '../escrow/escrow/escrow.service';
 import { SettlementService } from '../escrow/escrow/settlement.service';
@@ -29,6 +29,12 @@ import { UserStatus } from '../platform/identity/users/entities/user-status.enum
 import { ShopsService } from '../charge/shops/shops.service';
 import { Rental } from '../charge/database/entities/rental.entity';
 import { AccessorySale } from '../charge/database/entities/accessory-sale.entity';
+import { RentalPricing } from '../charge/database/entities/rental-pricing.entity';
+import { Powerbank } from '../charge/database/entities/powerbank.entity';
+import { PricingService } from '../charge/rentals/pricing.service';
+import { LedgerEntry } from '../platform/database/entities/ledger-entry.entity';
+import { LedgerPosting } from '../platform/database/entities/ledger-posting.entity';
+import { User } from '../platform/database/entities/user.entity';
 import { callArg } from '../../test/support/mock-calls';
 
 const ADMIN_ID = 'admin-1';
@@ -62,7 +68,13 @@ interface Harness {
   waitlistFindAll: jest.Mock;
   revokeAllForUser: jest.Mock;
   cutOffAccessTokens: jest.Mock;
-  usersRepository: Repository<any>;
+  usersRepository: Repository<User>;
+  usersSave: jest.Mock;
+  pricing: { getActivePricing: jest.Mock; clearCache: jest.Mock };
+  pricingRepository: { find: jest.Mock; create: jest.Mock; save: jest.Mock };
+  ledgerEntriesQuery: jest.Mock;
+  findUserById: jest.Mock;
+  findPosting: jest.Mock;
 }
 
 function buildHarness(
@@ -88,6 +100,7 @@ function buildHarness(
     listEntriesForPosting,
     listPostingsByCorrelationId,
     listEntriesByAccountRef,
+    getBalance: jest.fn().mockResolvedValue({ amount: 5_000, currency: 'NGN' }),
   } as unknown as LedgerService;
 
   const reconcile = jest.fn().mockResolvedValue({
@@ -136,7 +149,8 @@ function buildHarness(
     .fn()
     .mockResolvedValue({ before: UserStatus.ACTIVE, after: UserStatus.SUSPENDED });
   const updateRole = jest.fn().mockResolvedValue({ before: 'USER', after: 'STAFF' });
-  const usersService = { findAll, search, getById, updateStatus, updateRole } as unknown as UsersService;
+  const findUserById = jest.fn().mockResolvedValue({ id: 'user-1' });
+  const usersService = { findById: findUserById, findAll, search, getById, updateStatus, updateRole } as unknown as UsersService;
 
   const auditRecord = jest.fn().mockResolvedValue(undefined);
   const auditList = jest.fn().mockResolvedValue([]);
@@ -219,8 +233,7 @@ function buildHarness(
     }),
   } as unknown as Repository<AccessorySale>;
 
-  const ledgerEntries = {
-    createQueryBuilder: jest.fn().mockReturnValue({
+  const ledgerEntriesQuery = jest.fn().mockReturnValue({
       innerJoin: jest.fn().mockReturnThis(),
       innerJoinAndSelect: jest.fn().mockReturnThis(),
       leftJoin: jest.fn().mockReturnThis(),
@@ -234,32 +247,36 @@ function buildHarness(
       limit: jest.fn().mockReturnThis(),
       getRawOne: jest.fn().mockResolvedValue({ total: '0' }),
       getRawMany: jest.fn().mockResolvedValue([]),
-    }),
-  } as unknown as Repository<any>;
+  });
+  const ledgerEntries = { createQueryBuilder: ledgerEntriesQuery } as unknown as Repository<LedgerEntry>;
 
+  const findPosting = jest.fn().mockResolvedValue(null);
   const ledgerPostings = {
     count: jest.fn().mockResolvedValue(0),
-  } as unknown as Repository<any>;
+    findOne: findPosting,
+    manager: { transaction: (work: (manager: unknown) => unknown) => work({}) },
+  } as unknown as Repository<LedgerPosting>;
 
   const powerbanks = {
     count: jest.fn().mockResolvedValue(0),
-  } as unknown as Repository<any>;
+  } as unknown as Repository<Powerbank>;
 
+  const usersSave = jest.fn((user: unknown) => Promise.resolve(user));
   const users = {
     count: jest.fn().mockResolvedValue(0),
-    save: jest.fn((user) => Promise.resolve(user)),
-  } as unknown as Repository<any>;
+    save: usersSave,
+  } as unknown as Repository<User>;
 
   const pricingService = {
     getActivePricing: jest.fn(),
     clearCache: jest.fn(),
-  } as any;
+  };
 
   const pricingRepository = {
     find: jest.fn().mockResolvedValue([]),
-    create: jest.fn((entity) => entity),
-    save: jest.fn((entity) => Promise.resolve(entity)),
-  } as unknown as Repository<any>;
+    create: jest.fn((entity: unknown) => entity),
+    save: jest.fn((entity: unknown) => Promise.resolve(entity)),
+  };
 
   const service = new AdminService(
     disputeService,
@@ -281,9 +298,9 @@ function buildHarness(
     chatService,
     tokenService,
     shopsService,
-    pricingService,
+    pricingService as unknown as PricingService,
     rentals,
-    pricingRepository,
+    pricingRepository as unknown as Repository<RentalPricing>,
     accessorySales,
     ledgerEntries,
     ledgerPostings,
@@ -319,6 +336,12 @@ function buildHarness(
     revokeAllForUser,
     cutOffAccessTokens,
     usersRepository: users,
+    usersSave,
+    pricing: pricingService,
+    pricingRepository,
+    ledgerEntriesQuery,
+    findUserById,
+    findPosting,
   };
 }
 
@@ -394,6 +417,7 @@ describe('AdminService.postAdjustment', () => {
     amount: 5_000,
     currency: 'NGN' as const,
     reason: 'Goodwill credit after a support case',
+    idempotencyKey: '3f0d1d7e-6f0f-4a5b-9d0c-2f6a3c1b7e10',
   };
 
   it('posts a balanced two-sided adjustment', async () => {
@@ -430,6 +454,7 @@ describe('AdminService.postAdjustment', () => {
         reason: dto.reason,
         correlationId: 'corr-1',
       }),
+      expect.anything(),
     );
   });
 
@@ -442,6 +467,70 @@ describe('AdminService.postAdjustment', () => {
     expect(key).toContain(`admin-adjustment:${ADMIN_ID}`);
     expect(key).toContain('platform:fee-revenue');
     expect(key).toContain('5000');
+    expect(key).toContain(dto.idempotencyKey);
+  });
+
+  it('does not post or audit a repeated submission again', async () => {
+    const harness = buildHarness();
+    harness.findPosting.mockResolvedValue({ id: 'posting-1' });
+
+    await harness.service.postAdjustment(ADMIN_ID, dto);
+
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.auditRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdminService.creditUserAccount', () => {
+  const dto = {
+    amount: 5_000,
+    reason: 'Refund for a faulty powerbank',
+    idempotencyKey: '8f5c4ac7-5a0e-4f0e-a7b1-0f6f6a3f6f11',
+  };
+
+  it('credits the wallet once and audits it', async () => {
+    const harness = buildHarness();
+
+    const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
+
+    expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
+      expect.objectContaining({ direction: EntryDirection.DEBIT }),
+      expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'user:user-1:wallet:NGN' }),
+    ]);
+    expect(harness.auditRecord).toHaveBeenCalledTimes(1);
+    expect(result.transactionId).toBe('posting-1');
+  });
+
+  it('returns the first credit when the same submission arrives again', async () => {
+    const harness = buildHarness();
+    harness.findPosting.mockResolvedValue({ id: 'posting-original' });
+
+    const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
+
+    expect(result.transactionId).toBe('posting-original');
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.auditRecord).not.toHaveBeenCalled();
+  });
+
+  it('returns the winning credit when two copies race', async () => {
+    const harness = buildHarness();
+    harness.findPosting.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'posting-winner' });
+    harness.postTransaction.mockRejectedValue(
+      new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate key'), { code: '23505' })),
+    );
+
+    const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
+
+    expect(result.transactionId).toBe('posting-winner');
+    expect(harness.auditRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses to credit a user who does not exist', async () => {
+    const harness = buildHarness();
+    harness.findUserById.mockResolvedValue(null);
+
+    await expect(harness.service.creditUserAccount(ADMIN_ID, 'ghost', dto)).rejects.toThrow('User not found');
+    expect(harness.postTransaction).not.toHaveBeenCalled();
   });
 });
 
@@ -640,7 +729,7 @@ describe('AdminService.verifyUserEmail', () => {
       isPremium: false,
     });
     const updateEmailVerifiedAt = jest.fn().mockResolvedValue(undefined);
-    
+
     const harness = buildHarness();
     const usersService = {
       getById,
@@ -663,7 +752,7 @@ describe('AdminService.verifyUserEmail', () => {
         entityType: 'user',
         entityId: 'user-1',
         before: { emailVerifiedAt: null },
-        after: { emailVerifiedAt: expect.any(Date) },
+        after: { emailVerifiedAt: expect.any(Date) as Date },
       }),
     );
   });
@@ -677,7 +766,7 @@ describe('AdminService.toggleUserPremium', () => {
       isPremium: false,
     });
     const updatePremiumStatus = jest.fn().mockResolvedValue(undefined);
-    
+
     const harness = buildHarness();
     const usersService = {
       getById,
@@ -713,7 +802,7 @@ describe('AdminService.deleteUser', () => {
       email: 'user@example.com',
       status: UserStatus.ACTIVE,
     });
-    
+
     const harness = buildHarness();
     const usersService = {
       getById,
@@ -749,7 +838,7 @@ describe('AdminService.deleteUser', () => {
       email: 'user@example.com',
       status: UserStatus.ACTIVE,
     });
-    
+
     const harness = buildHarness();
     const usersService = {
       getById,
@@ -810,8 +899,7 @@ describe('AdminService.updatePricing', () => {
       createdAt: new Date('2024-01-01T00:00:00Z'),
     };
 
-    // Mock pricingService.getActivePricing to return current pricing
-    const pricingService = (harness.service as any).pricingService;
+    const pricingService = harness.pricing;
     pricingService.getActivePricing.mockResolvedValue(mockCurrentPricing);
 
     const dto = {
@@ -819,14 +907,13 @@ describe('AdminService.updatePricing', () => {
       hourly_overage_amount: 3000,
       max_overage_amount: 70000,
       rental_duration_ms: 86400000,
-      effective_from: new Date(Date.now() + 120_000).toISOString(), // 2 minutes in future
+      effective_from: new Date(Date.now() + 120_000).toISOString(),
       reason: 'Price increase for inflation',
     };
 
     await harness.service.updatePricing(ADMIN_ID, dto);
 
-    // Verify pricing was saved
-    const pricingRepository = (harness.service as any).pricingRepository;
+    const pricingRepository = harness.pricingRepository;
     expect(pricingRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
         baseRateAmount: '70000',
@@ -838,7 +925,6 @@ describe('AdminService.updatePricing', () => {
     );
     expect(pricingRepository.save).toHaveBeenCalled();
 
-    // Verify audit event was recorded with correct before/after
     expect(harness.auditRecord).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: ADMIN_ID,
@@ -856,11 +942,10 @@ describe('AdminService.updatePricing', () => {
           hourly_overage_amount: 3000,
           max_overage_amount: 70000,
           rental_duration_ms: 86400000,
-        }),
+        }) as unknown,
       }),
     );
 
-    // Cache should NOT be cleared because effectiveFrom is in the future
     expect(pricingService.clearCache).not.toHaveBeenCalled();
   });
 
@@ -878,7 +963,7 @@ describe('AdminService.updatePricing', () => {
       createdAt: new Date('2024-01-01T00:00:00Z'),
     };
 
-    const pricingService = (harness.service as any).pricingService;
+    const pricingService = harness.pricing;
     pricingService.getActivePricing.mockResolvedValue(mockCurrentPricing);
 
     const dto = {
@@ -886,20 +971,19 @@ describe('AdminService.updatePricing', () => {
       hourly_overage_amount: 3000,
       max_overage_amount: 70000,
       rental_duration_ms: 86400000,
-      effective_from: new Date(Date.now() - 1000).toISOString(), // 1 second in past
+      effective_from: new Date(Date.now() - 1000).toISOString(),
       reason: 'Immediate price change',
     };
 
     await harness.service.updatePricing(ADMIN_ID, dto);
 
-    // Cache SHOULD be cleared because effectiveFrom is in the past
     expect(pricingService.clearCache).toHaveBeenCalled();
   });
 
   it('sets audit before-state to null when current pricing is fallback', async () => {
     const harness = buildHarness();
     const mockFallbackPricing = {
-      id: '00000000-0000-0000-0000-000000000000', // Fallback stub ID
+      id: '00000000-0000-0000-0000-000000000000',
       baseRateAmount: '60000',
       baseRateCurrency: 'NGN',
       hourlyOverageAmount: '2500',
@@ -910,7 +994,7 @@ describe('AdminService.updatePricing', () => {
       createdAt: new Date('2024-01-01T00:00:00Z'),
     };
 
-    const pricingService = (harness.service as any).pricingService;
+    const pricingService = harness.pricing;
     pricingService.getActivePricing.mockResolvedValue(mockFallbackPricing);
 
     const dto = {
@@ -924,20 +1008,19 @@ describe('AdminService.updatePricing', () => {
 
     await harness.service.updatePricing(ADMIN_ID, dto);
 
-    // Verify audit event has null before-state
     expect(harness.auditRecord).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: ADMIN_ID,
         action: 'RENTAL_PRICING_UPDATED',
         entityType: 'rental_pricing',
         reason: 'Setting pricing for the first time',
-        before: null, // No prior database pricing
+        before: null,
         after: expect.objectContaining({
           base_rate_amount: 70000,
           hourly_overage_amount: 3000,
           max_overage_amount: 70000,
           rental_duration_ms: 86400000,
-        }),
+        }) as unknown,
       }),
     );
   });
@@ -963,8 +1046,7 @@ describe('AdminService revenue reporting', () => {
   const withQueryBuilder = (raw: unknown) => {
     const harness = buildHarness();
     const qb = buildQueryBuilder(raw);
-    const ledgerEntries = (harness.service as any).ledgerEntries;
-    ledgerEntries.createQueryBuilder.mockReturnValue(qb);
+    harness.ledgerEntriesQuery.mockReturnValue(qb);
     return { harness, qb };
   };
 
@@ -1041,9 +1123,8 @@ describe('AdminService.updateNickname', () => {
     const result = await harness.service.updateNickname(ADMIN_ID, userId, newNickname);
 
     expect(harness.getById).toHaveBeenCalledWith(userId);
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(harness.usersRepository.save).toHaveBeenCalled();
-    const saveCall = (harness.usersRepository.save as jest.Mock).mock.calls[0][0];
+    expect(harness.usersSave).toHaveBeenCalled();
+    const saveCall = callArg<User>(harness.usersSave, 0, 0);
     expect(saveCall).toMatchObject({
       id: userId,
       nickname: newNickname,
@@ -1067,9 +1148,8 @@ describe('AdminService.updateNickname', () => {
 
     const result = await harness.service.updateNickname(ADMIN_ID, userId, null);
 
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(harness.usersRepository.save).toHaveBeenCalled();
-    const saveCall = (harness.usersRepository.save as jest.Mock).mock.calls[0][0];
+    expect(harness.usersSave).toHaveBeenCalled();
+    const saveCall = callArg<User>(harness.usersSave, 0, 0);
     expect(saveCall).toMatchObject({
       id: userId,
       nickname: null,
@@ -1077,5 +1157,4 @@ describe('AdminService.updateNickname', () => {
     expect(result).toEqual({ nickname: null });
   });
 });
-
 
