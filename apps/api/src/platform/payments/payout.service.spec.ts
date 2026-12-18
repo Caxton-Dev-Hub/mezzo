@@ -1,5 +1,6 @@
-import { DataSource, EntityManager, Repository } from 'typeorm';
-import { PayoutService } from './payout.service';
+import { DataSource, EntityManager, LessThan, QueryFailedError, Repository } from 'typeorm';
+import { PAYOUT_SETTLEMENT_GRACE_MS, PayoutService } from './payout.service';
+import { TransferRejectedError } from './errors/transfer-rejected.error';
 import { PayoutStatus } from './entities/payout-status.enum';
 import { Payout } from '../database/entities/payout.entity';
 import { PayoutAccount } from '../database/entities/payout-account.entity';
@@ -83,9 +84,13 @@ interface Harness {
   payoutAccountsCreate: jest.Mock;
   managerSave: jest.Mock;
   getBalance: jest.Mock;
+  getBalanceForUpdate: jest.Mock;
   postTransaction: jest.Mock;
+  transaction: jest.Mock;
+  manager: EntityManager;
   requireTier: jest.Mock;
   initiateTransfer: jest.Mock;
+  getTransferStatus: jest.Mock;
   resolveAccount: jest.Mock;
   listBanks: jest.Mock;
 }
@@ -130,9 +135,10 @@ function buildHarness(
     save: managerSave,
     create: (_entity: unknown, row: Record<string, unknown>) => row,
   } as unknown as EntityManager;
-  const dataSource = {
-    transaction: jest.fn().mockImplementation((cb: (m: EntityManager) => Promise<unknown>) => cb(manager)),
-  } as unknown as DataSource;
+  const transaction = jest
+    .fn()
+    .mockImplementation((cb: (m: EntityManager) => Promise<unknown>) => cb(manager));
+  const dataSource = { transaction } as unknown as DataSource;
 
   const walletBalance = options.balance ?? Money.of(100_000, 'NGN');
   const getBalance = jest.fn().mockResolvedValue(walletBalance);
@@ -146,9 +152,16 @@ function buildHarness(
       ),
     );
   const postTransaction = jest.fn().mockResolvedValue(undefined);
+  const getBalanceForUpdate = jest
+    .fn()
+    .mockImplementation(
+      (ref: string, currency: Currency) =>
+        getBalanceOrZero(ref, currency) as Promise<{ amount: number; currency: Currency }>,
+    );
   const ledgerService = {
     getBalance,
     getBalanceOrZero,
+    getBalanceForUpdate,
     postTransaction,
   } as unknown as LedgerService;
 
@@ -156,6 +169,7 @@ function buildHarness(
   const kycService = { requireTier } as unknown as KycService;
 
   const initiateTransfer = jest.fn().mockResolvedValue(undefined);
+  const getTransferStatus = jest.fn().mockResolvedValue('pending');
   const resolveAccount = jest.fn().mockResolvedValue({
     accountName: options.resolvedAccountName ?? savedPayoutAccount?.accountName ?? 'Jane Doe',
   });
@@ -163,6 +177,7 @@ function buildHarness(
   const paymentProvider = {
     name: 'paystack',
     initiateTransfer,
+    getTransferStatus,
     initializeTransaction: jest.fn(),
     resolveAccount,
     listBanks,
@@ -187,9 +202,13 @@ function buildHarness(
     payoutAccountsCreate,
     managerSave,
     getBalance,
+    getBalanceForUpdate,
     postTransaction,
+    transaction,
+    manager,
     requireTier,
     initiateTransfer,
+    getTransferStatus,
     resolveAccount,
     listBanks,
   };
@@ -336,6 +355,103 @@ describe('PayoutService.requestPayout', () => {
     expect(callArg(harness.postTransaction, 0, 1)).toEqual(
       expect.objectContaining({ idempotencyKey: `payout:${PAYOUT_ID}` }),
     );
+  });
+
+  it('reads the balance under a lock on the seller wallet inside the debit transaction', async () => {
+    const harness = buildHarness();
+
+    await harness.service.requestPayout(SELLER_ID, dto);
+
+    expect(harness.getBalanceForUpdate).toHaveBeenCalledWith(
+      userWalletRef(SELLER_ID, 'NGN'),
+      'NGN',
+      harness.manager,
+    );
+    expect(callArg(harness.postTransaction, 0, 2)).toBe(harness.manager);
+  });
+
+  it('debits the wallet before any money is sent to the bank', async () => {
+    const harness = buildHarness();
+
+    await harness.service.requestPayout(SELLER_ID, dto);
+
+    const [debitOrder] = harness.postTransaction.mock.invocationCallOrder;
+    const [transferOrder] = harness.initiateTransfer.mock.invocationCallOrder;
+    expect(debitOrder).toBeLessThan(transferOrder);
+  });
+
+  it('sends nothing to the bank when the locked balance is insufficient', async () => {
+    const harness = buildHarness({ balance: Money.of(10_000, 'NGN') });
+
+    await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toBeInstanceOf(
+      InsufficientWalletBalanceError,
+    );
+    expect(harness.managerSave).not.toHaveBeenCalled();
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
+  });
+
+  it('returns the money to the wallet and marks the payout failed when the transfer is rejected', async () => {
+    const harness = buildHarness();
+    const rejection = new TransferRejectedError();
+    harness.initiateTransfer.mockRejectedValue(rejection);
+
+    await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toBe(rejection);
+
+    expect(harness.postTransaction).toHaveBeenCalledTimes(2);
+    expect(callArg<PostingLine[]>(harness.postTransaction, 1, 0)).toEqual([
+      expect.objectContaining({
+        accountRef: providerClearingRef('paystack', 'NGN'),
+        direction: EntryDirection.DEBIT,
+      }),
+      expect.objectContaining({
+        accountRef: userWalletRef(SELLER_ID, 'NGN'),
+        direction: EntryDirection.CREDIT,
+      }),
+    ]);
+    expect(callArg(harness.postTransaction, 1, 1)).toEqual(
+      expect.objectContaining({ idempotencyKey: `payout-reversal:${PAYOUT_ID}` }),
+    );
+    expect(harness.managerSave).toHaveBeenLastCalledWith(
+      Payout,
+      expect.objectContaining({ id: PAYOUT_ID, status: PayoutStatus.FAILED }),
+    );
+  });
+
+  it('keeps the payout pending and the money held when the transfer outcome is unknown', async () => {
+    const harness = buildHarness();
+    harness.initiateTransfer.mockRejectedValue(new Error('socket hang up'));
+
+    const response = await harness.service.requestPayout(SELLER_ID, dto);
+
+    expect(response.status).toBe(PayoutStatus.PENDING);
+    expect(harness.postTransaction).toHaveBeenCalledTimes(1);
+    expect(harness.getTransferStatus).not.toHaveBeenCalled();
+  });
+
+  it('scopes the idempotency lookup to the requesting seller', async () => {
+    const harness = buildHarness();
+
+    await harness.service.requestPayout(SELLER_ID, dto);
+
+    expect(harness.payoutsFindOne).toHaveBeenCalledWith({
+      where: { sellerId: SELLER_ID, idempotencyKey: 'key-1' },
+    });
+  });
+
+  it('replays the winning payout when a concurrent request with the same key commits first', async () => {
+    const harness = buildHarness();
+    const winner = buildPayout();
+    const uniqueViolation = Object.assign(new QueryFailedError('INSERT', [], new Error('dup')), {
+      code: '23505',
+    });
+    harness.transaction.mockRejectedValueOnce(uniqueViolation);
+    harness.payoutsFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+
+    const response = await harness.service.requestPayout(SELLER_ID, dto);
+
+    expect(response.id).toBe(PAYOUT_ID);
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
   });
 
   it('stores the payout as pending with the caller idempotency key', async () => {
@@ -590,5 +706,80 @@ describe('PayoutService.retryPayout', () => {
     const harness = buildHarness({ existing: null });
 
     await expect(harness.service.retryPayout(PAYOUT_ID)).rejects.toThrow(PayoutNotFailedError);
+  });
+});
+
+describe('PayoutService.settleStalePendingPayouts', () => {
+  const now = new Date('2026-12-18T12:00:00.000Z');
+
+  it('only looks at pending payouts older than the grace period', async () => {
+    const harness = buildHarness();
+
+    await harness.service.settleStalePendingPayouts(now);
+
+    expect(harness.payoutsFind).toHaveBeenCalledWith({
+      where: {
+        status: PayoutStatus.PENDING,
+        createdAt: LessThan(new Date(now.getTime() - PAYOUT_SETTLEMENT_GRACE_MS)),
+      },
+      order: { createdAt: 'ASC' },
+    });
+  });
+
+  it('confirms a payout the provider reports as sent without moving money', async () => {
+    const payout = buildPayout();
+    const harness = buildHarness({ payouts: [payout] });
+    harness.getTransferStatus.mockResolvedValue('success');
+
+    await harness.service.settleStalePendingPayouts(now);
+
+    expect(harness.getTransferStatus).toHaveBeenCalledWith('ref-1');
+    expect(harness.payoutsSave).toHaveBeenCalledWith(
+      expect.objectContaining({ status: PayoutStatus.CONFIRMED }),
+    );
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['failed', 'not_found'])(
+    'returns the money to the wallet when the provider reports the transfer as %s',
+    async (status) => {
+      const harness = buildHarness({ payouts: [buildPayout()] });
+      harness.getTransferStatus.mockResolvedValue(status);
+
+      await harness.service.settleStalePendingPayouts(now);
+
+      expect(callArg(harness.postTransaction, 0, 1)).toEqual(
+        expect.objectContaining({ idempotencyKey: `payout-reversal:${PAYOUT_ID}` }),
+      );
+      expect(harness.managerSave).toHaveBeenCalledWith(
+        Payout,
+        expect.objectContaining({ status: PayoutStatus.FAILED }),
+      );
+    },
+  );
+
+  it('leaves a payout the provider is still processing untouched', async () => {
+    const harness = buildHarness({ payouts: [buildPayout()] });
+    harness.getTransferStatus.mockResolvedValue('pending');
+
+    await harness.service.settleStalePendingPayouts(now);
+
+    expect(harness.payoutsSave).not.toHaveBeenCalled();
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps settling the rest when one lookup fails', async () => {
+    const harness = buildHarness({
+      payouts: [buildPayout(), buildPayout({ id: 'payout-2', providerReference: 'ref-2' })],
+    });
+    harness.getTransferStatus
+      .mockRejectedValueOnce(new Error('provider down'))
+      .mockResolvedValueOnce('success');
+
+    await harness.service.settleStalePendingPayouts(now);
+
+    expect(harness.payoutsSave).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'payout-2', status: PayoutStatus.CONFIRMED }),
+    );
   });
 });

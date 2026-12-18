@@ -7,6 +7,7 @@ import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { fetch as mockedFetch, ProxyAgent } from 'undici';
 import { FlutterwaveHttpProvider } from './flutterwave-http.provider';
+import { TransferRejectedError } from '../errors/transfer-rejected.error';
 import { callArg, callArgs } from '../../../../test/support/mock-calls';
 
 const BASE_URL = 'https://api.flutterwave.test/v3';
@@ -138,15 +139,20 @@ describe('FlutterwaveHttpProvider.initiateTransfer', () => {
     );
   });
 
-  it('treats a 200 response carrying an error status as a failed transfer', async () => {
+  it('treats a 200 response carrying an error status as a rejected transfer', async () => {
     const provider = buildProvider();
     fetchMock.mockResolvedValue(
       okResponse({ status: 'error', message: 'Insufficient balance', data: null }),
     );
 
-    await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
+    await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(TransferRejectedError);
+  });
+
+  it('reports a 4xx answer as a definite rejection', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(errorResponse(400));
+
+    await expect(provider.initiateTransfer(input)).rejects.toBeInstanceOf(TransferRejectedError);
   });
 
   it('does not leak the upstream error detail to the caller', async () => {
@@ -159,7 +165,7 @@ describe('FlutterwaveHttpProvider.initiateTransfer', () => {
       .initiateTransfer(input)
       .catch((caught: Error) => caught)) as Error;
 
-    expect(error.message).toBe('Flutterwave transfer initiation failed');
+    expect(error).toBeInstanceOf(TransferRejectedError);
     expect(error.message).not.toContain('Insufficient balance');
   });
 });
@@ -273,5 +279,48 @@ describe('FlutterwaveHttpProvider.getBalance', () => {
     fetchMock.mockResolvedValue(errorResponse());
 
     await expect(provider.getBalance('NGN')).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+});
+
+describe('FlutterwaveHttpProvider.getTransferStatus', () => {
+  it('looks the transfer up by its reference', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(
+      okResponse({ status: 'success', data: [{ reference: 'payout-ref', status: 'SUCCESSFUL' }] }),
+    );
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('success');
+    expect(callArgs(fetchMock)[0][0]).toBe(`${BASE_URL}/transfers?reference=payout-ref`);
+  });
+
+  it('reports not found when no transfer carries the reference', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(
+      okResponse({ status: 'success', data: [{ reference: 'other-ref', status: 'SUCCESSFUL' }] }),
+    );
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe('not_found');
+  });
+
+  it.each([
+    ['FAILED', 'failed'],
+    ['NEW', 'pending'],
+    ['PENDING', 'pending'],
+  ])('maps %s to %s', async (providerStatus, expected) => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(
+      okResponse({ status: 'success', data: [{ reference: 'payout-ref', status: providerStatus }] }),
+    );
+
+    await expect(provider.getTransferStatus('payout-ref')).resolves.toBe(expected);
+  });
+
+  it('throws rather than guessing when the lookup itself fails', async () => {
+    const provider = buildProvider();
+    fetchMock.mockResolvedValue(errorResponse(502));
+
+    await expect(provider.getTransferStatus('payout-ref')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

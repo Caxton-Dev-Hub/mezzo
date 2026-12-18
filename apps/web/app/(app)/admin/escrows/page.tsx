@@ -16,6 +16,7 @@ import { ESCROW_STATE_LABELS } from '../../../../lib/escrow-state-labels';
 import { formatDateTime } from '../../../../lib/format-date';
 import { formatMoney } from '../../../../lib/money';
 import { Label } from '../../../../components/ui/label';
+import { EscrowStateBadge } from '../../../../components/escrow/escrow-state-badge';
 import { Select } from '../../../../components/ui/select';
 import { Textarea } from '../../../../components/ui/textarea';
 import { ConfirmModal } from '../../../../components/ui/confirm-modal';
@@ -143,9 +144,7 @@ export default function AdminEscrowsPage() {
                     <p className="truncate text-sm text-vellum">
                       {escrow.itemDescription ?? 'Terms not set'}
                     </p>
-                    <p className="mt-1 font-mono text-[12px] uppercase tracking-wide text-mute">
-                      {ESCROW_STATE_LABELS[escrow.state]}
-                    </p>
+                    <EscrowStateBadge state={escrow.state} className="mt-1.5" />
                   </div>
                   {escrow.price ? (
                     <p className="shrink-0 font-mono text-sm tabular text-vellum">

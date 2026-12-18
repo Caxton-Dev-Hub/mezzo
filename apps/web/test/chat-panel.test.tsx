@@ -56,6 +56,7 @@ vi.mock("../lib/chat-client", () => ({
 function makeEscrow(state: EscrowState = "FUNDED"): EscrowDetailResponse {
   return {
     id: "escrow-1",
+    code: "ESC-000001",
     state,
     version: 1,
     terms: {

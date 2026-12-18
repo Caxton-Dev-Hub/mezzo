@@ -19,6 +19,7 @@ const DRAFT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function makeDraft(overrides: Partial<EscrowDetailResponse> = {}): EscrowDetailResponse {
   return {
     id: DRAFT_ID,
+    code: 'ESC-000001',
     state: 'DRAFT',
     version: 0,
     terms: {

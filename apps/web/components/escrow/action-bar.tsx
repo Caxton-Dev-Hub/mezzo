@@ -47,8 +47,9 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
   const iHaveAcceptedTerms = myParty?.termsAcceptedAt != null;
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ['escrow', escrow.id] });
-    queryClient.invalidateQueries({ queryKey: ['escrow-events', escrow.id] });
+    void queryClient.invalidateQueries({ queryKey: ['escrow', escrow.id] });
+    void queryClient.invalidateQueries({ queryKey: ['escrow-events', escrow.id] });
+    void queryClient.invalidateQueries({ queryKey: ['escrows'] });
   };
 
   const acceptTermsMutation = useMutation({

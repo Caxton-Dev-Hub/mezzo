@@ -279,6 +279,24 @@ describe('Payout (e2e)', () => {
     expect((response.body as ErrorBody).code).toBe('INSUFFICIENT_WALLET_BALANCE');
   });
 
+  it('lets only one of two concurrent payouts through when the balance covers just one', async () => {
+    const { seller } = await createSellerWithWalletBalance(50_000);
+    const send = () =>
+      request(server)
+        .post('/payouts')
+        .set(auth(seller.accessToken))
+        .send({ amount: { amount: 40_000, currency: 'NGN' }, idempotencyKey: randomUUID() });
+
+    const responses = await Promise.all([send(), send()]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(await payouts.count({ where: { sellerId: seller.userId } })).toBe(1);
+    expect(await ledger.getBalance(userWalletRef(seller.userId, 'NGN'))).toEqual({
+      amount: 10_000,
+      currency: 'NGN',
+    });
+  });
+
   it('blocks a payout for a seller below the required KYC tier', async () => {
     const seller = await registerAndLogin();
 

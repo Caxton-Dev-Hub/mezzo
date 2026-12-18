@@ -17,12 +17,12 @@ function debt(id: string, amount: number): OutstandingBalance {
 function buildHarness(debts: OutstandingBalance[], walletBalances: number[]) {
   const register = jest.fn();
   const registry = { register } as unknown as PaymentPurposeRegistry;
-  const getBalanceOrZero = jest.fn();
+  const getBalanceForUpdate = jest.fn();
   for (const amount of walletBalances) {
-    getBalanceOrZero.mockResolvedValueOnce({ amount, currency: 'NGN' });
+    getBalanceForUpdate.mockResolvedValueOnce({ amount, currency: 'NGN' });
   }
   const postTransaction = jest.fn().mockResolvedValue({ id: 'posting-1' });
-  const ledgerService = { getBalanceOrZero, postTransaction } as unknown as LedgerService;
+  const ledgerService = { getBalanceForUpdate, postTransaction } as unknown as LedgerService;
   const find = jest.fn().mockResolvedValue(debts);
   const save = jest.fn().mockResolvedValue(undefined);
   const manager = { find, save } as unknown as EntityManager;
@@ -30,7 +30,7 @@ function buildHarness(debts: OutstandingBalance[], walletBalances: number[]) {
   return {
     handler: new OutstandingBalanceHandler(registry, ledgerService),
     register,
-    getBalanceOrZero,
+    getBalanceForUpdate,
     postTransaction,
     find,
     save,
@@ -61,7 +61,7 @@ describe('OutstandingBalanceHandler', () => {
       OutstandingBalance,
       expect.objectContaining({ order: { createdAt: 'ASC' } }),
     );
-    expect(harness.getBalanceOrZero).toHaveBeenCalledWith(userWalletRef(USER_ID, 'NGN'), 'NGN', harness.manager);
+    expect(harness.getBalanceForUpdate).toHaveBeenCalledWith(userWalletRef(USER_ID, 'NGN'), 'NGN', harness.manager);
     expect(harness.postTransaction).toHaveBeenNthCalledWith(
       1,
       [

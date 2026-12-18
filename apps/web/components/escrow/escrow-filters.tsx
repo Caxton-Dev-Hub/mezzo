@@ -69,31 +69,33 @@ export function EscrowFilters({
           aria-label="Search escrows"
         />
       </div>
-      <Select
-        value={state}
-        onChange={(event) => onStateChange(event.target.value as EscrowState | 'ALL')}
-        aria-label="Filter by status"
-        className="sm:w-52"
-      >
-        <option value="ALL">All statuses</option>
-        {(Object.keys(ESCROW_STATE_LABELS) as EscrowState[]).map((value) => (
-          <option key={value} value={value}>
-            {ESCROW_STATE_LABELS[value]}
-          </option>
-        ))}
-      </Select>
-      <Select
-        value={sort}
-        onChange={(event) => onSortChange(event.target.value as EscrowSortOption)}
-        aria-label="Sort escrows"
-        className="sm:w-52"
-      >
-        {(Object.keys(SORT_LABELS) as EscrowSortOption[]).map((value) => (
-          <option key={value} value={value}>
-            {SORT_LABELS[value]}
-          </option>
-        ))}
-      </Select>
+      <div className="grid grid-cols-2 gap-3 sm:flex">
+        <Select
+          value={state}
+          onChange={(event) => onStateChange(event.target.value as EscrowState | 'ALL')}
+          aria-label="Filter by status"
+          className="sm:w-48"
+        >
+          <option value="ALL">All statuses</option>
+          {(Object.keys(ESCROW_STATE_LABELS) as EscrowState[]).map((value) => (
+            <option key={value} value={value}>
+              {ESCROW_STATE_LABELS[value]}
+            </option>
+          ))}
+        </Select>
+        <Select
+          value={sort}
+          onChange={(event) => onSortChange(event.target.value as EscrowSortOption)}
+          aria-label="Sort escrows"
+          className="sm:w-48"
+        >
+          {(Object.keys(SORT_LABELS) as EscrowSortOption[]).map((value) => (
+            <option key={value} value={value}>
+              {SORT_LABELS[value]}
+            </option>
+          ))}
+        </Select>
+      </div>
     </div>
   );
 }

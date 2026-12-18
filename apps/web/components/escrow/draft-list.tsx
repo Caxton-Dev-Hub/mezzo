@@ -42,11 +42,11 @@ export function DraftList({ drafts }: { drafts: EscrowDetailResponse[] }) {
   return (
     <section>
       <h2 className="mb-3 text-sm font-medium text-vellum">Drafts</h2>
-      <ul className="divide-y divide-line-soft rounded-xl border border-dashed border-line bg-surface">
+      <ul className="divide-y divide-line-soft overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface/70">
         {drafts.map((draft) => (
-          <li key={draft.id} className="flex items-center gap-3 px-4 py-3.5">
+          <li key={draft.id} className="flex items-center gap-3 px-4 py-4 sm:px-5">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-vellum">
+              <p className="truncate text-sm font-medium text-vellum">
                 {draft.terms?.itemDescription ?? 'Untitled escrow'}
               </p>
               <p className="mt-0.5 text-[13px] text-mute">
@@ -63,7 +63,7 @@ export function DraftList({ drafts }: { drafts: EscrowDetailResponse[] }) {
               type="button"
               aria-label={`Delete draft ${draft.terms?.itemDescription ?? draft.id}`}
               onClick={() => setPendingDelete(draft)}
-              className="shrink-0 text-mute hover:text-danger"
+              className="shrink-0 rounded-full p-2 text-mute transition-colors hover:bg-danger/8 hover:text-danger"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -90,7 +90,10 @@ export function DraftList({ drafts }: { drafts: EscrowDetailResponse[] }) {
             deleteMutation.mutate(pendingDelete.id);
           }
         }}
-        onClose={() => setPendingDelete(null)}
+        onClose={() => {
+          setPendingDelete(null);
+          deleteMutation.reset();
+        }}
       />
     </section>
   );

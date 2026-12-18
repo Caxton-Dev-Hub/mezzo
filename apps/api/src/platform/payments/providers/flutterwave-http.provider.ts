@@ -11,12 +11,15 @@ import {
   ProviderBalance,
   ProviderTransaction,
   ProviderTransactionStatus,
+  ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
   TransactionWindow,
 } from './payment-provider.interface';
 import { Currency } from '../../common/money/currency';
 import { majorToMinorUnits, minorToMajorUnits } from '../../common/money/minor-units';
+import { TransferRejectedError } from '../errors/transfer-rejected.error';
+import { isDefinitiveRefusal } from './transfer-refusal';
 
 interface FlutterwavePaymentResponse {
   status: string;
@@ -27,6 +30,11 @@ interface FlutterwaveTransferResponse {
   status: string;
   message: string;
   data: { id: number | string; reference: string } | null;
+}
+
+interface FlutterwaveListTransfersResponse {
+  status: string;
+  data: Array<{ reference: string; status: string }>;
 }
 
 interface FlutterwaveListTransactionsResponse {
@@ -147,16 +155,40 @@ export class FlutterwaveHttpProvider implements PaymentProvider {
     });
 
     if (!response.ok) {
-      throw await this.failure(response, 'Flutterwave transfer initiation failed');
+      const failure = await this.failure(response, 'Flutterwave transfer initiation failed');
+      throw isDefinitiveRefusal(response.status) ? new TransferRejectedError() : failure;
     }
 
     const body = (await response.json()) as FlutterwaveTransferResponse;
     if (body.status !== 'success' || !body.data) {
       this.logger.error(`Flutterwave transfer initiation failed: ${body.message}`);
-      throw new ServiceUnavailableException('Flutterwave transfer initiation failed');
+      throw new TransferRejectedError();
     }
 
     return { transferCode: String(body.data.id), reference: body.data.reference };
+  }
+
+  async getTransferStatus(reference: string): Promise<ProviderTransferStatus> {
+    const params = new URLSearchParams({ reference });
+    const response = await this.request(`${this.baseUrl()}/transfers?${params.toString()}`, {
+      method: 'GET',
+      headers: this.headers(),
+    });
+
+    if (!response.ok) {
+      throw await this.failure(response, 'Flutterwave transfer lookup failed');
+    }
+
+    const body = (await response.json()) as FlutterwaveListTransfersResponse;
+    const transfer = body.data.find((candidate) => candidate.reference === reference);
+    if (!transfer) {
+      return 'not_found';
+    }
+    const status = transfer.status.toUpperCase();
+    if (status === 'SUCCESSFUL') {
+      return 'success';
+    }
+    return status === 'FAILED' ? 'failed' : 'pending';
   }
 
   async listBanks(): Promise<Bank[]> {

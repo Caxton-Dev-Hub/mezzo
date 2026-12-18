@@ -232,13 +232,45 @@ a Paystack transfer.
   `transfer.failed` (or `.reversed`) posts the exact reverse (`DR clearing
   -> CR wallet`) as a compensating entry and marks the payout `FAILED` —
   never an in-place edit, per the ledger's own append-only rule.
+- **The balance check and the debit share one lock, and both precede the
+  transfer.** The debit alone cannot stop two requests spending the same
+  money: the ledger has no non-negative constraint, so two requests that
+  each read the balance before either posts would both pass. The balance is
+  therefore read through `LedgerService.getBalanceForUpdate()`, which takes
+  a row lock on the seller's wallet account inside the transaction that
+  creates the `Payout` and posts the debit; a second request waits for the
+  first to commit and then sees the reduced balance. The provider is only
+  called after that transaction commits, so money never leaves without a
+  `Payout` row and a debit behind it.
+- **A refused transfer and an unknown outcome are handled differently.**
+  Reversing a transfer that actually went through would pay the seller
+  twice, so the providers only throw `TransferRejectedError` when the
+  gateway answered with a definite refusal: a 4xx other than 408 or 429, a
+  200 carrying an error status, or Paystack parking the transfer for OTP
+  confirmation, which nothing here completes. That payout is reversed at
+  once. Anything else (a network error, a timeout, a 5xx) leaves the payout
+  `PENDING` with the money still held in provider clearing, and the seller
+  sees it as pending. It is not looked up straight away, because a request
+  that timed out can still reach the gateway a moment later and an early
+  "not found" would be wrong.
+- **Stale pending payouts are settled by asking the provider.** Every 15
+  minutes the `payout-settlement` queue runs `settleStalePendingPayouts()`,
+  which looks up each payout still `PENDING` after 30 minutes by its
+  reference (`getTransferStatus()`). Sent means `CONFIRMED`; failed, or a
+  reference the gateway has never seen, means the same reversal as a
+  `transfer.failed` webhook; still processing means wait for the next run.
+  This also settles payouts whose webhook never arrived. A lookup that
+  fails changes nothing, so a gateway outage only delays settlement.
 - **Idempotency is the caller's `idempotencyKey`, not a generated one.**
   Unlike funding (where the API generates the Paystack reference),
   `requestPayout()` takes a client-supplied `idempotencyKey` and looks up
   an existing `Payout` by it before ever calling Paystack again — a
   network retry on the *client* side (button double-click, a timed-out
   request that actually succeeded) replays the same key and gets back the
-  original payout instead of a second transfer.
+  original payout instead of a second transfer. The lookup is scoped to
+  the requesting seller, so a key can never return another seller's
+  payout, and two requests racing on one key resolve to the payout that
+  committed first instead of failing on the unique index.
 - **Same webhook endpoint as funding.** Both gateways post `charge.*` and
   `transfer.*` events to one configured URL in real life, so a provider's
   webhook endpoint stays the single entry point for both;

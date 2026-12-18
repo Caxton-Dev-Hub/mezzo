@@ -11,6 +11,7 @@ const buttonVariants = cva(
         secondary:
           'border border-line bg-surface text-vellum shadow-hairline hover:border-line-strong hover:shadow-card',
         ghost: 'text-fog hover:bg-surface-2 hover:text-vellum',
+        destructive: 'bg-danger text-white shadow-hairline hover:bg-danger-deep hover:shadow-lift',
       },
       size: {
         default: 'h-11 px-6',
@@ -27,8 +28,7 @@ const buttonVariants = cva(
 export { buttonVariants };
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   loading?: boolean;
 }
 
@@ -38,11 +38,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(buttonVariants({ variant, size }), className)}
-        disabled={disabled ?? loading}
+        disabled={disabled || loading}
         aria-busy={loading}
         {...props}
       >
-        {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
+        {loading ? (
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+        ) : null}
         {children}
       </button>
     );

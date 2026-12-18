@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
+import { BullModule, InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PaymentIntent } from '../database/entities/payment-intent.entity';
@@ -17,6 +19,12 @@ import { PaymentsReconciliationService } from './payments-reconciliation.service
 import { ProviderFloatService } from './provider-float.service';
 import { PayoutController } from './payout.controller';
 import { PayoutService } from './payout.service';
+import { PayoutSettlementProcessor } from './payout-settlement.processor';
+import {
+  PAYOUT_SETTLEMENT_JOB,
+  PAYOUT_SETTLEMENT_QUEUE,
+  PAYOUT_SETTLEMENT_SCHEDULE,
+} from './payout-settlement-queue.constants';
 import { WalletController } from './wallet.controller';
 import { WalletService } from './wallet.service';
 import { WebhookSignatureService } from './webhook-signature.service';
@@ -34,6 +42,7 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
       Payout,
       PayoutAccount,
     ]),
+    BullModule.registerQueue({ name: PAYOUT_SETTLEMENT_QUEUE }),
     EscrowModule,
     LedgerModule,
     KycModule,
@@ -47,6 +56,7 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
     PaymentsReconciliationService,
     ProviderFloatService,
     PayoutService,
+    PayoutSettlementProcessor,
     WalletService,
     WebhookSignatureService,
     PaymentPurposeRegistry,
@@ -83,4 +93,17 @@ import { FlutterwaveHttpProvider } from './providers/flutterwave-http.provider';
     FakePaystackProvider,
   ],
 })
-export class PaymentsModule {}
+export class PaymentsModule implements OnModuleInit {
+  constructor(
+    @InjectQueue(PAYOUT_SETTLEMENT_QUEUE)
+    private readonly payoutSettlementQueue: Queue,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.payoutSettlementQueue.add(
+      PAYOUT_SETTLEMENT_JOB,
+      {},
+      { repeat: { pattern: PAYOUT_SETTLEMENT_SCHEDULE }, jobId: PAYOUT_SETTLEMENT_JOB },
+    );
+  }
+}

@@ -3,7 +3,12 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createEscrowSchema, currencySchema, escrowRoleSchema, type CreateEscrowDto } from '@mezzo/shared-types';
+import {
+  createEscrowSchema,
+  currencySchema,
+  escrowRoleSchema,
+  type CreateEscrowDto,
+} from '@mezzo/shared-types';
 import { useMutation } from '@tanstack/react-query';
 import { createEscrow, updateEscrowTerms } from '../../../lib/escrow-client';
 import { formatMoney, majorToMinorUnits, minorToMajorUnitsString } from '../../../lib/money';
@@ -13,6 +18,8 @@ import { useAuthStore } from '../../../lib/auth-store';
 import { ApiError } from '../../../lib/api-error';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
+import { Select } from '../../ui/select';
+import { Textarea } from '../../ui/textarea';
 import { Label } from '../../ui/label';
 import { FieldError } from '../../ui/field-error';
 
@@ -134,11 +141,10 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
 
       <div>
         <Label htmlFor="itemDescription">Item description</Label>
-        <textarea
+        <Textarea
           id="itemDescription"
           rows={3}
           aria-invalid={Boolean(errors.itemDescription)}
-          className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm text-vellum placeholder:text-mute focus:border-fog focus:outline-none focus:ring-2 focus:ring-mint/40 aria-[invalid=true]:border-danger"
           placeholder="e.g. iPhone 14 Pro, 256GB, unlocked, mint condition"
           {...register('itemDescription')}
         />
@@ -159,14 +165,10 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
         </div>
         <div>
           <Label htmlFor="currency">Currency</Label>
-          <select
-            id="currency"
-            className="h-11 rounded-lg border border-line bg-surface px-3 text-sm text-vellum focus:border-fog focus:outline-none focus:ring-2 focus:ring-mint/40"
-            {...register('currency')}
-          >
+          <Select id="currency" className="w-28" {...register('currency')}>
             <option value="NGN">NGN</option>
             <option value="USD">USD</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -219,10 +221,9 @@ export function StepDetails({ onAdvance }: { onAdvance: () => void }) {
 
       <div>
         <Label htmlFor="agreementText">Written agreement (optional)</Label>
-        <textarea
+        <Textarea
           id="agreementText"
           rows={4}
-          className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm text-vellum placeholder:text-mute focus:border-fog focus:outline-none focus:ring-2 focus:ring-mint/40"
           placeholder="Paste or write out any additional terms both parties should agree to"
           {...register('agreementText')}
         />

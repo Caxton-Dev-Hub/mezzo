@@ -31,6 +31,7 @@ function makeEscrow(
 ): EscrowDetailResponse {
   return {
     id,
+    code: 'ESC-000001',
     state: 'PENDING_COUNTERPARTY',
     version: 1,
     terms: makeTerms(`Item ${id}`),

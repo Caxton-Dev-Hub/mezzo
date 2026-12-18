@@ -624,6 +624,47 @@ describe('Escrow (e2e)', () => {
       );
     });
 
+    it('makes the other party accept again when terms change after they accepted', async () => {
+      const buyer = await registerAndLogin();
+      const seller = await registerAndLogin();
+      const draft = await createDraft(buyer.accessToken);
+      const inviteResponse = await request(server)
+        .post(`/escrows/${draft.id}/invite`)
+        .set(auth(buyer.accessToken));
+      const invite = inviteResponse.body as InviteBody;
+      await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
+      await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
+
+      await request(server)
+        .patch(`/escrows/${draft.id}/terms`)
+        .set(auth(seller.accessToken))
+        .send({ ...validTerms, price: { amount: validTerms.price.amount * 3, currency: 'NGN' } })
+        .expect(200);
+      const afterSellerAccepts = await request(server)
+        .post(`/escrows/${draft.id}/accept-terms`)
+        .set(auth(seller.accessToken));
+
+      expect((afterSellerAccepts.body as EscrowDetailBody).state).toBe(
+        EscrowState.PENDING_COUNTERPARTY,
+      );
+
+      const afterBuyerReaccepts = await request(server)
+        .post(`/escrows/${draft.id}/accept-terms`)
+        .set(auth(buyer.accessToken));
+      expect((afterBuyerReaccepts.body as EscrowDetailBody).state).toBe(EscrowState.AGREED);
+    });
+
+    it('refuses to accept terms on an escrow that is already agreed', async () => {
+      const { escrowId, buyer } = await createAgreedEscrow();
+
+      const response = await request(server)
+        .post(`/escrows/${escrowId}/accept-terms`)
+        .set(auth(buyer.accessToken));
+
+      expect(response.status).toBe(409);
+      expect((response.body as ErrorBody).code).toBe('ILLEGAL_ESCROW_TRANSITION');
+    });
+
     it('rejects editing terms once AGREED', async () => {
       const { escrowId, buyer } = await createAgreedEscrow();
 

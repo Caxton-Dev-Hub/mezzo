@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -49,6 +50,7 @@ export function RequestPayoutModal({
   onClose,
 }: RequestPayoutModalProps) {
   const queryClient = useQueryClient();
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const {
     register,
@@ -68,16 +70,23 @@ export function RequestPayoutModal({
         throw new Error('Invalid amount');
       }
 
+      idempotencyKeyRef.current ??= crypto.randomUUID();
       return requestPayout({
         amount: { amount, currency: available.currency },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idempotencyKeyRef.current,
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payouts'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-balances'] });
+      idempotencyKeyRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: ['payouts'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-balances'] });
       reset();
       onClose();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError) {
+        idempotencyKeyRef.current = null;
+      }
     },
   });
 

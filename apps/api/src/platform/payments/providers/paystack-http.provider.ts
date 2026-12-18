@@ -11,11 +11,14 @@ import {
   ProviderBalance,
   ProviderTransaction,
   ProviderTransactionStatus,
+  ProviderTransferStatus,
   ResolveAccountInput,
   ResolveAccountResult,
   TransactionWindow,
 } from './payment-provider.interface';
 import { Currency } from '../../common/money/currency';
+import { TransferRejectedError } from '../errors/transfer-rejected.error';
+import { isDefinitiveRefusal } from './transfer-refusal';
 
 interface PaystackInitializeResponse {
   status: boolean;
@@ -31,6 +34,20 @@ interface PaystackTransferResponse {
   status: boolean;
   data: { transfer_code: string; reference: string; status: string };
 }
+
+interface PaystackVerifyTransferResponse {
+  status: boolean;
+  data: { status: string };
+}
+
+const PAYSTACK_FAILED_TRANSFER_STATUSES = new Set([
+  'failed',
+  'reversed',
+  'abandoned',
+  'blocked',
+  'rejected',
+  'otp',
+]);
 
 interface PaystackBanksResponse {
   status: boolean;
@@ -141,7 +158,10 @@ export class PaystackHttpProvider implements PaymentProvider {
     });
 
     if (!recipientResponse.ok) {
-      throw await this.failure(recipientResponse, 'Paystack transfer recipient creation failed');
+      throw await this.transferFailure(
+        recipientResponse,
+        'Paystack transfer recipient creation failed',
+      );
     }
 
     const recipient = (await recipientResponse.json()) as PaystackRecipientResponse;
@@ -159,25 +179,39 @@ export class PaystackHttpProvider implements PaymentProvider {
     });
 
     if (!transferResponse.ok) {
-      throw await this.failure(transferResponse, 'Paystack transfer initiation failed');
+      throw await this.transferFailure(transferResponse, 'Paystack transfer initiation failed');
     }
 
     const transfer = (await transferResponse.json()) as PaystackTransferResponse;
 
-    // Paystack answers 200 for a transfer it has accepted but not sent when the
-    // account has "Confirm transfers before sending" switched on: the money only
-    // leaves once an OTP is finalised, which nothing here does. Treating that as
-    // a sent transfer would debit the seller's wallet for money that never
-    // moves, so it fails here instead — before the caller opens the transaction
-    // that posts the debit.
     if (transfer.data.status === 'otp') {
       this.logger.error(
         'Paystack transfer requires OTP finalisation; disable "Confirm transfers before sending" in the Paystack dashboard or implement the OTP flow',
       );
-      throw new ServiceUnavailableException('Paystack transfer initiation failed');
+      throw new TransferRejectedError();
     }
 
     return { transferCode: transfer.data.transfer_code, reference: transfer.data.reference };
+  }
+
+  async getTransferStatus(reference: string): Promise<ProviderTransferStatus> {
+    const response = await fetch(
+      `${this.baseUrl()}/transfer/verify/${encodeURIComponent(reference)}`,
+      { method: 'GET', headers: this.headers() },
+    );
+
+    if (response.status === 404) {
+      return 'not_found';
+    }
+    if (!response.ok) {
+      throw await this.failure(response, 'Paystack transfer verification failed');
+    }
+
+    const body = (await response.json()) as PaystackVerifyTransferResponse;
+    if (body.data.status === 'success') {
+      return 'success';
+    }
+    return PAYSTACK_FAILED_TRANSFER_STATUSES.has(body.data.status) ? 'failed' : 'pending';
   }
 
   async listBanks(): Promise<Bank[]> {
@@ -243,6 +277,11 @@ export class PaystackHttpProvider implements PaymentProvider {
       `${message} (${response.status} ${response.statusText}): ${body.slice(0, 500)}`,
     );
     return new ServiceUnavailableException(message);
+  }
+
+  private async transferFailure(response: Response, message: string): Promise<Error> {
+    const failure = await this.failure(response, message);
+    return isDefinitiveRefusal(response.status) ? new TransferRejectedError() : failure;
   }
 
   private mapStatus(status: string): ProviderTransactionStatus {

@@ -117,6 +117,15 @@ match the account's stored currency) rolls back the entire posting, and the
 
 `getBalanceOrZero` takes an optional `EntityManager`. Without one, it reads committed data through the module's own repositories, so it cannot see entries a caller has posted but not yet committed. Charge's debt collection runs in the same transaction that credits a top-up. It read the wallet without the manager, saw the balance from before the top-up, and collected nothing unless the wallet had already held enough. Anything that posts and then reads a balance in one transaction must pass its manager.
 
+### Locking a balance before spending it
+
+The ledger does not stop an account going negative, so a caller that spends
+from a balance has to stop two spends from both passing the check.
+`getBalanceForUpdate()` takes a row lock on the account inside the caller's
+transaction and then reads the balance, so a second spender waits for the
+first to commit and sees the reduced balance. Postings to the same account
+in the same transaction reuse the lock rather than waiting on it.
+
 ## Reconciliation
 
 `ReconciliationService.reconcile()` asserts the global invariant

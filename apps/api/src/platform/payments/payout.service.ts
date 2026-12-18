@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, LessThan, Repository } from 'typeorm';
 import { Payout } from '../database/entities/payout.entity';
 import { PayoutAccount } from '../database/entities/payout-account.entity';
 import { PayoutStatus } from './entities/payout-status.enum';
@@ -22,13 +22,19 @@ import { PayoutNotFailedError } from './errors/payout-not-failed.error';
 import { PayoutAccountNotConfiguredError } from './errors/payout-account-not-configured.error';
 import { PayoutAccountVerificationMismatchError } from './errors/payout-account-verification-mismatch.error';
 import { UnknownBankError } from './errors/unknown-bank.error';
+import { isUniqueViolation } from '../ledger/is-unique-violation';
+import { TransferRejectedError } from './errors/transfer-rejected.error';
 
 function normalizeAccountName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+export const PAYOUT_SETTLEMENT_GRACE_MS = 30 * 60 * 1000;
+
 @Injectable()
 export class PayoutService {
+  private readonly logger = new Logger(PayoutService.name);
+
   constructor(
     @InjectRepository(Payout)
     private readonly payouts: Repository<Payout>,
@@ -85,7 +91,7 @@ export class PayoutService {
   async requestPayout(sellerId: string, dto: RequestPayoutDto): Promise<PayoutResponse> {
     await this.kycService.requireTier(sellerId, KycTier.TIER_1);
 
-    const existing = await this.payouts.findOne({ where: { idempotencyKey: dto.idempotencyKey } });
+    const existing = await this.findByIdempotencyKey(sellerId, dto.idempotencyKey);
     if (existing) {
       return toPayoutResponse(existing);
     }
@@ -96,13 +102,6 @@ export class PayoutService {
     }
 
     const requested = Money.of(dto.amount.amount, dto.amount.currency);
-    const balance = await this.ledgerService.getBalanceOrZero(
-      userWalletRef(sellerId, requested.currency),
-      requested.currency,
-    );
-    if (balance.currency !== requested.currency || balance.amount < requested.amount) {
-      throw new InsufficientWalletBalanceError(balance.amount, requested.amount);
-    }
 
     const { accountName } = await this.paymentProvider.resolveAccount({
       accountNumber: payoutAccount.accountNumber,
@@ -113,52 +112,113 @@ export class PayoutService {
     }
 
     const reference = randomUUID();
-    await this.paymentProvider.initiateTransfer({
-      amountKobo: requested.amount,
-      currency: requested.currency,
-      reference,
-      accountNumber: payoutAccount.accountNumber,
-      bankCode: payoutAccount.bankCode,
-      reason: 'Mezzo seller payout',
-    });
+    let payout: Payout;
+    try {
+      payout = await this.dataSource.transaction(async (manager) => {
+        const walletRef = userWalletRef(sellerId, requested.currency);
+        const balance = await this.ledgerService.getBalanceForUpdate(
+          walletRef,
+          requested.currency,
+          manager,
+        );
+        if (balance.amount < requested.amount) {
+          throw new InsufficientWalletBalanceError(balance.amount, requested.amount);
+        }
 
-    const payout = await this.dataSource.transaction(async (manager) => {
-      const saved = await manager.save(
-        Payout,
-        manager.create(Payout, {
-          sellerId,
-          amount: requested.amount,
-          currency: requested.currency,
-          bankAccountNumber: payoutAccount.accountNumber,
-          bankCode: payoutAccount.bankCode,
-          provider: this.paymentProvider.name,
-          providerReference: reference,
-          idempotencyKey: dto.idempotencyKey,
-          status: PayoutStatus.PENDING,
-        }),
+        const saved = await manager.save(
+          Payout,
+          manager.create(Payout, {
+            sellerId,
+            amount: requested.amount,
+            currency: requested.currency,
+            bankAccountNumber: payoutAccount.accountNumber,
+            bankCode: payoutAccount.bankCode,
+            provider: this.paymentProvider.name,
+            providerReference: reference,
+            idempotencyKey: dto.idempotencyKey,
+            status: PayoutStatus.PENDING,
+          }),
+        );
+
+        await this.ledgerService.postTransaction(
+          [
+            { accountRef: walletRef, direction: EntryDirection.DEBIT, money: requested },
+            {
+              accountRef: providerClearingRef(this.paymentProvider.name, requested.currency),
+              direction: EntryDirection.CREDIT,
+              money: requested,
+            },
+          ],
+          { idempotencyKey: `payout:${saved.id}`, correlationId: saved.id },
+          manager,
+        );
+
+        return saved;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const raced = await this.findByIdempotencyKey(sellerId, dto.idempotencyKey);
+        if (raced) {
+          return toPayoutResponse(raced);
+        }
+      }
+      throw error;
+    }
+
+    try {
+      await this.paymentProvider.initiateTransfer({
+        amountKobo: requested.amount,
+        currency: requested.currency,
+        reference,
+        accountNumber: payoutAccount.accountNumber,
+        bankCode: payoutAccount.bankCode,
+        reason: 'Mezzo seller payout',
+      });
+    } catch (error) {
+      if (error instanceof TransferRejectedError) {
+        await this.failPayout(payout);
+        throw error;
+      }
+      this.logger.warn(
+        `Payout ${payout.id} transfer outcome unknown; left pending until settled: ${String(error)}`,
       );
-
-      await this.ledgerService.postTransaction(
-        [
-          {
-            accountRef: userWalletRef(sellerId, requested.currency),
-            direction: EntryDirection.DEBIT,
-            money: requested,
-          },
-          {
-            accountRef: providerClearingRef(this.paymentProvider.name, requested.currency),
-            direction: EntryDirection.CREDIT,
-            money: requested,
-          },
-        ],
-        { idempotencyKey: `payout:${saved.id}`, correlationId: saved.id },
-        manager,
-      );
-
-      return saved;
-    });
+    }
 
     return toPayoutResponse(payout);
+  }
+
+  async settleStalePendingPayouts(now: Date = new Date()): Promise<void> {
+    const stale = await this.payouts.find({
+      where: {
+        status: PayoutStatus.PENDING,
+        createdAt: LessThan(new Date(now.getTime() - PAYOUT_SETTLEMENT_GRACE_MS)),
+      },
+      order: { createdAt: 'ASC' },
+    });
+
+    for (const payout of stale) {
+      try {
+        await this.settlePendingPayout(payout);
+      } catch (error) {
+        this.logger.warn(`Could not settle payout ${payout.id}: ${String(error)}`);
+      }
+    }
+  }
+
+  private async settlePendingPayout(payout: Payout): Promise<void> {
+    const status = await this.paymentProvider.getTransferStatus(payout.providerReference);
+    if (status === 'success') {
+      payout.status = PayoutStatus.CONFIRMED;
+      await this.payouts.save(payout);
+      return;
+    }
+    if (status === 'failed' || status === 'not_found') {
+      await this.failPayout(payout);
+    }
+  }
+
+  private findByIdempotencyKey(sellerId: string, idempotencyKey: string): Promise<Payout | null> {
+    return this.payouts.findOne({ where: { sellerId, idempotencyKey } });
   }
 
   async listPayouts(sellerId: string): Promise<PayoutResponse[]> {
@@ -205,6 +265,10 @@ export class PayoutService {
       return;
     }
 
+    await this.failPayout(payout);
+  }
+
+  private async failPayout(payout: Payout): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.ledgerService.postTransaction(
         [

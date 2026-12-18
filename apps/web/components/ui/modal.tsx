@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -12,7 +12,22 @@ interface ModalProps {
   className?: string;
 }
 
+export function useBodyScrollLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [active]);
+}
+
 export function Modal({ open, onClose, title, children, className }: ModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -24,6 +39,13 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    return () => previouslyFocused?.focus();
+  }, [open]);
+
   if (!open) {
     return null;
   }
@@ -33,19 +55,21 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:py-8"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
     >
-      <div className="absolute inset-0 bg-ink/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-vellum/25 backdrop-blur-sm" onClick={onClose} />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cn(
-          'relative w-full rounded-2xl border border-line bg-surface p-6 shadow-float',
-          'max-h-[90vh] overflow-y-auto sm:max-h-full sm:max-w-lg',
+          'relative w-full rounded-t-2xl border border-line bg-surface p-6 shadow-float outline-none sm:rounded-2xl',
+          'max-h-[90dvh] overflow-y-auto sm:max-w-lg',
           className,
         )}
       >
         <div className="flex items-start justify-between gap-4">
           {title ? (
-            <h2 className="font-display text-lg leading-tight text-vellum">{title}</h2>
+            <h2 className="font-display text-xl leading-tight text-vellum">{title}</h2>
           ) : (
             <span />
           )}
@@ -53,7 +77,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-full p-1 text-mute hover:text-vellum"
+            className="-m-1 rounded-full p-1.5 text-mute transition-colors hover:bg-surface-2 hover:text-vellum"
           >
             <X className="h-4 w-4" />
           </button>
