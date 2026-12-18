@@ -22,6 +22,17 @@ Checkout refuses to start a rental when the wallet holds less than the base rate
 
 A customer can only start a rental for their own account, and staff can only start rentals at shops they are assigned to. The powerbank must belong to the shop named in the request. The `customerEmail` and `shopId` fields exist for staff-assisted checkout at the counter, so without these checks any signed-in user could charge another person's wallet or book a unit at a shop it is not in.
 
+### Every wallet charge reads a locked balance
+
+Checkout, overdue accrual, replacement charges and debt collection each
+check the wallet and then debit it. The ledger lets an account go negative,
+so two of these running at once for the same customer could both pass the
+check and overdraw the wallet. Each one reads the balance through
+`LedgerService.getBalanceForUpdate()` with its own transaction's manager,
+which locks the wallet account until that transaction commits. The next
+charge waits and then sees the reduced balance. Reading through the manager
+also means each check sees postings made earlier in the same transaction.
+
 ### Revenue is recognised when a rental closes
 
 The base charge is held in `holding:rental:<id>` while a rental is open, so it can still be reversed if something goes wrong at the counter. Check-in and mark-unreturned move it to `platform:rental_revenue` under the idempotency key `rental-base-recognize:<id>`, which is what the revenue dashboard reads. Both actions only apply to `ACTIVE` or `OVERDUE` rentals, so checking in twice cannot overwrite the return time or post revenue twice.

@@ -114,7 +114,7 @@ describe('RentalsService', () => {
           provide: LedgerService,
           useValue: {
             postTransaction: jest.fn(),
-            getBalanceOrZero: jest.fn(),
+            getBalanceForUpdate: jest.fn(),
           },
         },
         {
@@ -271,7 +271,7 @@ describe('RentalsService', () => {
       } as Rental;
 
       mockEntityManager.findOne.mockResolvedValue(powerbank);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: BASE_RATE_KOBO, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: BASE_RATE_KOBO, currency: 'NGN' });
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockReturnValue(rental);
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
@@ -279,6 +279,11 @@ describe('RentalsService', () => {
       const result = await service.checkout({ id: userId, role: UserRole.USER }, dto);
 
       expect(result).toEqual(rental);
+      expect(ledgerService.getBalanceForUpdate).toHaveBeenCalledWith(
+        `user:${userId}:wallet:NGN`,
+        'NGN',
+        mockEntityManager,
+      );
       expect(ledgerService.postTransaction).toHaveBeenCalledWith(
         expect.arrayContaining([
           expect.objectContaining({
@@ -332,7 +337,7 @@ describe('RentalsService', () => {
       mockEntityManager.find.mockResolvedValue([]);
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
 
       await service.runOverdueAccrual();
@@ -362,7 +367,7 @@ describe('RentalsService', () => {
       mockEntityManager.find.mockResolvedValue([]);
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
 
       await service.runOverdueAccrual();
@@ -397,7 +402,7 @@ describe('RentalsService', () => {
       mockEntityManager.find.mockResolvedValue([]);
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
 
       await service.runOverdueAccrual();
@@ -462,7 +467,7 @@ describe('RentalsService', () => {
       mockEntityManager.find.mockResolvedValue([]);
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-id', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
 
       await service.runOverdueAccrual();
@@ -497,7 +502,7 @@ describe('RentalsService', () => {
       mockEntityManager.find.mockResolvedValue([]);
       mockEntityManager.save.mockResolvedValue(rental);
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: 0, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 0, currency: 'NGN' });
 
       await service.runOverdueAccrual();
 
@@ -566,7 +571,7 @@ describe('RentalsService', () => {
         .mockResolvedValueOnce(powerbank);
       mockEntityManager.save.mockResolvedValue({});
       mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data as RentalCharge);
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: walletKobo, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: walletKobo, currency: 'NGN' });
       ledgerService.postTransaction.mockResolvedValue({ id: 'posting-1', createdAt: new Date(), idempotencyKey: 'key', correlationId: null });
       auditService.record.mockResolvedValue({} as never);
       await service.chargeReplacement('rental-id', 'admin-id', 'Lost powerbank');
@@ -775,7 +780,7 @@ describe('RentalsService', () => {
         status: PowerbankStatus.AVAILABLE,
         shopId: 'shop-id',
       });
-      ledgerService.getBalanceOrZero.mockResolvedValue({ amount: BASE_RATE_KOBO - 1, currency: 'NGN' });
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: BASE_RATE_KOBO - 1, currency: 'NGN' });
 
       await expect(service.checkout({ id: customer.id, role: UserRole.USER }, dto)).rejects.toThrow(
         InsufficientWalletBalanceError,

@@ -123,9 +123,10 @@ export class RentalsService {
         throw new PowerbankShopMismatchError(dto.powerbankId);
       }
 
-      const walletBalance = await this.ledgerService.getBalanceOrZero(
+      const walletBalance = await this.ledgerService.getBalanceForUpdate(
         userWalletRef(customerId, 'NGN'),
         'NGN',
+        manager,
       );
       if (walletBalance.amount < baseRateKobo) {
         throw new InsufficientWalletBalanceError();
@@ -414,9 +415,10 @@ export class RentalsService {
       const replacementAmount = Number(powerbank.replacementPriceAmount);
       const currency = powerbank.replacementPriceCurrency as 'NGN' | 'USD';
 
-      const walletBalance = await this.ledgerService.getBalanceOrZero(
+      const walletBalance = await this.ledgerService.getBalanceForUpdate(
         userWalletRef(rental.userId, currency),
         currency,
+        manager,
       );
       const paidNow = Math.min(Math.max(walletBalance.amount, 0), replacementAmount);
       const deficit = replacementAmount - paidNow;
@@ -634,9 +636,10 @@ export class RentalsService {
         }
 
         const chargeMoney = Money.of(delta, 'NGN');
-        const walletBalance = await this.ledgerService.getBalanceOrZero(
+        const walletBalance = await this.ledgerService.getBalanceForUpdate(
           userWalletRef(lockedRental.userId, 'NGN'),
           'NGN',
+          manager,
         );
 
         let posting;

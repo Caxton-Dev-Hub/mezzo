@@ -33,7 +33,11 @@ export class OutstandingBalanceHandler implements PaymentPurposeHandler, OnModul
 
     for (const debt of debts) {
       const owed = Money.of(Number(debt.amount), intent.currency);
-      const wallet = await this.ledgerService.getBalanceOrZero(walletRef, intent.currency, manager);
+      const wallet = await this.ledgerService.getBalanceForUpdate(
+        walletRef,
+        intent.currency,
+        manager,
+      );
 
       if (wallet.amount < owed.amount) {
         return;
