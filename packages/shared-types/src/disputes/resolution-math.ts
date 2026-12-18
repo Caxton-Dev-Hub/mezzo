@@ -1,3 +1,4 @@
+import { computePlatformFee, type PlatformFeeTerms } from '../escrow/platform-fee';
 import type { DisputeResolutionOutcome } from './dispute.schemas';
 
 export interface ResolutionSplit {
@@ -22,12 +23,12 @@ export function sellerShareBpsFor(
 
 export function computeResolutionSplit(
   priceAmount: number,
-  feeBps: number,
+  feeTerms: PlatformFeeTerms,
   outcome: DisputeResolutionOutcome,
   splitSellerBps?: number,
 ): ResolutionSplit {
   const releasedAmount = Math.floor((priceAmount * sellerShareBpsFor(outcome, splitSellerBps)) / 10_000);
-  const feeAmount = Math.floor((releasedAmount * feeBps) / 10_000);
+  const feeAmount = computePlatformFee(releasedAmount, feeTerms);
 
   return {
     releasedAmount,

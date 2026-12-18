@@ -18,10 +18,7 @@ export const updatePricingSchema = z.object({
   base_rate_amount: z.number().int().min(100).max(100_000_000),
   hourly_overage_amount: z.number().int().min(0).max(10_000_000),
   max_overage_amount: z.number().int().min(0),
-  // rental_duration_ms: 1 hour (3600000ms) to 7 days (604800000ms)
   rental_duration_ms: z.number().int().min(3_600_000).max(604_800_000).optional(),
-  // effective_from can be in the past, present, or future
-  // If set to past/present, pricing becomes immediately active
   effective_from: z.string().datetime(),
   reason: z.string().min(10).max(500),
 }).refine(d => d.max_overage_amount >= d.hourly_overage_amount, {

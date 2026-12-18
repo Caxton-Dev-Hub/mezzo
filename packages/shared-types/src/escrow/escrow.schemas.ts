@@ -29,7 +29,6 @@ const termsSchema = {
   inspectionWindowHours: z.number().int().positive(),
   deliveryMethod: z.string().trim().min(1).max(255),
   itemDescription: z.string().trim().min(1),
-  feeBps: z.number().int().min(0).max(10_000),
   requiresVerification: z.boolean().default(false),
   agreementText: z.string().trim().max(20_000).optional(),
 };
@@ -47,6 +46,8 @@ export type UpdateEscrowTermsDto = z.infer<typeof updateEscrowTermsSchema>;
 
 export const escrowTermsResponseSchema = z.object({
   ...termsSchema,
+  feeBps: z.number().int().min(0).max(10_000),
+  feeCapAmount: z.number().int().nonnegative().nullable(),
   agreementText: z.string().nullable(),
 });
 

@@ -9,6 +9,7 @@ export const paymentIntentResponseSchema = z.object({
   id: z.string().uuid(),
   escrowId: z.string().uuid().nullable(),
   amount: z.number().int().nonnegative(),
+  processingFeeAmount: z.number().int().nonnegative(),
   currency: currencySchema,
   status: paymentIntentStatusSchema,
   reference: z.string().min(1),
@@ -17,8 +18,17 @@ export const paymentIntentResponseSchema = z.object({
 
 export type PaymentIntentResponse = z.infer<typeof paymentIntentResponseSchema>;
 
+export const fundingQuoteSchema = z.object({
+  price: moneySchema,
+  processingFee: moneySchema,
+  total: moneySchema,
+});
+
+export type FundingQuote = z.infer<typeof fundingQuoteSchema>;
+
 export const latestPaymentIntentResponseSchema = z.object({
   intent: paymentIntentResponseSchema.nullable(),
+  quote: fundingQuoteSchema.nullable(),
 });
 
 export type LatestPaymentIntentResponse = z.infer<typeof latestPaymentIntentResponseSchema>;
