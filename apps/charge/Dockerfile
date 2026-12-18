@@ -38,7 +38,7 @@ COPY packages/shared-types/package.json packages/shared-types/package.json
 COPY --from=build /app/packages/shared-types/dist packages/shared-types/dist
 COPY apps/charge/package.json apps/charge/next.config.mjs apps/charge/
 COPY apps/charge/public apps/charge/public
-COPY --from=build /app/apps/charge/.next apps/charge/.next
+COPY --from=build --chown=node:node /app/apps/charge/.next apps/charge/.next
 WORKDIR /app/apps/charge
 USER node
 EXPOSE 3002
