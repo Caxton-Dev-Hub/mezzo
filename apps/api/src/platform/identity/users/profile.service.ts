@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { fromBuffer as fileTypeFromBuffer } from 'file-type';
+import { detectMime } from '../../storage/detect-mime';
 import {
   ConfirmAvatarDto,
   PresignAvatarDto,
@@ -80,8 +80,7 @@ export class ProfileService {
     }
 
     const buffer = await this.storage.getObject(dto.key);
-    const detected = await fileTypeFromBuffer(buffer);
-    const detectedMime = detected?.mime ?? null;
+    const detectedMime = await detectMime(buffer);
 
     if (detectedMime !== dto.declaredMime || buffer.length > MAX_AVATAR_BYTES) {
       await this.storage.deleteObject(dto.key).catch(() => undefined);

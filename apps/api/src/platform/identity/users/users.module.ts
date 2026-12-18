@@ -14,7 +14,7 @@ const profilesEnabled = isDatabaseConfigured();
 @Module({
   imports: [
     ...persistenceFeature([User, EscrowParty]),
-    ...(profilesEnabled ? [StorageModule] : []),
+    StorageModule,
   ],
   controllers: [UsersController, ...(profilesEnabled ? [ProfileController] : [])],
   providers: [UsersService, ...(profilesEnabled ? [ProfileService] : [])],

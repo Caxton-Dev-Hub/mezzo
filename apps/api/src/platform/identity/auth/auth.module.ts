@@ -31,7 +31,6 @@ import {
 } from './mailers/email-verification-mailer.interface';
 import { FakeSmsMailer } from './mailers/fake-sms-verification.mailer';
 import { TermiiSmsMailer } from './mailers/termii-sms.mailer';
-import { TwilioSmsMailer } from './mailers/twilio-sms.mailer';
 import {
   PHONE_VERIFICATION_MAILER,
   PhoneVerificationMailer,
@@ -59,7 +58,6 @@ import {
     ResendEmailVerificationMailer,
     FakeSmsMailer,
     TermiiSmsMailer,
-    TwilioSmsMailer,
     {
       provide: PASSWORD_RESET_MAILER,
       inject: [ConfigService, FakePasswordResetMailer, ResendPasswordResetMailer],
@@ -86,24 +84,15 @@ import {
     },
     {
       provide: PHONE_VERIFICATION_MAILER,
-      inject: [ConfigService, FakeSmsMailer, TermiiSmsMailer, TwilioSmsMailer],
+      inject: [ConfigService, FakeSmsMailer, TermiiSmsMailer],
       useFactory: (
         configService: ConfigService,
         fakeMailer: FakeSmsMailer,
         termiiMailer: TermiiSmsMailer,
-        twilioMailer: TwilioSmsMailer,
-      ): PhoneVerificationMailer => {
-        const provider = configService.get<string>('SMS_PROVIDER');
-        
-        switch (provider) {
-          case 'termii':
-            return termiiMailer;
-          case 'twilio':
-            return twilioMailer;
-          default:
-            return fakeMailer;
-        }
-      },
+      ): PhoneVerificationMailer =>
+        configService.get<string>('NOTIFICATION_SMS_PROVIDER') === 'termii'
+          ? termiiMailer
+          : fakeMailer,
     },
   ],
   exports: [FakePasswordResetMailer, FakeEmailVerificationMailer, TokenService],

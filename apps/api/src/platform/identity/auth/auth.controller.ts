@@ -18,6 +18,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { OperationRateLimitGuard, RateLimit } from '../../common/guards/operation-rate-limit.guard';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
 import {
   loginSchema,
@@ -129,6 +130,8 @@ export class AuthController {
     return this.emailVerificationService.resend(dto);
   }
 
+  @UseGuards(OperationRateLimitGuard)
+  @RateLimit({ points: 3, duration: 600, keyPrefix: 'phone-resend' })
   @Post('phone/resend')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resendPhoneVerification(
@@ -138,6 +141,8 @@ export class AuthController {
     return this.phoneVerificationService.resendForUser(user.id, dto.phone);
   }
 
+  @UseGuards(OperationRateLimitGuard)
+  @RateLimit({ points: 10, duration: 600, keyPrefix: 'phone-verify' })
   @Post('phone/verify')
   @HttpCode(HttpStatus.NO_CONTENT)
   async verifyPhone(

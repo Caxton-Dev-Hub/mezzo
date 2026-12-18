@@ -12,7 +12,7 @@ describe('TermiiSmsMailer', () => {
         if (key === 'TERMII_SENDER_ID') return 'Mezzo';
         return undefined;
       }),
-    } as any;
+    } as unknown as ConfigService;
 
     mailer = new TermiiSmsMailer(configService);
   });
@@ -23,20 +23,18 @@ describe('TermiiSmsMailer', () => {
   });
 
   it('should warn when API key is not configured', () => {
-    const warnConfigService = {
-      get: jest.fn(() => ''),
-    } as any;
+    const get = jest.fn(() => '');
+    const warnConfigService = { get } as unknown as ConfigService;
 
-    // Constructor logs a warning when API key is missing
     new TermiiSmsMailer(warnConfigService);
 
-    expect(warnConfigService.get).toHaveBeenCalled();
+    expect(get).toHaveBeenCalled();
   });
 
   it('should throw when sending without API key', async () => {
     const noKeyConfigService = {
       get: jest.fn(() => ''),
-    } as any;
+    } as unknown as ConfigService;
 
     const noKeyMailer = new TermiiSmsMailer(noKeyConfigService);
 

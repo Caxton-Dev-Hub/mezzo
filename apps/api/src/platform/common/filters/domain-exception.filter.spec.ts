@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { DomainExceptionFilter } from './domain-exception.filter';
 import { DomainError } from '../errors/domain-error';
 import { callArg } from '../../../../test/support/mock-calls';
@@ -193,5 +194,28 @@ describe('DomainExceptionFilter with unexpected failures', () => {
 
     expect(harness.status).toHaveBeenCalledWith(500);
     expect(callArg<{ message: string }>(harness.json, 0, 0).message).toBe('Internal server error');
+  });
+});
+
+describe('DomainExceptionFilter with database errors', () => {
+  function queryError(code: string): QueryFailedError {
+    return new QueryFailedError('SELECT 1', [], Object.assign(new Error('pg detail'), { code }));
+  }
+
+  it('answers 400 when an id or enum value cannot be parsed by the database', () => {
+    const harness = buildHarness();
+
+    harness.filter.catch(queryError('22P02'), harness.host);
+
+    expect(harness.status).toHaveBeenCalledWith(400);
+    expect(JSON.stringify(callArg(harness.json, 0, 0))).not.toContain('pg detail');
+  });
+
+  it('still answers 500 for any other database failure', () => {
+    const harness = buildHarness();
+
+    harness.filter.catch(queryError('23505'), harness.host);
+
+    expect(harness.status).toHaveBeenCalledWith(500);
   });
 });

@@ -134,21 +134,35 @@ describe('PhoneVerificationService', () => {
     });
   });
 
-  describe('resend', () => {
+  describe('resendForUser', () => {
     it('sends a fresh code for a known, unverified phone', async () => {
       const { service, users, mailer } = buildHarness();
       users.findOne.mockResolvedValue(buildUser());
 
-      await service.resend({ phone: '+2348012345678' });
+      await service.resendForUser('user-1', '+2348012345678');
 
       expect(mailer.sent).toHaveLength(1);
     });
 
-    it('stays silent for an unknown phone, so accounts cannot be enumerated', async () => {
+    it('stores a changed number without writing either number to the logs', async () => {
+      const { service, users, mailer } = buildHarness();
+      const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      users.findOne.mockResolvedValue(buildUser());
+
+      await service.resendForUser('user-1', '+2348055555555');
+
+      expect(users.save).toHaveBeenCalledWith(
+        expect.objectContaining({ phone: '+2348055555555', phoneVerifiedAt: null }),
+      );
+      expect(mailer.sent[0].recipientPhone).toBe('+2348055555555');
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/\+234/);
+    });
+
+    it('sends nothing when the account no longer exists', async () => {
       const { service, users, mailer } = buildHarness();
       users.findOne.mockResolvedValue(null);
 
-      await expect(service.resend({ phone: '+2348099999999' })).resolves.toBeUndefined();
+      await expect(service.resendForUser('missing', '+2348099999999')).resolves.toBeUndefined();
       expect(mailer.sent).toHaveLength(0);
     });
 
@@ -156,20 +170,20 @@ describe('PhoneVerificationService', () => {
       const { service, users, mailer } = buildHarness();
       users.findOne.mockResolvedValue(buildUser({ phoneVerifiedAt: new Date() }));
 
-      await service.resend({ phone: '+2348012345678' });
+      await service.resendForUser('user-1', '+2348012345678');
 
       expect(mailer.sent).toHaveLength(0);
     });
   });
 
-  describe('verify', () => {
+  describe('verifyForUser', () => {
     it('marks the user verified on a matching code', async () => {
       const { service, users, codes } = buildHarness();
       const user = buildUser();
       users.findOne.mockResolvedValue(user);
       codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456') }));
 
-      await service.verify({ phone: '+2348012345678', code: '123456' });
+      await service.verifyForUser('user-1', '123456');
 
       expect(users.save).toHaveBeenCalledWith(
         expect.objectContaining({ phoneVerifiedAt: expect.any(Date) as Date }),
@@ -184,7 +198,7 @@ describe('PhoneVerificationService', () => {
       codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456'), attempts: 0 }));
 
       await expect(
-        service.verify({ phone: '+2348012345678', code: '000000' }),
+        service.verifyForUser('user-1', '000000'),
       ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
 
       const savedCode = codes.save.mock.calls[0][0];
@@ -199,7 +213,7 @@ describe('PhoneVerificationService', () => {
       codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456'), attempts: 4 }));
 
       await expect(
-        service.verify({ phone: '+2348012345678', code: '000000' }),
+        service.verifyForUser('user-1', '000000'),
       ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
 
       const savedCode = codes.save.mock.calls[0][0];
@@ -215,7 +229,7 @@ describe('PhoneVerificationService', () => {
       );
 
       await expect(
-        service.verify({ phone: '+2348012345678', code: '123456' }),
+        service.verifyForUser('user-1', '123456'),
       ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
       expect(users.save).not.toHaveBeenCalled();
     });
@@ -226,26 +240,27 @@ describe('PhoneVerificationService', () => {
       codes.findOne.mockResolvedValue(null);
 
       await expect(
-        service.verify({ phone: '+2348012345678', code: '123456' }),
+        service.verifyForUser('user-1', '123456'),
       ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
     });
 
-    it('rejects verification for an unknown phone', async () => {
+    it('rejects verification when the account no longer exists', async () => {
       const { service, users } = buildHarness();
       users.findOne.mockResolvedValue(null);
 
       await expect(
-        service.verify({ phone: '+2348099999999', code: '123456' }),
+        service.verifyForUser('user-1', '123456'),
       ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
     });
 
-    it('rejects verification for an already-verified phone', async () => {
-      const { service, users } = buildHarness();
+    it('leaves an already-verified phone untouched', async () => {
+      const { service, users, codes } = buildHarness();
       users.findOne.mockResolvedValue(buildUser({ phoneVerifiedAt: new Date() }));
 
-      await expect(
-        service.verify({ phone: '+2348012345678', code: '123456' }),
-      ).rejects.toBeInstanceOf(InvalidVerificationCodeError);
+      await service.verifyForUser('user-1', '123456');
+
+      expect(codes.findOne).not.toHaveBeenCalled();
+      expect(users.save).not.toHaveBeenCalled();
     });
   });
 });

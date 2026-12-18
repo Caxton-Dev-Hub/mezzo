@@ -232,3 +232,15 @@ endpoint can be used to enumerate registered addresses.
   mailer failure surfaces as a 500 rather than silently returning a
   "verify your email" response for an account that never got the code (no
   retry path exists yet if the send itself throws).
+
+## Phone verification
+
+- **One SMS switch.** Phone codes and notifications both follow
+  `NOTIFICATION_SMS_PROVIDER`. Phone codes used to read a separate
+  `SMS_PROVIDER` that was missing from the env schema and the production
+  compose file, so production silently used the fake sender and no customer
+  ever received a code.
+- **Sending and checking codes are rate limited per user.** A resend costs
+  money and also resets the attempt counter, so without a limit a caller could
+  run up the SMS bill or guess codes indefinitely.
+- **Phone numbers stay out of the logs.** Log lines carry the user id instead.

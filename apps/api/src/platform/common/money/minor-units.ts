@@ -9,6 +9,10 @@ export function majorToMinorUnits(value: string): number | null {
   return Number(match[1]) * 100 + Number(fraction);
 }
 
+export function majorToMinorUnitsFloor(value: string): number | null {
+  return majorToMinorUnits(value.trim().replace(/^(\d+\.\d{2})\d+$/, '$1'));
+}
+
 export function minorToMajorUnits(amount: number): string {
   const whole = Math.trunc(amount / 100);
   const fraction = Math.abs(amount % 100)

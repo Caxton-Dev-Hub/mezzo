@@ -11,15 +11,6 @@ import {
   PhoneVerificationMailer,
 } from './mailers/phone-verification-mailer.interface';
 
-export interface ResendPhoneVerificationDto {
-  phone: string;
-}
-
-export interface VerifyPhoneDto {
-  phone: string;
-  code: string;
-}
-
 @Injectable()
 export class PhoneVerificationService {
   private readonly logger = new Logger(PhoneVerificationService.name);
@@ -56,38 +47,13 @@ export class PhoneVerificationService {
       await this.mailer.send({ recipientPhone: user.phone, code });
     } catch (error) {
       this.logger.error(
-        `Verification SMS to ${user.phone} could not be delivered via ${this.mailer.name}: ` +
+        `Verification SMS for user ${user.id} could not be delivered via ${this.mailer.name}: ` +
           `${String(error)}. The code is stored, so the account can still be verified once ` +
           'delivery is working or the code is resent.',
       );
     }
   }
 
-  async resend(dto: ResendPhoneVerificationDto): Promise<void> {
-    // Try to find user by phone first
-    const user = await this.users.findOne({ where: { phone: dto.phone } });
-
-    // If not found by phone, this might be their first verification attempt
-    // The endpoint should be called with authentication, but for now we'll log a warning
-    if (!user) {
-      this.logger.warn(
-        `No user found with phone ${dto.phone}. User must set phone number before verification.`,
-      );
-      return;
-    }
-
-    if (user.phoneVerifiedAt) {
-      this.logger.debug(`Phone ${dto.phone} already verified, skipping resend`);
-      return;
-    }
-
-    await this.sendCode(user);
-  }
-
-  /**
-   * Resend verification code for authenticated user.
-   * Updates user's phone number if changed.
-   */
   async resendForUser(userId: string, phone: string): Promise<void> {
     const user = await this.users.findOne({ where: { id: userId } });
 
@@ -100,12 +66,9 @@ export class PhoneVerificationService {
       this.logger.debug(`User ${userId} phone already verified, skipping resend`);
       return;
     }
-
-    // Update phone number if different or not set
     if (user.phone !== phone) {
-      this.logger.log(`Updating user ${userId} phone from ${user.phone} to ${phone}`);
+      this.logger.log(`Updating phone number for user ${userId}`);
       user.phone = phone;
-      // Reset verification status when phone changes
       user.phoneVerifiedAt = null;
       await this.users.save(user);
     }
@@ -113,9 +76,6 @@ export class PhoneVerificationService {
     await this.sendCode(user);
   }
 
-  /**
-   * Verify phone code for authenticated user.
-   */
   async verifyForUser(userId: string, code: string): Promise<void> {
     const user = await this.users.findOne({ where: { id: userId } });
 
@@ -136,36 +96,6 @@ export class PhoneVerificationService {
     }
 
     if (record.codeHash !== this.hashCode(code)) {
-      record.attempts += 1;
-      if (record.attempts >= maxAttempts) {
-        record.usedAt = new Date();
-      }
-      await this.codes.save(record);
-      throw new InvalidVerificationCodeError();
-    }
-
-    record.usedAt = new Date();
-    await this.codes.save(record);
-
-    user.phoneVerifiedAt = new Date();
-    await this.users.save(user);
-  }
-
-  async verify(dto: VerifyPhoneDto): Promise<void> {
-    const user = await this.users.findOne({ where: { phone: dto.phone } });
-
-    if (!user || user.phoneVerifiedAt) {
-      throw new InvalidVerificationCodeError();
-    }
-
-    const record = await this.codes.findOne({ where: { userId: user.id } });
-    const maxAttempts = this.configService.getOrThrow<number>('PHONE_VERIFICATION_MAX_ATTEMPTS');
-
-    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
-      throw new InvalidVerificationCodeError();
-    }
-
-    if (record.codeHash !== this.hashCode(dto.code)) {
       record.attempts += 1;
       if (record.attempts >= maxAttempts) {
         record.usedAt = new Date();

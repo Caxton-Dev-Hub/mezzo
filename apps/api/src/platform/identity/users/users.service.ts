@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -8,6 +7,7 @@ import { UserRole } from './entities/user-role.enum';
 import { UserStatus } from './entities/user-status.enum';
 import { KycTier } from '../kyc/entities/kyc-tier.enum';
 import { EmailAlreadyRegisteredError } from './errors/email-already-registered.error';
+import { generateReferralCode } from './referral-code';
 import { InvalidReferralCodeError } from './errors/invalid-referral-code.error';
 import { STORAGE_PROVIDER, StorageProvider } from '../../storage/storage-provider.interface';
 
@@ -30,8 +30,6 @@ export interface ReferralSummary {
   referredCount: number;
 }
 
-const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const REFERRAL_CODE_LENGTH = 8;
 
 @Injectable()
 export class UsersService {
@@ -245,11 +243,4 @@ export class UsersService {
 
     return referrer.id;
   }
-}
-
-function generateReferralCode(): string {
-  return Array.from(
-    { length: REFERRAL_CODE_LENGTH },
-    () => REFERRAL_CODE_ALPHABET[randomInt(REFERRAL_CODE_ALPHABET.length)],
-  ).join('');
 }

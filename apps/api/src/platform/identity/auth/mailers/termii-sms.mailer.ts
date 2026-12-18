@@ -5,16 +5,6 @@ import {
   PhoneVerificationSms,
 } from './phone-verification-mailer.interface';
 
-/**
- * Termii SMS provider for Nigeria
- * https://termii.com
- * 
- * Setup:
- * 1. Sign up at https://termii.com
- * 2. Get your API key from dashboard
- * 3. Configure sender ID (must be registered/approved)
- * 4. Add credits to your account
- */
 @Injectable()
 export class TermiiSmsMailer implements PhoneVerificationMailer {
   readonly name = 'termii';
@@ -81,20 +71,13 @@ export class TermiiSmsMailer implements PhoneVerificationMailer {
     }
   }
 
-  /**
-   * Normalize phone number to international format
-   * Termii expects: 234xxxxxxxxxx (without +)
-   */
   private normalizePhoneNumber(phone: string): string {
-    // Remove all non-digit characters
     let normalized = phone.replace(/\D/g, '');
 
-    // If starts with 0, replace with 234 (Nigeria country code)
     if (normalized.startsWith('0')) {
       normalized = '234' + normalized.substring(1);
     }
 
-    // If doesn't start with country code, assume Nigeria
     if (!normalized.startsWith('234')) {
       normalized = '234' + normalized;
     }
@@ -102,9 +85,6 @@ export class TermiiSmsMailer implements PhoneVerificationMailer {
     return normalized;
   }
 
-  /**
-   * Mask phone number for logging (security)
-   */
   private maskPhone(phone: string): string {
     if (phone.length < 4) return '****';
     return phone.substring(0, 4) + '****' + phone.substring(phone.length - 2);

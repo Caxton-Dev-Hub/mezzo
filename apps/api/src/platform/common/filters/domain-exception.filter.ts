@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { DomainError } from '../errors/domain-error';
 
 interface ErrorResponseBody {
@@ -14,6 +15,15 @@ interface ErrorResponseBody {
   code: string;
   message: string;
   details?: Record<string, unknown>;
+}
+
+const POSTGRES_INVALID_TEXT_REPRESENTATION = '22P02';
+
+function isMalformedInput(exception: unknown): boolean {
+  return (
+    exception instanceof QueryFailedError &&
+    (exception.driverError as { code?: string }).code === POSTGRES_INVALID_TEXT_REPRESENTATION
+  );
 }
 
 @Catch()
@@ -53,6 +63,14 @@ export class DomainExceptionFilter implements ExceptionFilter {
         statusCode: status,
         code: HttpStatus[status] ?? 'HTTP_EXCEPTION',
         message: Array.isArray(message) ? message.join(', ') : message,
+      };
+    }
+
+    if (isMalformedInput(exception)) {
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: 'BAD_REQUEST',
+        message: 'A value in the request is not in the expected format',
       };
     }
 

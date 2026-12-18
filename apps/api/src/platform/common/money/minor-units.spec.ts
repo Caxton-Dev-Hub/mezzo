@@ -1,4 +1,4 @@
-import { majorToMinorUnits, minorToMajorUnits } from './minor-units';
+import { majorToMinorUnits, majorToMinorUnitsFloor, minorToMajorUnits } from './minor-units';
 
 describe('majorToMinorUnits', () => {
   it.each([
@@ -32,5 +32,20 @@ describe('minorToMajorUnits', () => {
     for (const amount of [0, 1, 99, 100, 12_345, 999_999_999]) {
       expect(majorToMinorUnits(minorToMajorUnits(amount))).toBe(amount);
     }
+  });
+});
+
+describe('majorToMinorUnitsFloor', () => {
+  it.each([
+    ['986', 98_600],
+    ['986.5', 98_650],
+    ['1217.2229', 121_722],
+    ['985.999', 98_599],
+  ])('drops any fraction of a kobo from %s', (value, expected) => {
+    expect(majorToMinorUnitsFloor(value)).toBe(expected);
+  });
+
+  it.each(['', '-1.234', 'abc', '1e-7'])('rejects %s', (value) => {
+    expect(majorToMinorUnitsFloor(value)).toBeNull();
   });
 });
