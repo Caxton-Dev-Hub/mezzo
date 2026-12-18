@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { KycTier, PayoutAccountResponse, PayoutResponse } from '@mezzo/shared-types';
 import WalletPage from '../app/(app)/wallet/page';
@@ -291,5 +291,71 @@ describe('WalletPage', () => {
           (init as RequestInit | undefined)?.method === 'POST',
       ),
     ).toBe(false);
+  });
+  function postedPayoutKeys(fetchMock: ReturnType<typeof stubFetch>): string[] {
+    return fetchMock.mock.calls
+      .filter(
+        ([input, init]) =>
+          input.toString().endsWith('/payouts') &&
+          (init as RequestInit | undefined)?.method === 'POST',
+      )
+      .map(
+        ([, init]) =>
+          (JSON.parse(String((init as RequestInit).body)) as { idempotencyKey: string })
+            .idempotencyKey,
+      );
+  }
+
+  it('retries a payout whose response was lost with the same idempotency key', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const fetchMock = stubFetch({
+      onRequestPayout: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new TypeError('Failed to fetch');
+        }
+        return jsonResponse(makePayout('PENDING', 50_000), 201);
+      },
+    });
+
+    renderWithProviders(<WalletPage />);
+    await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    await user.type(screen.getByLabelText('Amount'), '500.00');
+    await user.click(screen.getByRole('button', { name: 'Request payout' }));
+    await screen.findByText(/could not request the payout/i);
+    await user.click(screen.getByRole('button', { name: 'Request payout' }));
+
+    await waitFor(() => expect(postedPayoutKeys(fetchMock)).toHaveLength(2));
+    const [first, second] = postedPayoutKeys(fetchMock);
+    expect(second).toBe(first);
+  });
+
+  it('uses a fresh idempotency key after the server rejects a payout', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const fetchMock = stubFetch({
+      onRequestPayout: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return jsonResponse(
+            { statusCode: 503, code: 'SERVICE_UNAVAILABLE', message: 'Bank transfer failed' },
+            503,
+          );
+        }
+        return jsonResponse(makePayout('PENDING', 50_000), 201);
+      },
+    });
+
+    renderWithProviders(<WalletPage />);
+    await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    await user.type(screen.getByLabelText('Amount'), '500.00');
+    await user.click(screen.getByRole('button', { name: 'Request payout' }));
+    await screen.findByText('Bank transfer failed');
+    await user.click(screen.getByRole('button', { name: 'Request payout' }));
+
+    await waitFor(() => expect(postedPayoutKeys(fetchMock)).toHaveLength(2));
+    const [first, second] = postedPayoutKeys(fetchMock);
+    expect(second).not.toBe(first);
   });
 });
