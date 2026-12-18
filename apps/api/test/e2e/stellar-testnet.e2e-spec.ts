@@ -219,7 +219,6 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
         inspectionWindowHours: 48,
         deliveryMethod: 'courier',
         itemDescription: 'A vintage camera',
-        feeBps: 250,
         role: EscrowRole.BUYER,
       });
     const draft = draftResponse.body as EscrowDetailBody;
@@ -334,7 +333,7 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
     expect(outcome?.transactionHash).toMatch(/^[0-9a-f]{64}$/);
 
     const sellerAfter = await balanceOf(sellerWallet.publicKey(), asset);
-    expect((sellerAfter - sellerBefore).toFixed(7)).toBe('975.0000000');
+    expect((sellerAfter - sellerBefore).toFixed(7)).toBe('995.0000000');
 
     const settled = (
       await request(httpServer).get(`/stellar/escrows/${draft.id}`).set(auth(buyer.accessToken))
@@ -348,7 +347,7 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
       .call();
     const record = payout.records[0] as Horizon.ServerApi.PaymentOperationRecord;
     expect(record.to).toBe(sellerWallet.publicKey());
-    expect(record.amount).toBe('975.0000000');
+    expect(record.amount).toBe('995.0000000');
 
     const trail = await auditEvents.find({
       where: { entityType: 'stellar_escrow', entityId: draft.id },
@@ -375,7 +374,6 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
           inspectionWindowHours: 48,
           deliveryMethod: 'courier',
           itemDescription: 'A vintage lens',
-          feeBps: 250,
           role: EscrowRole.BUYER,
         })
     ).body as EscrowDetailBody;

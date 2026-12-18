@@ -101,7 +101,6 @@ describe('Evidence (e2e)', () => {
         inspectionWindowHours: 48,
         deliveryMethod: 'courier',
         itemDescription: 'A vintage camera',
-        feeBps: 250,
       });
     return (response.body as EscrowDetailBody).id;
   }

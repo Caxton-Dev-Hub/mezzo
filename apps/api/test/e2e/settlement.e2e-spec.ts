@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { randomUUID, createHmac } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { PLATFORM_FEE_BPS } from '@mezzo/shared-types';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -70,7 +71,6 @@ describe('Settlement (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -195,7 +195,7 @@ describe('Settlement (e2e)', () => {
       buyer,
       seller,
       priceAmount,
-      feeBps: defaultTerms.feeBps,
+      feeBps: PLATFORM_FEE_BPS,
     };
   }
 

@@ -194,10 +194,10 @@ export class SeedChargingSystemDevelopment1788200000000 implements MigrationInte
       );
 
       // Get the user's wallet account ID
-      const [account] = await queryRunner.query(
+      const [account] = (await queryRunner.query(
         `SELECT id FROM ledger_accounts WHERE ref = $1`,
         [`user:${funding.customerId}:wallet:NGN`],
-      );
+      )) as { id: string }[];
 
       if (account) {
         // Credit user wallet with ₦5000 (500000 kobo)
@@ -219,9 +219,9 @@ export class SeedChargingSystemDevelopment1788200000000 implements MigrationInte
     console.log('Creating sample active rentals...');
     
     // Get some powerbank IDs that are marked as RENTED
-    const rentedPowerbanks: Array<{ id: string; shop_id: string }> = await queryRunner.query(
+    const rentedPowerbanks = (await queryRunner.query(
       `SELECT id, shop_id FROM powerbanks WHERE status = 'RENTED' LIMIT 2`,
-    );
+    )) as Array<{ id: string; shop_id: string }>;
 
     if (rentedPowerbanks.length >= 2) {
       // Active rental for customer2 (started 2 hours ago, due in 22 hours)

@@ -4,12 +4,12 @@ export class RemoveDevSeedWalletFunding1796700000000 implements MigrationInterfa
   name = 'RemoveDevSeedWalletFunding1796700000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    const accounts: { account_id: string }[] = await queryRunner.query(
+    const accounts = (await queryRunner.query(
       `SELECT DISTINCT e.account_id
        FROM ledger_entries e
        JOIN ledger_postings p ON p.id = e.posting_id
        WHERE p.idempotency_key LIKE 'dev-seed-funding-%'`,
-    );
+    )) as { account_id: string }[];
 
     await queryRunner.query(
       `DELETE FROM ledger_entries e

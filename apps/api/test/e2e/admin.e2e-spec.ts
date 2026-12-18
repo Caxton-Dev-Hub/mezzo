@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { randomUUID, createHmac } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { PLATFORM_FEE_BPS } from '@mezzo/shared-types';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -96,7 +97,6 @@ describe('Admin (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -234,7 +234,7 @@ describe('Admin (e2e)', () => {
       buyer,
       seller,
       priceAmount,
-      feeBps: defaultTerms.feeBps,
+      feeBps: PLATFORM_FEE_BPS,
     };
   }
 
@@ -379,6 +379,7 @@ describe('Admin (e2e)', () => {
         amount: 500,
         currency: 'NGN',
         reason: 'test adjustment',
+        idempotencyKey: randomUUID(),
       });
     expect(deniedAttempt.status).toBe(403);
 
@@ -391,6 +392,7 @@ describe('Admin (e2e)', () => {
         amount: 500,
         currency: 'NGN',
         reason: 'correcting a manual fee reversal',
+        idempotencyKey: randomUUID(),
       });
     expect(response.status).toBe(201);
     const posting = response.body as LedgerPostingBody;
@@ -408,6 +410,31 @@ describe('Admin (e2e)', () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0].action).toBe('LEDGER_ADJUSTMENT_POSTED');
+  });
+
+  it('credits a wallet once when the same submission arrives twice at the same time', async () => {
+    const admin = await registerAndLogin(UserRole.ADMIN);
+    const customer = await registerAndLogin();
+    const credit = () =>
+      request(server)
+        .post(`/admin/users/${customer.userId}/credit`)
+        .set(auth(admin.accessToken))
+        .send({ amount: 5_000, reason: 'Refund for a faulty powerbank', idempotencyKey });
+    const idempotencyKey = randomUUID();
+
+    const responses = await Promise.all([credit(), credit()]);
+    const repeat = await credit();
+
+    expect([...responses, repeat].map((response) => response.status)).toEqual([200, 200, 200]);
+    expect(await ledger.getBalance(userWalletRef(customer.userId, 'NGN'))).toEqual({
+      amount: 5_000,
+      currency: 'NGN',
+    });
+    expect(
+      await auditEvents.count({
+        where: { action: 'USER_ACCOUNT_CREDITED', entityId: customer.userId },
+      }),
+    ).toBe(1);
   });
 
   it('increments the ledger drift metric and fires the alert path when reconciliation detects drift', async () => {

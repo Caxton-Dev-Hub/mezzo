@@ -62,7 +62,6 @@ describe('Wallet (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 0,
   };
 
   function uniqueEmail(): string {
@@ -239,7 +238,7 @@ describe('Wallet (e2e)', () => {
     await request(server).post(`/escrows/${escrowId}/release`).set(auth(buyer.accessToken));
 
     const sellerWallet = await getWallet(seller.accessToken);
-    expect(sellerWallet.available).toEqual({ amount: 90_000, currency: 'NGN' });
+    expect(sellerWallet.available).toEqual({ amount: 89_550, currency: 'NGN' });
     expect(sellerWallet.heldInEscrow).toEqual({ amount: 0, currency: 'NGN' });
     expect(sellerWallet.pending).toEqual({ amount: 0, currency: 'NGN' });
   });
@@ -269,7 +268,7 @@ describe('Wallet (e2e)', () => {
     expect(payout.status).toBe('PENDING');
 
     const pendingWallet = await getWallet(seller.accessToken);
-    expect(pendingWallet.available).toEqual({ amount: 30_000, currency: 'NGN' });
+    expect(pendingWallet.available).toEqual({ amount: 29_650, currency: 'NGN' });
     expect(pendingWallet.pending).toEqual({ amount: 40_000, currency: 'NGN' });
 
     const listed = await request(server).get('/payouts').set(auth(seller.accessToken));
@@ -284,7 +283,7 @@ describe('Wallet (e2e)', () => {
 
     const settledWallet = await getWallet(seller.accessToken);
     expect(settledWallet.pending).toEqual({ amount: 0, currency: 'NGN' });
-    expect(settledWallet.available).toEqual({ amount: 30_000, currency: 'NGN' });
+    expect(settledWallet.available).toEqual({ amount: 29_650, currency: 'NGN' });
 
     const settledList = await request(server).get('/payouts').set(auth(seller.accessToken));
     expect((settledList.body as PayoutResponse[])[0].status).toBe('CONFIRMED');
@@ -319,7 +318,7 @@ describe('Wallet (e2e)', () => {
         kind: 'ESCROW_RELEASE',
         direction: 'IN',
         escrowId,
-        amount: { amount: 50_000, currency: 'NGN' },
+        amount: { amount: 49_750, currency: 'NGN' },
       }),
     );
   });

@@ -16,6 +16,7 @@ import {
   OutstandingBalance,
   OutstandingBalanceReason,
 } from '../../src/charge/database/entities/outstanding-balance.entity';
+import { FakePaystackProvider } from '../../src/platform/payments/providers/fake-paystack.provider';
 import { RedisService } from '../../src/platform/redis/redis.service';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
@@ -37,6 +38,7 @@ describe('Outstanding balance collection (e2e)', () => {
   let evidenceItems: Repository<EvidenceItem>;
   let outstandingBalances: Repository<OutstandingBalance>;
   let redis: RedisService;
+  let paymentProvider: FakePaystackProvider;
   let counter = 0;
 
   const password = 'super-secret-password';
@@ -113,7 +115,6 @@ describe('Outstanding balance collection (e2e)', () => {
         inspectionWindowHours: 48,
         deliveryMethod: 'courier',
         itemDescription: 'A vintage camera',
-        feeBps: 0,
         price: { amount, currency: 'NGN' },
         role: EscrowRole.BUYER,
       });
@@ -162,6 +163,7 @@ describe('Outstanding balance collection (e2e)', () => {
     evidenceItems = app.get<Repository<EvidenceItem>>(getRepositoryToken(EvidenceItem));
     outstandingBalances = app.get<Repository<OutstandingBalance>>(getRepositoryToken(OutstandingBalance));
     redis = app.get(RedisService);
+    paymentProvider = app.get(FakePaystackProvider);
   });
 
   afterAll(async () => {
@@ -170,6 +172,7 @@ describe('Outstanding balance collection (e2e)', () => {
 
   beforeEach(async () => {
     await redis.flushdb();
+    paymentProvider.reset();
   });
 
   it('collects a debt from the wallet top-up that covers it', async () => {
@@ -180,6 +183,20 @@ describe('Outstanding balance collection (e2e)', () => {
 
     expect(await isCleared(debt)).toBe(true);
     expect(await available(customer)).toBe(35_000);
+  });
+
+  it('credits a top-up net of the processing fee and collects debt only from what is left', async () => {
+    paymentProvider.seedDepositFee(700);
+    const covered = await registerAndLogin();
+    const short = await registerAndLogin();
+    const debt = await owe(short, 50_000);
+
+    await topUp(covered, 50_000);
+    await topUp(short, 50_000);
+
+    expect(await available(covered)).toBe(49_300);
+    expect(await available(short)).toBe(49_300);
+    expect(await isCleared(debt)).toBe(false);
   });
 
   it('collects debts oldest first and stops at the first one the wallet cannot cover', async () => {

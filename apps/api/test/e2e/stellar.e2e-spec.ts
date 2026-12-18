@@ -108,7 +108,6 @@ describe('Stellar rail (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -591,10 +590,10 @@ describe('Stellar rail (e2e)', () => {
 
     const payout = await network.findPayment(settled.settlementTransactionHash as string);
     expect(payout?.to).toBe(sellerAccountId);
-    expect(payout?.amount).toBe('975.0000000');
+    expect(payout?.amount).toBe('995.0000000');
 
     expect(await ledger.getBalance(userWalletRef(seller.userId, 'USD'))).toEqual({
-      amount: 97_500,
+      amount: 99_500,
       currency: 'USD',
     });
   });
@@ -694,11 +693,11 @@ describe('Stellar rail (e2e)', () => {
       currency: 'USD',
     });
     expect(await ledger.getBalance(userWalletRef(ngn.seller.userId, 'NGN'))).toEqual({
-      amount: 48_750,
+      amount: 49_750,
       currency: 'NGN',
     });
     expect(await ledger.getBalance(userWalletRef(usd.seller.userId, 'USD'))).toEqual({
-      amount: 97_500,
+      amount: 99_500,
       currency: 'USD',
     });
 
@@ -751,7 +750,7 @@ describe('Stellar rail (e2e)', () => {
     expect(paid.afterState).toMatchObject({
       destinationAccountId: sellerAccountId,
       recipientUserId: seller.userId,
-      amount: '975.0000000',
+      amount: '995.0000000',
     });
   });
 
@@ -921,7 +920,7 @@ describe('Stellar rail (e2e)', () => {
 
     const payout = await network.findPayment(settled.settlementTransactionHash as string);
     expect(payout?.to).toBe(sellerAccountId);
-    expect(payout?.amount).toBe('975.0000000');
+    expect(payout?.amount).toBe('995.0000000');
 
     expect(settled.settlementTransactionHash).toBe(attempted[0]);
 
@@ -954,7 +953,7 @@ describe('Stellar rail (e2e)', () => {
 
     const payout = await network.findPayment(settled.settlementTransactionHash as string);
     expect(payout?.to).toBe(sellerAccountId);
-    expect(payout?.amount).toBe('975.0000000');
+    expect(payout?.amount).toBe('995.0000000');
     expect(settled.settlementTransactionHash).not.toBe(attempted[0]);
     expect(await network.findPayment(attempted[0])).toBeNull();
 

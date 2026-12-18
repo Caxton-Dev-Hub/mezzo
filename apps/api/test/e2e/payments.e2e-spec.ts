@@ -77,7 +77,6 @@ describe('Payments (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -274,6 +273,57 @@ describe('Payments (e2e)', () => {
       amount: 120_000,
       currency: 'NGN',
     });
+  });
+
+  it('charges the buyer the processing fee on top and still holds exactly the agreed price', async () => {
+    fakePaystack.seedDepositFee(2_637);
+    try {
+      const { escrowId, buyer } = await createAgreedEscrow({ amount: 120_000, currency: 'NGN' });
+
+      const quoteResponse = await request(server)
+        .get(`/payments/escrows/${escrowId}/intent`)
+        .set(auth(buyer.accessToken));
+      expect(quoteResponse.body).toMatchObject({
+        quote: {
+          price: { amount: 120_000 },
+          processingFee: { amount: 2_637 },
+          total: { amount: 122_637 },
+        },
+      });
+
+      const fundResponse = await request(server)
+        .post(`/payments/escrows/${escrowId}/fund`)
+        .set(auth(buyer.accessToken));
+      const intent = fundResponse.body as PaymentIntentBody;
+      await postSignedWebhook(chargeSuccessPayload(intent.reference, 122_637));
+
+      expect((await getEscrow(escrowId, buyer.accessToken)).state).toBe(EscrowState.FUNDED);
+      expect(await ledger.getBalance(escrowHoldingRef(escrowId))).toEqual({
+        amount: 120_000,
+        currency: 'NGN',
+      });
+    } finally {
+      fakePaystack.seedDepositFee(0);
+    }
+  });
+
+  it('quarantines a payment that leaves out the processing fee', async () => {
+    fakePaystack.seedDepositFee(2_637);
+    try {
+      const { escrowId, buyer } = await createAgreedEscrow({ amount: 120_000, currency: 'NGN' });
+      const fundResponse = await request(server)
+        .post(`/payments/escrows/${escrowId}/fund`)
+        .set(auth(buyer.accessToken));
+      const intent = fundResponse.body as PaymentIntentBody;
+
+      await postSignedWebhook(chargeSuccessPayload(intent.reference, 120_000));
+
+      expect((await getEscrow(escrowId, buyer.accessToken)).state).toBe(EscrowState.AGREED);
+      const stored = await paymentIntents.findOneOrFail({ where: { id: intent.id } });
+      expect(stored.status).toBe(PaymentIntentStatus.QUARANTINED);
+    } finally {
+      fakePaystack.seedDepositFee(0);
+    }
   });
 
   it('funds the escrow from a Flutterwave webhook, converting its major-unit amount', async () => {

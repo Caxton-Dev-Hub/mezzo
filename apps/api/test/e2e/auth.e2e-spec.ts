@@ -5,6 +5,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { generateReferralCode } from '../../src/platform/identity/users/referral-code';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
 import { RedisService } from '../../src/platform/redis/redis.service';
@@ -513,6 +514,7 @@ describe('Auth (e2e)', () => {
           passwordHash: null,
           googleSub: `google-${Date.now()}`,
           role: UserRole.USER,
+          referralCode: generateReferralCode(),
         }),
       );
 

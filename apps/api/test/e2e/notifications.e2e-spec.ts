@@ -98,7 +98,6 @@ describe('Notifications (e2e)', () => {
         inspectionWindowHours: 48,
         deliveryMethod: 'courier',
         itemDescription: 'A vintage camera',
-        feeBps: 250,
         price: { amount: 100_000, currency: 'NGN' },
         role: EscrowRole.BUYER,
       });

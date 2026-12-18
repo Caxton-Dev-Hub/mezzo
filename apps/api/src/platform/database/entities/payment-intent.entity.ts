@@ -38,6 +38,14 @@ export class PaymentIntent {
   @Column({ type: 'bigint', transformer: bigintTransformer })
   amount!: number;
 
+  @Column({
+    name: 'processing_fee_amount',
+    type: 'bigint',
+    default: 0,
+    transformer: bigintTransformer,
+  })
+  processingFeeAmount!: number;
+
   @Column({ type: 'varchar', length: 3 })
   currency!: Currency;
 

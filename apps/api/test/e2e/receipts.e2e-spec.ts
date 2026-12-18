@@ -71,7 +71,6 @@ describe('Receipts (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -234,8 +233,8 @@ describe('Receipts (e2e)', () => {
     expect(receipt.escrowId).toBe(escrowId);
     expect(receipt.state).toBe('FUNDED');
     expect(receipt.price).toEqual(validTerms.price);
-    expect(receipt.feeAmount).toEqual({ amount: 25_000, currency: 'NGN' });
-    expect(receipt.netAmount).toEqual({ amount: 975_000, currency: 'NGN' });
+    expect(receipt.feeAmount).toEqual({ amount: 5_000, currency: 'NGN' });
+    expect(receipt.netAmount).toEqual({ amount: 995_000, currency: 'NGN' });
     expect(receipt.buyerEmail).toBe(buyer.email);
     expect(receipt.sellerEmail).toBe(seller.email);
     expect(receipt.fundedAt).toEqual(expect.any(String));

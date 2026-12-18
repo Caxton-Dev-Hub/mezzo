@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { createHmac, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { PLATFORM_FEE_BPS } from '@mezzo/shared-types';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -83,7 +84,6 @@ describe('WhatsApp bot (e2e)', () => {
     inspectionWindowHours: 48,
     deliveryMethod: 'courier',
     itemDescription: 'A vintage camera',
-    feeBps: 250,
   };
 
   function uniqueEmail(): string {
@@ -208,7 +208,7 @@ describe('WhatsApp bot (e2e)', () => {
     const status = await postSignedPaystackWebhook(chargeSuccessPayload(intent.reference, priceAmount));
     expect(status).toBe(200);
 
-    return { escrowId: draft.id, buyer, seller, priceAmount, feeBps: defaultTerms.feeBps };
+    return { escrowId: draft.id, buyer, seller, priceAmount, feeBps: PLATFORM_FEE_BPS };
   }
 
   async function shipAndDeliver(escrowId: string, seller: { accessToken: string }, buyer: { accessToken: string }): Promise<void> {
@@ -291,6 +291,10 @@ describe('WhatsApp bot (e2e)', () => {
       const account = await whatsappAccounts.findOne({ where: { phoneNumber: phone } });
       return account !== null;
     }, 5000);
+    await waitFor(
+      () => Promise.resolve(whatsappClient.lastMessageTo(phone)?.body.includes('now linked') ?? false),
+      5000,
+    );
 
     return phone;
   }
