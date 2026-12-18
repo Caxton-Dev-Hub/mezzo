@@ -35,11 +35,13 @@ export function RaiseDisputeModal({
   const evidenceRequired = escrowState === 'DELIVERED';
 
   const mutation = useMutation({
-    mutationFn: () => raiseDispute(escrowId, { reasonCode: reasonCode as DisputeReasonCode, statement }),
+    mutationFn: () =>
+      raiseDispute(escrowId, { reasonCode: reasonCode as DisputeReasonCode, statement }),
     onSuccess: (dispute) => {
-      queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
-      queryClient.invalidateQueries({ queryKey: ['escrow-events', escrowId] });
-      queryClient.invalidateQueries({ queryKey: ['escrow-disputes', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrow', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrow-events', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrow-disputes', escrowId] });
+      void queryClient.invalidateQueries({ queryKey: ['escrows'] });
       onClose();
       router.push(`/disputes/${dispute.id}`);
     },
@@ -104,13 +106,13 @@ export function RaiseDisputeModal({
         </p>
       ) : null}
 
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
         <Button
           type="button"
-          className="bg-danger text-vellum hover:bg-danger-deep"
+          variant="destructive"
           disabled={!canSubmit}
           loading={mutation.isPending}
           onClick={() => mutation.mutate()}

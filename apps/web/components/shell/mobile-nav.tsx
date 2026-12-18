@@ -1,24 +1,51 @@
 'use client';
 
-import { Menu, X, User, Wallet as WalletIcon, Shield } from 'lucide-react';
+import { Menu, X, User } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuthStore } from '../../lib/auth-store';
 import { useLogout } from '../../hooks/use-logout';
+import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
+import { useBodyScrollLock } from '../ui/modal';
+import { ConnectWalletButton } from '../stellar/connect-wallet-button';
+import { Avatar } from '../profile/avatar';
+import { isNavItemActive, navItemsFor } from './nav-items';
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
   const logout = useLogout();
 
-  const handleClose = () => setOpen(false);
+  useBodyScrollLock(open);
 
-  const handleLogout = () => {
-    logout.mutate();
-    handleClose();
-  };
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open]);
+
+  if (status !== 'authenticated' || !user) {
+    return null;
+  }
+
+  const links = [
+    ...navItemsFor(user.role),
+    { href: '/profile', label: 'Profile', icon: User, matches: ['/profile'] },
+  ];
 
   return (
     <>
@@ -26,75 +53,83 @@ export function MobileNav() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open menu"
-        className="rounded-full p-2 text-fog hover:text-vellum md:hidden"
+        aria-expanded={open}
+        className="rounded-full p-2 text-fog transition-colors hover:bg-surface-2 hover:text-vellum lg:hidden"
       >
         <Menu className="h-5 w-5" />
       </button>
 
-      {open && (
-        <>
-          <div
-            className="fixed inset-0 z-50 bg-ink/80 backdrop-blur-sm md:hidden"
-            onClick={handleClose}
-          />
-          <div className="fixed inset-y-0 right-0 z-50 w-[280px] transform border-l border-line-soft bg-surface shadow-float transition-transform duration-300 md:hidden">
-            <div className="flex h-16 items-center justify-between border-b border-line-soft px-5">
-              <span className="text-sm text-vellum">Menu</span>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Close menu"
-                className="rounded-full p-2 text-mute hover:text-vellum"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {open
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu"
+              className="fixed inset-0 z-50 lg:hidden"
+            >
+              <div
+                className="absolute inset-0 bg-vellum/25 backdrop-blur-sm"
+                onClick={() => setOpen(false)}
+              />
+              <div className="absolute inset-y-0 right-0 flex w-[min(300px,85vw)] flex-col border-l border-line-soft bg-surface shadow-float">
+                <div className="flex h-16 items-center justify-between border-b border-line-soft px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar url={user.avatarUrl} name={user.email} size="sm" />
+                    <span className="truncate text-sm text-vellum">{user.email}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label="Close menu"
+                    className="rounded-full p-2 text-mute transition-colors hover:bg-surface-2 hover:text-vellum"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
 
-            <nav className="flex flex-col gap-1 p-4">
-              {status === 'authenticated' && user ? (
-                <>
-                  <Link
-                    href="/profile"
-                    onClick={handleClose}
-                    className="flex items-center gap-3 rounded-lg px-4 py-3 text-fog transition-colors hover:bg-surface-2 hover:text-vellum"
-                  >
-                    <User className="h-5 w-5" />
-                    <span>Profile</span>
-                  </Link>
-                  <Link
-                    href="/wallet"
-                    onClick={handleClose}
-                    className="flex items-center gap-3 rounded-lg px-4 py-3 text-fog transition-colors hover:bg-surface-2 hover:text-vellum"
-                  >
-                    <WalletIcon className="h-5 w-5" />
-                    <span>Wallet</span>
-                  </Link>
-                  {(user.role === 'ARBITER' || user.role === 'ADMIN') && (
-                    <Link
-                      href="/admin"
-                      onClick={handleClose}
-                      className="flex items-center gap-3 rounded-lg px-4 py-3 text-fog transition-colors hover:bg-surface-2 hover:text-vellum"
-                    >
-                      <Shield className="h-5 w-5" />
-                      <span>Arbiter</span>
-                    </Link>
-                  )}
-                  <div className="my-2 border-t border-line-soft" />
+                <nav aria-label="Mobile" className="flex flex-col gap-1 p-3">
+                  {links.map((item) => {
+                    const active = isNavItemActive(item, pathname);
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => setOpen(false)}
+                        className={cn(
+                          'flex items-center gap-3 rounded-lg px-4 py-3 text-sm transition-colors',
+                          active
+                            ? 'bg-mint/8 font-medium text-mint-deep'
+                            : 'text-fog hover:bg-surface-2 hover:text-vellum',
+                        )}
+                      >
+                        <Icon className="h-[18px] w-[18px]" />
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </nav>
+
+                <div className="mt-auto space-y-3 border-t border-line-soft p-4">
+                  <ConnectWalletButton className="w-full justify-center" />
                   <Button
                     variant="secondary"
-                    size="sm"
-                    onClick={handleLogout}
+                    onClick={() => {
+                      logout.mutate();
+                      setOpen(false);
+                    }}
                     loading={logout.isPending}
-                    className="w-full justify-start"
+                    className="w-full"
                   >
                     Sign out
                   </Button>
-                </>
-              ) : null}
-            </nav>
-          </div>
-        </>
-      )}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

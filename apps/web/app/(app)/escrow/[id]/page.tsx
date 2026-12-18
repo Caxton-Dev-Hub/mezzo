@@ -3,15 +3,16 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ReceiptText, ShieldAlert } from 'lucide-react';
 import { useAuthStore } from '../../../../lib/auth-store';
 import { getEscrow, getEscrowEvents } from '../../../../lib/escrow-client';
 import { listEscrowDisputes } from '../../../../lib/dispute-client';
 import { getEvidenceBundle } from '../../../../lib/evidence-client';
 import { ApiError } from '../../../../lib/api-error';
-import { ESCROW_STATE_LABELS } from '../../../../lib/escrow-state-labels';
+import { formatMoney } from '../../../../lib/money';
 import { DISPUTE_REASON_LABELS, DISPUTE_STATE_LABELS } from '../../../../lib/dispute-labels';
 import { StatusTimeline } from '../../../../components/escrow/status-timeline';
+import { EscrowStateBadge } from '../../../../components/escrow/escrow-state-badge';
 import { TermsPanel } from '../../../../components/escrow/terms-panel';
 import { ActionBar } from '../../../../components/escrow/action-bar';
 import { EvidenceViewer } from '../../../../components/evidence/evidence-viewer';
@@ -124,6 +125,7 @@ export default function EscrowDetailPage() {
     evidenceQuery.data?.items.filter((item) => item.phase === 'AT_SHIPMENT') ?? [];
   const dispute = disputesQuery.data?.[0];
   const counterparty = escrow.parties.find((party) => party.userId !== currentUserId);
+  const myRole = escrow.parties.find((party) => party.userId === currentUserId)?.role;
 
   return (
     <div>
@@ -132,22 +134,38 @@ export default function EscrowDetailPage() {
         className="inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-vellum"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to dashboard
+        All escrows
       </Link>
 
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-[1.75rem] leading-tight text-vellum sm:text-[2rem]">
+      <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-[12px] tracking-wide text-mute">{escrow.code}</span>
+            <EscrowStateBadge state={escrow.state} />
+          </div>
+          <h1 className="mt-2 font-display text-[1.75rem] leading-tight text-vellum sm:text-[2.25rem]">
             {escrow.terms?.itemDescription ?? 'Escrow'}
           </h1>
-          <p className="mt-1 text-sm text-fog">{ESCROW_STATE_LABELS[escrow.state]}</p>
+          {myRole ? (
+            <p className="mt-1.5 text-sm text-fog">
+              You are the {myRole === 'BUYER' ? 'buyer' : 'seller'} in this escrow.
+            </p>
+          ) : null}
         </div>
+        {escrow.terms ? (
+          <div className="shrink-0 sm:text-right">
+            <p className="text-[12px] text-mute">Price</p>
+            <p className="font-mono tabular text-xl text-vellum">
+              {formatMoney(escrow.terms.price.amount, escrow.terms.price.currency)}
+            </p>
+          </div>
+        ) : null}
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
-          <section className="rounded-xl border border-line-soft bg-surface shadow-card p-4">
-            <h2 className="text-sm font-medium text-vellum">Status</h2>
+          <section className="rounded-xl border border-line-soft bg-surface p-4 shadow-card sm:p-5">
+            <h2 className="text-sm font-medium text-vellum">Progress</h2>
             <div className="mt-4">
               <StatusTimeline
                 currentState={escrow.state}
@@ -180,7 +198,10 @@ export default function EscrowDetailPage() {
               {evidenceQuery.isLoading ? (
                 <div className="h-32 animate-pulse rounded-xl bg-surface-2" />
               ) : (
-                <EvidenceViewer items={shipmentEvidence} emptyLabel="No shipment evidence on file" />
+                <EvidenceViewer
+                  items={shipmentEvidence}
+                  emptyLabel="No shipment evidence on file"
+                />
               )}
             </section>
           ) : null}
@@ -191,7 +212,13 @@ export default function EscrowDetailPage() {
           </section>
         </div>
 
-        <div className="space-y-6">
+        <div className="order-first space-y-6 lg:order-none">
+          {currentUserId ? (
+            <div className="rounded-xl border border-line-soft bg-surface p-4 shadow-card ring-1 ring-mint/10">
+              <h2 className="mb-3 text-sm font-medium text-vellum">Next step</h2>
+              <ActionBar escrow={escrow} currentUserId={currentUserId} />
+            </div>
+          ) : null}
           {counterparty ? (
             <CounterpartyCard
               userId={counterparty.userId}
@@ -202,8 +229,7 @@ export default function EscrowDetailPage() {
             <div className="rounded-xl border border-danger/30 bg-danger/5 p-4">
               <h2 className="text-sm font-medium text-vellum">Dispute</h2>
               <p className="mt-1 text-[13px] text-fog">
-                {DISPUTE_STATE_LABELS[dispute.state]} ·{' '}
-                {DISPUTE_REASON_LABELS[dispute.reasonCode]}
+                {DISPUTE_STATE_LABELS[dispute.state]} · {DISPUTE_REASON_LABELS[dispute.reasonCode]}
               </p>
               <Link
                 href={`/disputes/${dispute.id}`}
@@ -217,16 +243,12 @@ export default function EscrowDetailPage() {
           {RECEIPT_ELIGIBLE_STATES.has(escrow.state) ? (
             <Link
               href={`/escrow/${escrow.id}/receipt`}
-              className="block rounded-xl border border-line-soft bg-surface shadow-card p-4 text-sm text-vellum hover:border-line"
+              className="group flex items-center gap-3 rounded-xl border border-line-soft bg-surface p-4 text-sm text-vellum shadow-card transition-colors hover:border-line"
             >
-              View receipt
+              <ReceiptText className="h-4 w-4 text-mute" />
+              <span className="flex-1">View receipt</span>
+              <ChevronRight className="h-4 w-4 text-mute transition-transform group-hover:translate-x-0.5" />
             </Link>
-          ) : null}
-          {currentUserId ? (
-            <div className="rounded-xl border border-line-soft bg-surface shadow-card p-4">
-              <h2 className="mb-3 text-sm font-medium text-vellum">Actions</h2>
-              <ActionBar escrow={escrow} currentUserId={currentUserId} />
-            </div>
           ) : null}
         </div>
       </div>

@@ -37,14 +37,13 @@ export function ConfirmModal({
           {error}
         </p>
       ) : null}
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>
           Cancel
         </Button>
         <Button
           type="button"
-          variant={destructive ? 'primary' : 'primary'}
-          className={destructive ? 'bg-danger text-vellum hover:bg-danger-deep' : undefined}
+          variant={destructive ? 'destructive' : 'primary'}
           loading={loading}
           disabled={loading || confirmDisabled}
           onClick={onConfirm}

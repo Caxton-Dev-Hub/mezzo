@@ -81,7 +81,9 @@ export default function AdminUserDetailPage() {
       <div className="flex flex-col items-center rounded-2xl border border-dashed border-line px-6 py-16 text-center">
         <ShieldAlert className="h-6 w-6 text-mute" />
         <p className="mt-3 text-sm text-vellum">
-          {userQuery.error instanceof ApiError ? userQuery.error.message : 'Could not load this user.'}
+          {userQuery.error instanceof ApiError
+            ? userQuery.error.message
+            : 'Could not load this user.'}
         </p>
       </div>
     );
@@ -129,8 +131,7 @@ export default function AdminUserDetailPage() {
         <div className="mt-5">
           <Button
             type="button"
-            variant={user.status === 'SUSPENDED' ? 'primary' : 'secondary'}
-            className={user.status === 'SUSPENDED' ? undefined : 'bg-danger text-vellum hover:bg-danger-deep'}
+            variant={user.status === 'SUSPENDED' ? 'primary' : 'destructive'}
             onClick={() => setStatusModalOpen(true)}
           >
             {user.status === 'SUSPENDED' ? 'Reactivate account' : 'Suspend account'}
@@ -320,7 +321,11 @@ export default function AdminUserDetailPage() {
           rows={2}
           value={statusReason}
           onChange={(event) => setStatusReason(event.target.value)}
-          placeholder={nextStatus === 'SUSPENDED' ? 'Why are you suspending this account?' : 'Why are you reactivating this account?'}
+          placeholder={
+            nextStatus === 'SUSPENDED'
+              ? 'Why are you suspending this account?'
+              : 'Why are you reactivating this account?'
+          }
         />
       </ConfirmModal>
     </div>

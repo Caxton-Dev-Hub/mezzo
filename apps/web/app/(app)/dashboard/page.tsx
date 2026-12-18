@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus, ShieldAlert } from 'lucide-react';
+import { Plus, SearchX, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { EscrowState } from '@mezzo/shared-types';
 import { useAuthStore } from '../../../lib/auth-store';
 import { useEscrowWizardStore } from '../../../lib/escrow-wizard-store';
@@ -11,7 +11,7 @@ import { listEscrows } from '../../../lib/escrow-client';
 import { getKycStatus } from '../../../lib/kyc-client';
 import { PAYOUT_MIN_TIER, verificationBlocks } from '../../../lib/kyc-tiers';
 import { ApiError } from '../../../lib/api-error';
-import { buttonVariants } from '../../../components/ui/button';
+import { Button, buttonVariants } from '../../../components/ui/button';
 import { Pagination } from '../../../components/ui/pagination';
 import { EscrowList } from '../../../components/escrow/escrow-list';
 import { DraftList } from '../../../components/escrow/draft-list';
@@ -90,15 +90,18 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-[1.75rem] leading-tight text-vellum sm:text-[2rem]">
-            {status === 'authenticated' && user ? `Welcome, ${user.email}` : 'Welcome'}
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-mute">Dashboard</p>
+          <h1 className="mt-2 font-display text-[2rem] leading-tight text-vellum sm:text-[2.25rem]">
+            Your escrows
           </h1>
-          <p className="mt-2 text-sm text-fog">
-            Your escrows will show up here once you start one. Money you&apos;ve received lives in
-            your{' '}
-            <Link href="/wallet" className="text-mint underline underline-offset-4">
+          <p className="mt-2 max-w-md text-sm text-fog">
+            Track every deal from invite to release. Money you&apos;ve received lives in your{' '}
+            <Link
+              href="/wallet"
+              className="text-mint underline underline-offset-4 hover:text-mint-deep"
+            >
               wallet
             </Link>
             .
@@ -107,7 +110,7 @@ export default function DashboardPage() {
         <Link
           href="/escrow/new"
           onClick={resetWizard}
-          className={buttonVariants({ className: 'gap-2 sm:w-auto' })}
+          className={buttonVariants({ className: 'shrink-0 gap-2 sm:w-auto' })}
         >
           <Plus className="h-4 w-4" />
           New escrow
@@ -138,11 +141,12 @@ export default function DashboardPage() {
       <div className="mt-4">
         {status === 'pending' || (escrowsQuery.isLoading && !escrowsQuery.data) ? (
           <div className="space-y-2">
-            <div className="h-16 animate-pulse rounded-xl bg-surface-2" />
-            <div className="h-16 animate-pulse rounded-xl bg-surface-2" />
+            <div className="h-[76px] animate-pulse rounded-xl bg-surface-2" />
+            <div className="h-[76px] animate-pulse rounded-xl bg-surface-2" />
+            <div className="h-[76px] animate-pulse rounded-xl bg-surface-2" />
           </div>
         ) : escrowsQuery.isError ? (
-          <div className="flex flex-col items-center rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+          <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
             <ShieldAlert className="h-6 w-6 text-mute" />
             <p className="mt-3 text-sm text-vellum">
               {escrowsQuery.error instanceof ApiError
@@ -158,29 +162,39 @@ export default function DashboardPage() {
             </button>
           </div>
         ) : escrows.length === 0 ? (
-          <div className="flex flex-col items-center rounded-2xl border border-dashed border-line px-6 py-14 text-center sm:py-20">
-            <p className="text-sm text-fog">
+          <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center sm:py-20">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-mint/8 text-mint">
+              {hasActiveFilters ? (
+                <SearchX className="h-5 w-5" />
+              ) : (
+                <ShieldCheck className="h-5 w-5" />
+              )}
+            </span>
+            <p className="mt-4 text-sm font-medium text-vellum">
               {hasActiveFilters ? 'No escrows match your filters' : 'No escrows yet'}
             </p>
             <p className="mt-1.5 max-w-xs text-[13px] text-mute">
               {hasActiveFilters
-                ? 'Try a different search term or clear the filters below.'
+                ? 'Try a different search term or clear the filters.'
                 : "Start one to document an item's condition and invite the other party."}
             </p>
             {hasActiveFilters ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={clearFilters}
-                className="mt-4 text-sm text-mint underline underline-offset-4"
+                className="mt-5"
               >
                 Clear filters
-              </button>
+              </Button>
             ) : (
               <Link
                 href="/escrow/new"
                 onClick={resetWizard}
-                className="mt-4 text-sm text-mint underline underline-offset-4"
+                className={buttonVariants({ size: 'sm', className: 'mt-5 gap-2' })}
               >
+                <Plus className="h-4 w-4" />
                 Create an escrow
               </Link>
             )}
