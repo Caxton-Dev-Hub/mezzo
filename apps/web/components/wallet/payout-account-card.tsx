@@ -18,7 +18,7 @@ export function PayoutAccountCard({ account, onChange }: PayoutAccountCardProps)
     return (
       <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Landmark className="h-5 w-5 text-mute" />
+          <Landmark className="h-5 w-5 shrink-0 text-mute" />
           <p className="text-sm text-fog">Add a payout account to withdraw to your bank.</p>
         </div>
         <Button type="button" size="sm" variant="secondary" onClick={onChange}>
@@ -30,9 +30,9 @@ export function PayoutAccountCard({ account, onChange }: PayoutAccountCardProps)
 
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl border border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3">
-        <Landmark className="h-5 w-5 text-mute" />
-        <div>
+      <div className="flex min-w-0 items-center gap-3">
+        <Landmark className="h-5 w-5 shrink-0 text-mute" />
+        <div className="min-w-0">
           <p className="text-sm text-vellum">
             {account.bankName} {maskAccountNumber(account.accountNumber)}
           </p>

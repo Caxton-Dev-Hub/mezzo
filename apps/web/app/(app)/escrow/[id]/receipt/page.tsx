@@ -110,11 +110,11 @@ export default function EscrowReceiptPage() {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Item</dt>
-          <dd className="text-right text-vellum">{receipt.itemDescription}</dd>
+          <dd className="min-w-0 text-right text-vellum">{receipt.itemDescription}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Delivery</dt>
-          <dd className="text-right text-vellum">{receipt.deliveryMethod}</dd>
+          <dd className="min-w-0 text-right text-vellum">{receipt.deliveryMethod}</dd>
         </div>
       </dl>
 
@@ -150,11 +150,11 @@ export default function EscrowReceiptPage() {
       <dl className="mt-4 space-y-3 rounded-xl border border-line-soft bg-surface shadow-card p-4 text-sm">
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Buyer</dt>
-          <dd className="text-right text-vellum">{receipt.buyerEmail}</dd>
+          <dd className="min-w-0 text-right text-vellum">{receipt.buyerEmail}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Seller</dt>
-          <dd className="text-right text-vellum">{receipt.sellerEmail}</dd>
+          <dd className="min-w-0 text-right text-vellum">{receipt.sellerEmail}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Created</dt>
@@ -175,7 +175,7 @@ export default function EscrowReceiptPage() {
         {receipt.paymentReference ? (
           <div className="flex justify-between gap-4">
             <dt className="text-fog">Payment reference</dt>
-            <dd className="text-right font-mono text-[12px] text-vellum">
+            <dd className="min-w-0 text-right font-mono text-[12px] text-vellum">
               {receipt.paymentReference}
             </dd>
           </div>

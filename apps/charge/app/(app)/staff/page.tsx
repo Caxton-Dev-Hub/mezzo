@@ -47,7 +47,7 @@ export default function StaffPage() {
         }
       />
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Out with customers"
           value={open.length}
@@ -82,7 +82,7 @@ export default function StaffPage() {
 
       {tab === 'rentals' ? (
         rentals.isLoading ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <SkeletonCard lines={2} />
             <SkeletonCard lines={2} />
             <SkeletonCard lines={2} />
@@ -107,7 +107,7 @@ export default function StaffPage() {
             />
           </Card>
         ) : (
-          <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {open.map(({ rental }) => (
               <RentalCard key={rental.id} rental={rental} action={<RentalActions rental={rental} compact />} />
             ))}

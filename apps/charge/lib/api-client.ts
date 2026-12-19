@@ -6,7 +6,10 @@ import type {
   CreatePowerbankDto,
   GoogleLoginDto,
   LoginDto,
+  DeleteShopDto,
+  DeleteShopResponse,
   LoginResponse,
+  PhoneVerificationSettingResponse,
   PowerbankDto,
   PowerbankListResponse,
   PresignAvatarDto,
@@ -18,12 +21,14 @@ import type {
   ProfileResponse,
   RecordSaleDto,
   ReferralSummary,
+  RentalRequirements,
   RegisterDto,
   RegisterResponse,
   ResendPhoneVerificationDto,
   ResendVerificationDto,
   UnreturnedRental,
   UpdateAccessoryDto,
+  UpdatePhoneVerificationRequiredDto,
   UpdatePricingDto,
   UserResponse,
   VerifyEmailDto,
@@ -192,6 +197,10 @@ export function getShops(): Promise<ShopResponse[]> {
 
 export function createShop(data: CreateShopDto): Promise<ShopResponse> {
   return post('/shops', data);
+}
+
+export function deleteShop(shopId: string, data: DeleteShopDto): Promise<DeleteShopResponse> {
+  return fetchApi(`/shops/${shopId}`, { method: 'DELETE', body: JSON.stringify(data) });
 }
 
 export interface StaffAssignment {
@@ -492,6 +501,20 @@ export function updateUserRole(
   data: { role: UserRole; reason: string },
 ): Promise<{ before: UserRole; after: UserRole }> {
   return patch(`/admin/users/${userId}/role`, data);
+}
+
+export function getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
+  return fetchApi('/admin/settings/phone-verification');
+}
+
+export function setPhoneVerificationRequired(
+  data: UpdatePhoneVerificationRequiredDto,
+): Promise<PhoneVerificationSettingResponse> {
+  return post('/admin/settings/phone-verification', data);
+}
+
+export function getRentalRequirements(): Promise<RentalRequirements> {
+  return fetchApi('/rentals/requirements');
 }
 
 export function verifyUserEmail(userId: string): Promise<{ emailVerifiedAt: string }> {

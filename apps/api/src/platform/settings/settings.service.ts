@@ -2,9 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { PlatformSettingsResponse } from '@mezzo/shared-types';
+import { PhoneVerificationSettingResponse, PlatformSettingsResponse } from '@mezzo/shared-types';
 import { PlatformFlag } from '../database/entities/platform-flag.entity';
-import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from './platform-flag-key';
+import {
+  PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
+  VERIFICATION_FLAG_KEY,
+  WHATSAPP_TRANSACTIONAL_FLAG_KEY,
+} from './platform-flag-key';
 
 @Injectable()
 export class SettingsService {
@@ -44,6 +48,40 @@ export class SettingsService {
 
   private defaultVerificationEnabled(): boolean {
     return this.configService.get<boolean>('VERIFICATION_ENABLED') ?? true;
+  }
+
+  async isPhoneVerificationRequired(): Promise<boolean> {
+    const { phoneVerificationRequired } = await this.getPhoneVerificationSetting();
+    return phoneVerificationRequired;
+  }
+
+  async getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
+    const flag = await this.flags.findOne({
+      where: { key: PHONE_VERIFICATION_REQUIRED_FLAG_KEY },
+    });
+
+    return {
+      phoneVerificationRequired: flag?.enabled ?? true,
+      updatedAt: flag?.updatedAt ?? null,
+      updatedById: flag?.updatedById ?? null,
+    };
+  }
+
+  async setPhoneVerificationRequired(
+    actorId: string,
+    required: boolean,
+  ): Promise<{ before: boolean; after: boolean }> {
+    const before = await this.isPhoneVerificationRequired();
+
+    await this.flags.save(
+      this.flags.create({
+        key: PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
+        enabled: required,
+        updatedById: actorId,
+      }),
+    );
+
+    return { before, after: required };
   }
 
   async isWhatsappTransactionalEnabled(): Promise<boolean> {

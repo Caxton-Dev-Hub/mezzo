@@ -67,7 +67,7 @@ export default function RentalDetailPage({ params }: { params: Promise<{ id: str
         <RentalStatusBadge status={rental.status} />
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {timeline.isOpen ? (
             <Card
@@ -107,7 +107,7 @@ export default function RentalDetailPage({ params }: { params: Promise<{ id: str
           <Card>
             <CardHeader title="Details" />
             <CardBody>
-              <dl className="grid gap-5 sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 {[
                   { icon: Store, label: 'Rented from', value: shopName(rental.shopId) },
                   ...(location ? [{ icon: MapPin, label: 'Location', value: location }] : []),

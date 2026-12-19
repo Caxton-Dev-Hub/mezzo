@@ -15,12 +15,14 @@ import { CurrentUser } from '../../platform/common/decorators/current-user.decor
 import { Roles } from '../../platform/common/decorators/roles.decorator';
 import { Public } from '../../platform/common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../platform/common/pipes/zod-validation.pipe';
+import { UuidValidationPipe } from '../../platform/common/pipes/uuid-validation.pipe';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
 import { VerificationSubmissionStatus } from '../database/entities/verification-submission.entity';
 import {
   presignVerificationPhotoSchema,
+  type DeleteShopResponse,
   type PresignVerificationPhotoDto,
   type PresignVerificationPhotoResponse,
   type ShopDirectoryEntry,
@@ -28,6 +30,8 @@ import {
 import {
   createShopSchema,
   CreateShopDto,
+  deleteShopSchema,
+  DeleteShopDto,
   assignStaffSchema,
   AssignStaffDto,
   submitVerificationSchema,
@@ -165,6 +169,16 @@ export class ShopsController {
   async getShop(@Param('id') id: string): Promise<ShopResponse> {
     const shop = await this.shopsService.getShop(id);
     return toShopResponse(shop);
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.ADMIN)
+  deleteShop(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('id', UuidValidationPipe) id: string,
+    @Body(new ZodValidationPipe(deleteShopSchema)) dto: DeleteShopDto,
+  ): Promise<DeleteShopResponse> {
+    return this.shopsService.deleteShop(currentUser.id, id, dto);
   }
 
   @Get(':id/staff')

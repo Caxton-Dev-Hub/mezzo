@@ -121,7 +121,7 @@ export function PricingPanel() {
   if (query.isLoading) {
     return (
       <Card>
-        <CardBody className="grid gap-4 md:grid-cols-2" role="status" aria-label="Loading pricing">
+        <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-2" role="status" aria-label="Loading pricing">
           {[0, 1, 2, 3].map((key) => (
             <Skeleton key={key} className="h-32 rounded-xl" />
           ))}
@@ -159,7 +159,7 @@ export function PricingPanel() {
             </Button>
           }
         />
-        <CardBody className="grid gap-4 md:grid-cols-2">
+        <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <PricingFact
             icon={<Banknote className="h-4 w-4 text-mint" />}
             label="Base rate"
@@ -205,7 +205,7 @@ export function PricingPanel() {
     <Card className="animate-rise-in">
       <CardHeader title="Edit pricing" description="Amounts are in naira. Changes apply to rentals started after the effective time." />
       <CardBody>
-        <form onSubmit={handleSubmit} noValidate className="grid gap-5 md:grid-cols-2">
+        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <Field label="Base rate (₦)" htmlFor="base-rate" error={errors.baseRate}>
             <Input id="base-rate" inputMode="decimal" value={draft.baseRate} onChange={set('baseRate')} aria-invalid={Boolean(errors.baseRate)} />
           </Field>

@@ -17,6 +17,8 @@ export const queryKeys = {
   pricing: ['pricing', 'public'] as const,
   adminPricing: ['pricing', 'admin'] as const,
   rentals: ['rentals'] as const,
+  rentalRequirements: ['rental-requirements'] as const,
+  phoneVerificationSetting: ['admin-settings', 'phone-verification'] as const,
   rental: (id: string) => ['rentals', id] as const,
   unreturnedRentals: ['rentals', 'unreturned'] as const,
   wallet: ['wallet', 'balance'] as const,

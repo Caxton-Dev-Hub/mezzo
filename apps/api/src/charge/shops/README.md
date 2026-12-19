@@ -37,12 +37,23 @@ Customers need shop names and locations to browse and scan powerbanks, but `GET 
 
 Only users with the STAFF role and a verified email can be assigned to a shop. Assigning a plain customer would give them nothing, because staff routes check the role, and it would make them look like staff in the admin UI.
 
+### Why deleting a shop removes its history but not its money
+
+`DELETE /shops/:id` removes the shop with its powerbanks, rentals and their charges, accessories, accessory sales and staff assignments, in one transaction. The foreign keys are `RESTRICT`, so the service deletes children in order and nothing can be left pointing at a missing shop.
+
+Ledger postings and audit events stay because both are append-only, and total revenue is read from the ledger, so it does not change. The per-shop revenue breakdown does lose the shop. Customer debts stay with their rental reference cleared: the customer still owes the money. Staff keep their accounts and role. Verifications belong to customers, not shops, so they stay too.
+
+A shop with an `ACTIVE` or `OVERDUE` rental cannot be deleted. The customer holds a unit and the base charge is still in the rental's holding account, where no one could recognise it once the rental is gone. `UNRETURNED` rentals do not block, because that status is final and would make the shop impossible to delete. The admin screen says to charge replacements first.
+
+Powerbanks and accessories are locked before the shop row, the same order checkout and accessory sales use, so a deletion and a sale at the same moment wait for each other instead of deadlocking.
+
 ## Endpoints
 
 - `POST /shops` - Create a new shop (ADMIN only)
 - `GET /shops` - List shops: every shop for ADMIN, assigned shops only for STAFF
 - `GET /shops/directory` - Public id, name and location of every shop
 - `GET /shops/:id` - Get shop details (ADMIN + STAFF)
+- `DELETE /shops/:id` - Delete a shop and its data, with a reason (ADMIN only)
 - `POST /shops/:id/staff` - Assign staff to shop (ADMIN only)
 - `DELETE /shops/:shopId/staff/:userId` - Remove staff from shop (ADMIN only)
 - `POST /verifications/presign` - Presigned upload URL for the caller's ID photo (authenticated users)

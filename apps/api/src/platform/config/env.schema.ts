@@ -94,7 +94,11 @@ export const envSchema = z.object({
   RESEND_API_KEY: optionalString,
   RESEND_FROM_EMAIL: stringWithDefault('notifications@mezzo.app'),
   TERMII_API_KEY: optionalString,
-  TERMII_BASE_URL: z.string().url().default('https://api.ng.termii.com'),
+  TERMII_BASE_URL: z
+    .string()
+    .url()
+    .default('https://api.ng.termii.com')
+    .transform((url) => url.replace(/\/+$/, '')),
   TERMII_SENDER_ID: stringWithDefault('Mezzo'),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
   OTEL_ENABLED: z

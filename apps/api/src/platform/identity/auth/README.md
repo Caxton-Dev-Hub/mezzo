@@ -240,6 +240,9 @@ endpoint can be used to enumerate registered addresses.
   `SMS_PROVIDER` that was missing from the env schema and the production
   compose file, so production silently used the fake sender and no customer
   ever received a code.
+- **The Termii host is configuration.** Termii gives each account its own base
+  URL, so phone codes and notifications both use `TERMII_BASE_URL`. Phone codes
+  used to hardcode a host and ignored it.
 - **Sending and checking codes are rate limited per user.** A resend costs
   money and also resets the attempt counter, so without a limit a caller could
   run up the SMS bill or guess codes indefinitely.

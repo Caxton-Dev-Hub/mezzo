@@ -31,6 +31,12 @@ describe('validateEnv defaults', () => {
     expect(env.JWT_ACCESS_TTL_SECONDS).toBe(300);
   });
 
+  it('drops the trailing slash from the Termii base url as the dashboard shows it', () => {
+    const env = validateEnv(baseEnv({ TERMII_BASE_URL: 'https://v4.api.termii.com/' }));
+
+    expect(env.TERMII_BASE_URL).toBe('https://v4.api.termii.com');
+  });
+
   it('turns the boolean-shaped flags into real booleans', () => {
     const env = validateEnv(baseEnv({ OTEL_ENABLED: 'true', S3_FORCE_PATH_STYLE: 'false' }));
 

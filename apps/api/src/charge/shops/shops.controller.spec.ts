@@ -34,6 +34,7 @@ describe('ShopsController', () => {
           provide: ShopsService,
           useValue: {
             createShop: jest.fn(),
+            deleteShop: jest.fn(),
             listShops: jest.fn(),
             getShop: jest.fn(),
             assignStaff: jest.fn(),
@@ -61,6 +62,18 @@ describe('ShopsController', () => {
     controller = module.get<ShopsController>(ShopsController);
     shopsService = module.get(ShopsService);
     storageProvider = module.get(STORAGE_PROVIDER);
+  });
+
+  describe('DELETE /shops/:id', () => {
+    it('passes the admin, the shop and the reason to the service', async () => {
+      const deleted = { powerbanks: 1, rentals: 2, accessories: 0, accessorySales: 0, staffAssignments: 1 };
+      shopsService.deleteShop.mockResolvedValue(deleted);
+
+      const result = await controller.deleteShop(mockAdmin, 'shop-id', { reason: 'Closed down' });
+
+      expect(result).toEqual(deleted);
+      expect(shopsService.deleteShop).toHaveBeenCalledWith('admin-id', 'shop-id', { reason: 'Closed down' });
+    });
   });
 
   describe('createShop', () => {

@@ -41,7 +41,7 @@ export default function StaffScanPage() {
         title="Powerbank scanner"
         description="Look up any powerbank in your shops and update its status."
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardBody className="space-y-4">
             <LazyQRScanner onScan={accept} />

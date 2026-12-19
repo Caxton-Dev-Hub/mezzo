@@ -27,7 +27,7 @@ export function TermsPanel({ terms, frozen }: TermsPanelProps) {
       <dl className="mt-3 space-y-3 text-sm">
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Item</dt>
-          <dd className="text-right text-vellum">{terms.itemDescription}</dd>
+          <dd className="min-w-0 text-right text-vellum">{terms.itemDescription}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Price</dt>
@@ -37,7 +37,7 @@ export function TermsPanel({ terms, frozen }: TermsPanelProps) {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Delivery</dt>
-          <dd className="text-right text-vellum">{terms.deliveryMethod}</dd>
+          <dd className="min-w-0 text-right text-vellum">{terms.deliveryMethod}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Inspection window</dt>
@@ -45,7 +45,7 @@ export function TermsPanel({ terms, frozen }: TermsPanelProps) {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Platform fee</dt>
-          <dd className="text-right text-vellum">
+          <dd className="min-w-0 text-right text-vellum">
             {describePlatformFee(terms, terms.price.currency)}
           </dd>
         </div>

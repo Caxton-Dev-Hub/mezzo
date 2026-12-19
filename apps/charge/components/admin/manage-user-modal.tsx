@@ -101,7 +101,7 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
       title={user.nickname ?? user.email}
       description={
         <span className="flex flex-wrap items-center gap-2">
-          {user.nickname ? <span>{user.email}</span> : null}
+          {user.nickname ? <span className="min-w-0">{user.email}</span> : null}
           <Badge tone={ROLE_TONE[user.role]}>{titleCase(user.role)}</Badge>
           <span>Joined {formatDate(user.createdAt)}</span>
         </span>
@@ -154,7 +154,7 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
         </Section>
 
         <Section title="Role" description={isSelf ? 'You cannot change your own role.' : 'Staff can run shops; admins manage everything.'}>
-          <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-start">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-start">
             <Select value={role} onChange={(event) => setRole(event.target.value as UserRole)} disabled={isSelf || busy} aria-label="Role">
               {ROLES.map((item) => (
                 <option key={item} value={item}>

@@ -25,6 +25,7 @@ describe('RentalsController', () => {
           provide: RentalsService,
           useValue: {
             checkout: jest.fn(),
+            getRequirements: jest.fn(),
             checkin: jest.fn(),
             listRentals: jest.fn(),
             getRental: jest.fn(),
@@ -46,6 +47,14 @@ describe('RentalsController', () => {
 
     controller = module.get<RentalsController>(RentalsController);
     service = module.get(RentalsService);
+  });
+
+  describe('GET /rentals/requirements', () => {
+    it('returns what the service reports', async () => {
+      service.getRequirements.mockResolvedValue({ phoneVerificationRequired: false });
+
+      await expect(controller.getRequirements()).resolves.toEqual({ phoneVerificationRequired: false });
+    });
   });
 
   describe('POST /rentals/checkout', () => {

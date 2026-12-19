@@ -61,7 +61,7 @@ export function StepReview() {
       <dl className="space-y-3 rounded-xl border border-line-soft bg-surface shadow-card p-4 text-sm">
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Item</dt>
-          <dd className="text-right text-vellum">{terms.itemDescription}</dd>
+          <dd className="min-w-0 text-right text-vellum">{terms.itemDescription}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Price</dt>
@@ -69,7 +69,7 @@ export function StepReview() {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Delivery</dt>
-          <dd className="text-right text-vellum">{terms.deliveryMethod}</dd>
+          <dd className="min-w-0 text-right text-vellum">{terms.deliveryMethod}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Inspection window</dt>
@@ -77,7 +77,7 @@ export function StepReview() {
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fog">Platform fee</dt>
-          <dd className="text-right text-vellum">
+          <dd className="min-w-0 text-right text-vellum">
             {describePlatformFee(terms, terms.price.currency)}
           </dd>
         </div>

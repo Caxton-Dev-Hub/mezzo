@@ -99,7 +99,7 @@ export default function AdminOperationsPage() {
         description="Review ID verifications and chase rentals that have not come back."
       />
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {isAdmin ? (
           <StatCard label="Pending verifications" value={pending.data?.length ?? 0} loading={pending.isLoading} icon={<ShieldCheck className="h-4 w-4" />} />
         ) : null}

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
-import { UnreturnedRental } from '@mezzo/shared-types';
+import { RentalRequirements, UnreturnedRental } from '@mezzo/shared-types';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { RentalCharge, RentalChargeType } from '../database/entities/rental-charge.entity';
 import { Powerbank, PowerbankStatus } from '../database/entities/powerbank.entity';
@@ -15,6 +15,7 @@ import {
 } from '../database/entities/verification-submission.entity';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { AuditService } from '../../platform/audit/audit.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { UsersService } from '../../platform/identity/users/users.service';
 import { PricingService } from './pricing.service';
 import { Money } from '../../platform/common/money/money';
@@ -60,9 +61,14 @@ export class RentalsService {
     private readonly usersService: UsersService,
     private readonly pricingService: PricingService,
     private readonly shopsService: ShopsService,
+    private readonly settingsService: SettingsService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
+
+  async getRequirements(): Promise<RentalRequirements> {
+    return { phoneVerificationRequired: await this.settingsService.isPhoneVerificationRequired() };
+  }
 
   async checkout(actor: AuthenticatedUser, dto: CheckoutDto): Promise<Rental> {
     const customer = await this.usersService.findByEmail(dto.customerEmail);
@@ -79,7 +85,7 @@ export class RentalsService {
 
     const customerId = customer.id;
 
-    if (!customer.phoneVerifiedAt) {
+    if (!customer.phoneVerifiedAt && (await this.settingsService.isPhoneVerificationRequired())) {
       throw new PhoneNotVerifiedError();
     }
 

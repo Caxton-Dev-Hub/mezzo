@@ -61,7 +61,7 @@ export default function AdminUsersPage() {
         Every account on the platform — search, change roles, and suspend when needed.
       </p>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
           <Input
@@ -80,7 +80,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Filter by role"
-          className="sm:w-44"
+          className="lg:w-44"
         >
           {ROLE_FILTERS.map((value) => (
             <option key={value} value={value}>
@@ -95,7 +95,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Filter by status"
-          className="sm:w-44"
+          className="lg:w-44"
         >
           {STATUS_FILTERS.map((value) => (
             <option key={value} value={value}>
@@ -110,7 +110,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Filter by KYC tier"
-          className="sm:w-44"
+          className="lg:w-44"
         >
           {KYC_FILTERS.map((value) => (
             <option key={value} value={value}>

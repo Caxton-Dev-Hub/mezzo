@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/ui/page-header';
 
 export default function VerifyPage() {
   return (
-    <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1fr_18rem]">
+    <div className="mx-auto grid grid-cols-1 max-w-5xl gap-8 lg:grid-cols-[1fr_18rem]">
       <div>
         <PageHeader
           eyebrow="One-time setup"

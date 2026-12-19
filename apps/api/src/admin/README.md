@@ -20,6 +20,7 @@ record of who did what.
 | `GET /admin/kyc/queue?status=` | ADMIN | `KycVerification` rows, optionally filtered by status. |
 | `POST /admin/kyc/users/:userId/tier` | ADMIN | Manual tier override. |
 | `GET /admin/users` | ADMIN | User roster with role and KYC tier. |
+| `GET`, `POST /admin/settings/phone-verification` | ADMIN | Read, or change with a reason, whether Charge customers must verify their phone before renting. |
 | `GET /admin/audit` | ADMIN | `AuditEvent` rows, optionally filtered by entity. |
 
 Every response shape above that the web console reads — the dispute summary, the

@@ -10,6 +10,10 @@ Checkout blocks users who have not verified their phone number. The phone verifi
 
 This check applies to all rentals, not just the first one: if a user's phoneVerifiedAt is null, they cannot rent until they verify their phone via POST /auth/phone/verify. Users receive a 403 response with the message "Phone number must be verified before renting a powerbank" if they attempt checkout while unverified.
 
+### Phone verification can be waived
+
+Admins can waive the phone check for everyone, because codes cannot be delivered until the SMS provider approves the sender ID and no new customer could rent in the meantime. The waiver is a platform flag read at checkout. It never sets `phoneVerifiedAt`, so unproven numbers are not recorded as verified, and turning the check back on blocks those customers again. The approved ID check still applies, and the ID submission carries a phone number staff can call. `GET /rentals/requirements` tells the app whether to ask for a phone.
+
 ### Checkout blocks outstanding balances
 
 Checkout requires users to have zero uncleared outstanding balances before renting a new powerbank. This prevents accumulation of uncollectable debt and ensures customers settle previous charges before creating new rental obligations. The alternative (allowing rentals with outstanding balances) would increase financial risk, particularly for high-volume repeat customers.

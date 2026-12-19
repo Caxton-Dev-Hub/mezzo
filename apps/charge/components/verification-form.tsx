@@ -139,7 +139,7 @@ function VerificationFields() {
         <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="space-y-6" noValidate>
           {error ? <Alert tone="danger">{error}</Alert> : null}
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message} hint="As shown on your ID">
               <Input id="fullName" autoComplete="name" aria-invalid={Boolean(errors.fullName)} {...register('fullName')} />
             </Field>

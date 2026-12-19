@@ -58,3 +58,16 @@ export class InvalidVerificationPhotoKeyError extends DomainError {
     super('The ID photo must be uploaded through the verification upload endpoint');
   }
 }
+
+export class ShopHasOpenRentalsError extends DomainError {
+  readonly code = 'SHOP_HAS_OPEN_RENTALS';
+  readonly statusCode = HttpStatus.CONFLICT;
+
+  constructor(openRentals: number) {
+    super(
+      openRentals === 1
+        ? '1 rental from this shop is still out. Check it in or mark it unreturned before deleting the shop.'
+        : `${openRentals} rentals from this shop are still out. Check them in or mark them unreturned before deleting the shop.`,
+    );
+  }
+}

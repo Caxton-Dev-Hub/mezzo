@@ -75,6 +75,9 @@ factory-selected by an env enum" shape as
 (`resend`, `termii`). `FakeNotificationChannel` records every delivery in
 memory (`.sent`) so tests can assert on it directly.
 
+Phone numbers are stored as the user typed them, so `TermiiSmsChannel` converts
+them to Termii's international format with the same helper phone codes use.
+
 Delivery failure marks the `Notification` row `FAILED` and rethrows, so
 BullMQ's `attempts`/`backoff` (`NOTIFICATION_QUEUE_ATTEMPTS`/
 `NOTIFICATION_QUEUE_BACKOFF_MS`) retry it — this is the first queue in

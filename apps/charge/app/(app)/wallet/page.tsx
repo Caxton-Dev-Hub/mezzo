@@ -52,9 +52,9 @@ export default function WalletPage() {
         }
       />
 
-      <div className="grid gap-8 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-mint via-mint to-mint-deep p-8 text-white shadow-float">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-mint via-mint to-mint-deep p-6 text-white sm:p-8 shadow-float">
             <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
             <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-black/10 blur-3xl" />
             <div className="relative">
@@ -64,7 +64,7 @@ export default function WalletPage() {
               ) : balance.isError ? (
                 <p className="mt-2 text-lg">Balance unavailable right now</p>
               ) : (
-                <p className="mt-1 animate-fade-in font-display text-6xl tabular">
+                <p className="mt-1 animate-fade-in font-display text-4xl tabular sm:text-6xl">
                   {formatKobo(balance.data?.available.amount ?? 0, balance.data?.available.currency)}
                 </p>
               )}
@@ -122,14 +122,16 @@ export default function WalletPage() {
                       >
                         <Icon className="h-4 w-4" />
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium">{activityLabel(entry.kind, credit)}</p>
-                        <p className="text-sm text-mute">{formatDateTime(entry.occurredAt)}</p>
+                      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium">{activityLabel(entry.kind, credit)}</p>
+                          <p className="text-sm text-mute">{formatDateTime(entry.occurredAt)}</p>
+                        </div>
+                        <p className={cn('mt-0.5 shrink-0 font-medium tabular sm:mt-0', credit ? 'text-mint-deep' : 'text-vellum')}>
+                          {credit ? '+' : '−'}
+                          {formatKobo(entry.amount.amount, entry.amount.currency)}
+                        </p>
                       </div>
-                      <p className={cn('font-medium tabular', credit ? 'text-mint-deep' : 'text-vellum')}>
-                        {credit ? '+' : '−'}
-                        {formatKobo(entry.amount.amount, entry.amount.currency)}
-                      </p>
                     </li>
                   );
                 })}

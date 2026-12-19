@@ -1,6 +1,8 @@
 export {
   createShopSchema,
   type CreateShopDto,
+  deleteShopSchema,
+  type DeleteShopDto,
   assignStaffSchema,
   type AssignStaffDto,
   submitVerificationSchema,

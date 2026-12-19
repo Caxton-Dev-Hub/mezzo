@@ -37,15 +37,17 @@ export function PayoutList({ payouts }: PayoutListProps) {
         return (
           <li key={payout.id} className="flex items-center gap-3 px-4 py-3">
             <Icon className={`h-4 w-4 shrink-0 ${PAYOUT_STATUS_STYLES[payout.status]}`} />
-            <div className="min-w-0 flex-1">
-              <p className="tabular text-sm text-vellum">
-                {formatMoney(payout.amount, payout.currency)}
+            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="tabular text-sm text-vellum">
+                  {formatMoney(payout.amount, payout.currency)}
+                </p>
+                <p className="text-[13px] text-mute">{formatDateTime(payout.createdAt)}</p>
+              </div>
+              <p className={`mt-0.5 shrink-0 text-[13px] sm:mt-0 ${PAYOUT_STATUS_STYLES[payout.status]}`}>
+                {PAYOUT_STATUS_LABELS[payout.status]}
               </p>
-              <p className="text-[13px] text-mute">{formatDateTime(payout.createdAt)}</p>
             </div>
-            <p className={`shrink-0 text-[13px] ${PAYOUT_STATUS_STYLES[payout.status]}`}>
-              {PAYOUT_STATUS_LABELS[payout.status]}
-            </p>
           </li>
         );
       })}

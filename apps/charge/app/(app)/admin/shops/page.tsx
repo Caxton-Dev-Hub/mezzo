@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Plus, Store, UserMinus, UserPlus, Users } from 'lucide-react';
+import { MapPin, Plus, Store, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { AuthGuard } from '@/components/auth-guard';
+import { DeleteShopModal } from '@/components/admin/delete-shop-modal';
 import { StaffAssignmentModal } from '@/components/staff-assignment-modal';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -83,6 +84,7 @@ function CreateShopModal({ onClose }: { onClose: () => void }) {
 function ShopCard({ shop }: { shop: ShopResponse }) {
   const queryClient = useQueryClient();
   const [assigning, setAssigning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [removing, setRemoving] = useState<StaffAssignment | null>(null);
   const staff = useQuery({ queryKey: queryKeys.shopStaff(shop.id), queryFn: () => getShopStaff(shop.id) });
 
@@ -103,13 +105,16 @@ function ShopCard({ shop }: { shop: ShopResponse }) {
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-mint">
             <Store className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="truncate font-display text-xl">{shop.name}</h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-fog">
               <MapPin className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{shop.location}</span>
             </p>
           </div>
+          <Button size="icon" variant="ghost" aria-label={`Delete ${shop.name}`} onClick={() => setDeleting(true)}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
         </div>
 
         <div className="mt-5 flex items-center justify-between">
@@ -158,6 +163,8 @@ function ShopCard({ shop }: { shop: ShopResponse }) {
         )}
       </CardBody>
       <p className="border-t border-line-soft px-6 py-3 text-xs text-mute">Opened {formatDate(shop.createdAt)}</p>
+
+      {deleting ? <DeleteShopModal shop={shop} onClose={() => setDeleting(false)} /> : null}
 
       {assigning ? (
         <StaffAssignmentModal
@@ -209,7 +216,7 @@ function ShopsContent() {
         }
       />
       {shops.isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading shops">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading shops">
           {[0, 1, 2].map((key) => (
             <SkeletonCard key={key} lines={4} />
           ))}
@@ -219,7 +226,7 @@ function ShopsContent() {
           {errorMessage(shops.error, 'Try again in a moment.')}
         </Alert>
       ) : shops.data && shops.data.length > 0 ? (
-        <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {shops.data.map((shop) => (
             <ShopCard key={shop.id} shop={shop} />
           ))}

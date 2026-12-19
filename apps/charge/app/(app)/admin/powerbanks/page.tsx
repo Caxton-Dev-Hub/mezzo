@@ -75,7 +75,7 @@ function CreatePowerbankForm() {
     <Card className="mb-8">
       <CardHeader title="Add a powerbank" description="Numbers are unique within a shop. Print its QR code once it is added." />
       <CardBody>
-        <form onSubmit={handleSubmit} noValidate className="grid items-start gap-4 sm:grid-cols-[1fr_10rem_auto]">
+        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[1fr_10rem_auto]">
           <Field label="Shop" htmlFor="new-shop" error={errors.shopId}>
             <Select id="new-shop" value={shopId} onChange={(event) => setShopId(event.target.value)} aria-invalid={Boolean(errors.shopId)}>
               <option value="">Select a shop</option>
@@ -211,10 +211,10 @@ export default function PowerbanksPage() {
               const busy = mutation.isPending && mutation.variables?.id === item.id;
               return (
                 <li key={item.id} className="flex flex-wrap items-center gap-4 px-5 py-3.5 transition-colors hover:bg-surface-2/60">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-mint/10 font-display text-lg text-mint-deep">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-mint/10 font-display text-lg text-mint-deep">
                     {item.number}
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
                     <p className="font-medium">Powerbank #{item.number}</p>
                     <p className="truncate text-sm text-fog">{shopLabel(item.shopId)}</p>
                   </div>
