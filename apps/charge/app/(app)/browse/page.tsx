@@ -42,7 +42,7 @@ function groupByShop(items: PowerbankDto[]): ShopGroup[] {
 
 function ShopGridSkeleton() {
   return (
-    <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading powerbanks">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading powerbanks">
       {Array.from({ length: 3 }, (_, index) => (
         <div key={index} className="rounded-2xl border border-line bg-surface p-6 shadow-card">
           <div className="flex items-center gap-3">
@@ -122,14 +122,14 @@ export default function BrowsePage() {
       />
 
       <Card className="mb-8 overflow-hidden">
-        <CardBody className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+        <CardBody className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto] md:items-center">
           <div>
             <h2 className="font-display text-2xl">Scan to rent</h2>
             <p className="mt-1 text-sm text-fog">
               Every powerbank has a QR code on it. Scan it with your camera, or type the number printed beside it.
             </p>
             <form onSubmit={handleManual} className="mt-4 flex max-w-sm gap-2">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Keyboard className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
                 <Input
                   value={manualCode}
@@ -195,7 +195,7 @@ export default function BrowsePage() {
           />
         </Card>
       ) : (
-        <div className="stagger grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
           {shops.map((shop) => {
             const location = shopLocation(shop.shopId);
             return (

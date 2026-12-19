@@ -21,7 +21,7 @@ export function StatCard({ label, value, icon, hint, loading = false, className 
       {loading ? (
         <Skeleton className="mt-3 h-8 w-28" />
       ) : (
-        <p className="mt-2 animate-fade-in font-display text-3xl tabular">{value}</p>
+        <p className="mt-2 animate-fade-in font-display text-3xl tabular lg:text-2xl xl:text-3xl">{value}</p>
       )}
       {hint ? <p className="mt-1 text-xs text-mute">{hint}</p> : null}
     </div>

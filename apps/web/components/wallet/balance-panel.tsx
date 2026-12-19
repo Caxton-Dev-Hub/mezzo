@@ -32,7 +32,7 @@ export function BalancePanel({ balances }: BalancePanelProps) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
       {cards.map(({ label, hint, icon: Icon, accent, money }) => (
         <section
           key={label}
@@ -43,7 +43,7 @@ export function BalancePanel({ balances }: BalancePanelProps) {
             <Icon className={`h-4 w-4 ${accent}`} />
             <h3 className="text-[13px] font-medium text-fog">{label}</h3>
           </div>
-          <p className="tabular mt-3 font-mono text-[1.35rem] leading-none text-vellum">
+          <p className="tabular mt-3 font-mono text-[1.35rem] leading-none text-vellum md:text-[1.1rem] lg:text-[1.35rem]">
             {formatMoney(money.amount, money.currency)}
           </p>
           <p className="mt-2 text-[13px] text-mute">{hint}</p>

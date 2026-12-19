@@ -71,7 +71,7 @@ export default function DashboardPage() {
         />
       ) : null}
 
-      <div className="grid gap-8 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
           <section>
             <div className="mb-4 flex items-center justify-between">
@@ -143,7 +143,7 @@ export default function DashboardPage() {
               {rentals.isLoading ? (
                 <SkeletonCard lines={1} />
               ) : (
-                <div className="stagger grid gap-4 sm:grid-cols-2">
+                <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {history.map((rental) => (
                     <RentalCard key={rental.id} rental={rental} />
                   ))}

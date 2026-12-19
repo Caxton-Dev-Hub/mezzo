@@ -116,7 +116,7 @@ function ModuleGroup({ title, modules }: { title: string; modules: ModuleEntry[]
             key={m.name}
             className="rounded-lg border border-line-soft bg-surface-2/50 p-4"
           >
-            <div className="flex items-baseline justify-between gap-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
               <span className="font-mono text-[13px] text-vellum">{m.name}</span>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-mute">
                 apps/api/src/{m.name}/README.md

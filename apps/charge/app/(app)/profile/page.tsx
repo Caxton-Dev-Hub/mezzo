@@ -138,7 +138,7 @@ export default function ProfilePage() {
                   ))}
                 </div>
               ) : (
-                <dl className="grid gap-5 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   {details.map(({ icon: Icon, label, value }) => (
                     <div key={label} className="flex gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-2 text-fog">

@@ -58,7 +58,7 @@ export default async function HomePage() {
       </header>
 
       <main className="flex-1">
-        <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pt-24">
+        <section className="mx-auto grid grid-cols-1 max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pt-24">
           <div className="animate-rise-in">
             <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-mint/20 bg-mint/5 px-3 py-1 text-xs font-medium text-mint-deep">
               <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-mint" />
@@ -89,7 +89,7 @@ export default async function HomePage() {
           </div>
 
           <div className="relative animate-rise-in [animation-delay:120ms]">
-            <div className="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-mint/15 via-transparent to-buyer/10 blur-2xl" />
+            <div className="absolute -inset-4 sm:-inset-6 rounded-[2.5rem] bg-gradient-to-br from-mint/15 via-transparent to-buyer/10 blur-2xl" />
             <div className="relative rounded-3xl border border-line bg-surface p-6 shadow-float">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-mute">Active rental</span>
@@ -138,7 +138,7 @@ export default async function HomePage() {
           <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-mute">How it works</p>
             <h2 className="mt-2 font-display text-4xl sm:text-5xl">Three steps to a full battery</h2>
-            <div className="mt-12 grid gap-6 md:grid-cols-3">
+            <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
               {STEPS.map(({ icon: Icon, title, body }, index) => (
                 <div key={title} className="reveal rounded-2xl border border-line bg-surface p-7 shadow-card">
                   <div className="flex items-center justify-between">
@@ -156,7 +156,7 @@ export default async function HomePage() {
         </section>
 
         <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
-          <div className="grid items-center gap-10 rounded-3xl border border-line bg-vellum p-8 text-ink shadow-float sm:p-12 lg:grid-cols-[1.3fr_1fr]">
+          <div className="grid grid-cols-1 items-center gap-10 rounded-3xl border border-line bg-vellum p-8 text-ink shadow-float sm:p-12 lg:grid-cols-[1.3fr_1fr]">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/60">Pricing</p>
               <h2 className="mt-2 font-display text-4xl sm:text-5xl">Simple, upfront pricing</h2>
@@ -168,7 +168,7 @@ export default async function HomePage() {
                 Create your account
               </ButtonLink>
             </div>
-            <dl className="grid gap-3">
+            <dl className="grid grid-cols-1 gap-3">
               {[
                 {
                   icon: BatteryCharging,

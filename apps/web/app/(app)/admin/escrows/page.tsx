@@ -154,8 +154,8 @@ export default function AdminEscrowsPage() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-mute">
-                  <span>Buyer {partyEmail(escrow, 'BUYER')}</span>
-                  <span>Seller {partyEmail(escrow, 'SELLER')}</span>
+                  <span className="min-w-0">Buyer {partyEmail(escrow, 'BUYER')}</span>
+                  <span className="min-w-0">Seller {partyEmail(escrow, 'SELLER')}</span>
                   <span>Updated {formatDateTime(escrow.updatedAt)}</span>
                   {escrow.requiresVerification ? <span>Verification required</span> : null}
                 </div>

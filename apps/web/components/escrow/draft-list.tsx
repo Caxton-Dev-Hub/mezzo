@@ -44,8 +44,8 @@ export function DraftList({ drafts }: { drafts: EscrowDetailResponse[] }) {
       <h2 className="mb-3 text-sm font-medium text-vellum">Drafts</h2>
       <ul className="divide-y divide-line-soft overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface/70">
         {drafts.map((draft) => (
-          <li key={draft.id} className="flex items-center gap-3 px-4 py-4 sm:px-5">
-            <div className="min-w-0 flex-1">
+          <li key={draft.id} className="flex flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:px-5">
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
               <p className="truncate text-sm font-medium text-vellum">
                 {draft.terms?.itemDescription ?? 'Untitled escrow'}
               </p>

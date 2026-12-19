@@ -136,14 +136,14 @@ function Overview() {
           {errorMessage(stats.error, 'Try again in a moment.')}
         </Alert>
       ) : (
-        <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map((card) => (
             <StatCard key={card.label} label={card.label} value={card.value} icon={card.icon} loading={stats.isLoading} />
           ))}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ChartCard
           title="Monthly revenue"
           description="Last 12 months"

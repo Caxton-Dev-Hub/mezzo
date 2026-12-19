@@ -61,7 +61,7 @@ export function RevenueChart({ data, variant }: { data: RevenueDatum[]; variant:
           </defs>
           <CartesianGrid stroke={LINE} strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="label" {...axisProps} />
-          <YAxis {...axisProps} width={72} tickFormatter={(value: number) => formatKoboCompact(value)} />
+          <YAxis {...axisProps} width="auto" tickFormatter={(value: number) => formatKoboCompact(value)} />
           <Tooltip content={RevenueTooltip} cursor={{ stroke: LINE }} />
           <Area type="monotone" dataKey="revenue" stroke={MINT} strokeWidth={2} fill="url(#revenue-fill)" />
         </AreaChart>
@@ -69,7 +69,7 @@ export function RevenueChart({ data, variant }: { data: RevenueDatum[]; variant:
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid stroke={LINE} strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="label" {...axisProps} />
-          <YAxis {...axisProps} width={72} tickFormatter={(value: number) => formatKoboCompact(value)} />
+          <YAxis {...axisProps} width="auto" tickFormatter={(value: number) => formatKoboCompact(value)} />
           <Tooltip content={RevenueTooltip} cursor={{ fill: LINE, opacity: 0.4 }} />
           <Bar dataKey="revenue" fill={MINT} radius={[6, 6, 0, 0]} maxBarSize={28} />
         </BarChart>

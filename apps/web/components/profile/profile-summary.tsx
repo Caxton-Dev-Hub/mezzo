@@ -34,7 +34,7 @@ export function ProfileSummary({ profile }: { profile: PublicProfileResponse }) 
             )}
             {profile.location ? (
               <span className="inline-flex items-center gap-1.5 text-fog">
-                <MapPin className="h-4 w-4" />
+                <MapPin className="h-4 w-4 shrink-0" />
                 {profile.location}
               </span>
             ) : null}
@@ -45,14 +45,14 @@ export function ProfileSummary({ profile }: { profile: PublicProfileResponse }) 
       {profile.bio ? <p className="mt-5 text-sm leading-relaxed text-fog">{profile.bio}</p> : null}
 
       <dl className="mt-6 grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-line-soft bg-surface-2 px-4 py-3">
+        <div className="rounded-xl border border-line-soft bg-surface-2 px-3 py-3 sm:px-4">
           <dt className="flex items-center gap-1.5 text-[13px] text-mute">
-            <Handshake className="h-4 w-4" />
+            <Handshake className="h-4 w-4 shrink-0" />
             Escrows completed
           </dt>
           <dd className="mt-1 text-lg text-vellum">{profile.completedEscrows}</dd>
         </div>
-        <div className="rounded-xl border border-line-soft bg-surface-2 px-4 py-3">
+        <div className="rounded-xl border border-line-soft bg-surface-2 px-3 py-3 sm:px-4">
           <dt className="text-[13px] text-mute">Member since</dt>
           <dd className="mt-1 text-lg text-vellum">{formatMemberSince(profile.memberSince)}</dd>
         </div>

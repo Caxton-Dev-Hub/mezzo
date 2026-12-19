@@ -138,7 +138,7 @@ function CreateAccessoryCard() {
     <Card className="mb-8">
       <CardHeader title="Add an accessory" description="Staff can sell it from the staff page once it is in stock." />
       <CardBody>
-        <form onSubmit={handleSubmit} noValidate className="grid items-start gap-4 md:grid-cols-[1fr_1fr_9rem_8rem_auto]">
+        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 items-start gap-4 md:grid-cols-[1fr_1fr_9rem_8rem_auto]">
           <Field label="Shop" htmlFor="new-accessory-shop" error={errors.shopId}>
             <Select
               id="new-accessory-shop"
@@ -240,7 +240,7 @@ function AccessoriesContent() {
           <ul className="stagger divide-y divide-line-soft">
             {items.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center gap-4 px-5 py-3.5">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-full sm:basis-0">
                   <p className="font-medium">{item.name}</p>
                   <p className="text-sm text-fog">{shopName(item.shopId)}</p>
                 </div>

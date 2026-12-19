@@ -209,7 +209,7 @@ function ShopsContent() {
         }
       />
       {shops.isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading shops">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading shops">
           {[0, 1, 2].map((key) => (
             <SkeletonCard key={key} lines={4} />
           ))}
@@ -219,7 +219,7 @@ function ShopsContent() {
           {errorMessage(shops.error, 'Try again in a moment.')}
         </Alert>
       ) : shops.data && shops.data.length > 0 ? (
-        <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {shops.data.map((shop) => (
             <ShopCard key={shop.id} shop={shop} />
           ))}

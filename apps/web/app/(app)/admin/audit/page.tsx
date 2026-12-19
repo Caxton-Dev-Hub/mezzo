@@ -71,13 +71,13 @@ export default function AdminAuditPage() {
                 className="rounded-xl border border-line-soft bg-surface p-4 shadow-card"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <p className="font-mono text-[12px] uppercase tracking-wide text-vellum">
+                  <p className="min-w-0 font-mono text-[12px] uppercase tracking-wide text-vellum">
                     {event.action}
                   </p>
                   <p className="shrink-0 text-[13px] text-mute">{formatDateTime(event.createdAt)}</p>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-mute">
-                  <span>
+                  <span className="min-w-0">
                     {event.entityType} · {event.entityId}
                   </span>
                   {event.actorId ? <span>By {event.actorId}</span> : null}

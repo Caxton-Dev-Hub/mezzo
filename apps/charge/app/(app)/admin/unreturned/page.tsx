@@ -58,24 +58,24 @@ function UnreturnedContent() {
           <ul className="stagger divide-y divide-line-soft">
             {items.map((item) => (
               <li key={item.rentalId} className="flex flex-wrap items-center gap-4 px-5 py-4 transition-colors hover:bg-surface-2/60">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-danger/10 font-display text-lg text-danger">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 font-display text-lg text-danger">
                   {item.powerbankNumber ?? '?'}
                 </div>
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0 space-y-1">
                   <p className="font-medium">
                     Powerbank #{item.powerbankNumber ?? '?'}{' '}
                     <span className="text-sm font-normal text-fog">
                       · {shopLabel(item.shopId)} · due {formatDate(item.dueAt)}
                     </span>
                   </p>
-                  <p className="flex items-center gap-1.5 truncate text-sm text-fog">
+                  <p className="flex items-center gap-1.5 text-sm text-fog">
                     <UserRound className="h-3.5 w-3.5 shrink-0" />
-                    {item.customer?.email ?? 'Unknown customer'}
+                    <span className="min-w-0 truncate">{item.customer?.email ?? 'Unknown customer'}</span>
                   </p>
-                  <p className="flex items-center gap-1.5 truncate text-sm">
+                  <p className="flex items-center gap-1.5 text-sm">
                     <UserRoundPlus className="h-3.5 w-3.5 shrink-0 text-fog" />
                     {item.referredBy ? (
-                      <span>
+                      <span className="min-w-0 truncate">
                         Referred by <span className="font-medium">{item.referredBy.email}</span>
                       </span>
                     ) : (

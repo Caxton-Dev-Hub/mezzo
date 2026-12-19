@@ -43,8 +43,8 @@ export function RentalCard({ rental, action }: RentalCardProps) {
             <RentalStatusBadge status={rental.status} />
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-fog">
-            <MapPin className="h-3.5 w-3.5" />
-            {shopName(rental.shopId)}
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span className="line-clamp-2 min-w-0">{shopName(rental.shopId)}</span>
           </p>
         </div>
         <div className="text-right">

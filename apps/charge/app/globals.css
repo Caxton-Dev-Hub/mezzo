@@ -146,6 +146,7 @@ body {
   color: var(--color-vellum);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "ss01", "cv01";
+  overflow-wrap: break-word;
 }
 
 :focus-visible {

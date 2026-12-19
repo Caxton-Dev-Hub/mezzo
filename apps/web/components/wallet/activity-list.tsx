@@ -46,31 +46,33 @@ export function ActivityList({ items }: ActivityListProps) {
               <ArrowUpRight className="h-4 w-4" />
             )}
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-vellum">{ACTIVITY_LABELS[item.kind]}</p>
-            <p className="text-[13px] text-mute">
-              {formatDateTime(item.occurredAt)}
-              {item.escrowId ? (
-                <>
-                  {' · '}
-                  <Link
-                    href={`/escrow/${item.escrowId}`}
-                    className="underline underline-offset-4 hover:text-fog"
-                  >
-                    View escrow
-                  </Link>
-                </>
-              ) : null}
+          <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm text-vellum">{ACTIVITY_LABELS[item.kind]}</p>
+              <p className="text-[13px] text-mute">
+                {formatDateTime(item.occurredAt)}
+                {item.escrowId ? (
+                  <>
+                    {' · '}
+                    <Link
+                      href={`/escrow/${item.escrowId}`}
+                      className="underline underline-offset-4 hover:text-fog"
+                    >
+                      View escrow
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            </div>
+            <p
+              className={`tabular mt-0.5 shrink-0 text-sm sm:mt-0 ${
+                item.direction === 'IN' ? 'text-mint' : 'text-vellum'
+              }`}
+            >
+              {item.direction === 'IN' ? '+' : '−'}
+              {formatMoney(item.amount.amount, item.amount.currency)}
             </p>
           </div>
-          <p
-            className={`tabular shrink-0 text-sm ${
-              item.direction === 'IN' ? 'text-mint' : 'text-vellum'
-            }`}
-          >
-            {item.direction === 'IN' ? '+' : '−'}
-            {formatMoney(item.amount.amount, item.amount.currency)}
-          </p>
         </li>
       ))}
     </ul>
