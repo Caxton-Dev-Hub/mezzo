@@ -2,14 +2,17 @@
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { checkoutSchema } from '@mezzo/shared-types';
 import {
   getAvailablePowerbanks,
+  getCustomer,
   getPublicPricing,
   getRentals,
   getShopDirectory,
   getShops,
   getWalletActivity,
   getWalletBalance,
+  searchUsers,
 } from '@/lib/api-client';
 import { shortRef } from '@/lib/utils';
 
@@ -18,7 +21,7 @@ export const queryKeys = {
   adminPricing: ['pricing', 'admin'] as const,
   rentals: ['rentals'] as const,
   rentalRequirements: ['rental-requirements'] as const,
-  phoneVerificationSetting: ['admin-settings', 'phone-verification'] as const,
+  customer: (userId: string) => ['customers', userId] as const,
   rental: (id: string) => ['rentals', id] as const,
   unreturnedRentals: ['rentals', 'unreturned'] as const,
   wallet: ['wallet', 'balance'] as const,
@@ -81,6 +84,27 @@ export function useShopDirectory() {
     [data],
   );
   return { shopName, shopLocation };
+}
+
+export function useCustomer(userId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.customer(userId ?? ''),
+    queryFn: () => getCustomer(userId ?? ''),
+    enabled: userId !== null,
+  });
+}
+
+export function useCustomerByEmail(email: string) {
+  const address = email.trim().toLowerCase();
+  const enabled = checkoutSchema.shape.customerEmail.safeParse(address).success;
+  const { data, isSuccess } = useQuery({
+    queryKey: queryKeys.userSearch(address),
+    queryFn: () => searchUsers(address),
+    enabled,
+    staleTime: 60_000,
+  });
+  const customerId = data?.find((user) => user.email.toLowerCase() === address)?.id ?? null;
+  return { customerId, notFound: enabled && isSuccess && customerId === null };
 }
 
 export function useInvalidateRentalData() {

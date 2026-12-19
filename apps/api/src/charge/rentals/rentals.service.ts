@@ -9,13 +9,8 @@ import {
   OutstandingBalance,
   OutstandingBalanceReason,
 } from '../database/entities/outstanding-balance.entity';
-import {
-  VerificationSubmission,
-  VerificationSubmissionStatus,
-} from '../database/entities/verification-submission.entity';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { AuditService } from '../../platform/audit/audit.service';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { UsersService } from '../../platform/identity/users/users.service';
 import { PricingService } from './pricing.service';
 import { Money } from '../../platform/common/money/money';
@@ -25,7 +20,7 @@ import { UserRole } from '../../platform/identity/users/entities/user-role.enum'
 import {
   RentalNotFoundError,
   PowerbankNotAvailableError,
-  UserNotVerifiedError,
+  CustomerRecordRequiredError,
   OutstandingBalanceExistsError,
   ReplacementChargeNotFoundError,
   CustomerNotFoundError,
@@ -40,6 +35,7 @@ import {
   ReplacementAlreadyReversedError,
 } from './rentals.errors';
 import { CheckoutDto } from './dto/rentals.schemas';
+import { CustomersService } from '../customers/customers.service';
 import { ShopsService } from '../shops/shops.service';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 
@@ -54,20 +50,22 @@ export class RentalsService {
     private readonly powerbanks: Repository<Powerbank>,
     @InjectRepository(OutstandingBalance)
     private readonly outstandingBalances: Repository<OutstandingBalance>,
-    @InjectRepository(VerificationSubmission)
-    private readonly verifications: Repository<VerificationSubmission>,
     private readonly ledgerService: LedgerService,
     private readonly auditService: AuditService,
     private readonly usersService: UsersService,
     private readonly pricingService: PricingService,
     private readonly shopsService: ShopsService,
-    private readonly settingsService: SettingsService,
+    private readonly customersService: CustomersService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
 
-  async getRequirements(): Promise<RentalRequirements> {
-    return { phoneVerificationRequired: await this.settingsService.isPhoneVerificationRequired() };
+  async getRequirements(userId: string): Promise<RentalRequirements> {
+    const [waived, recorded] = await Promise.all([
+      this.customersService.isPhoneVerificationWaived(userId),
+      this.customersService.hasRecord(userId),
+    ]);
+    return { phoneVerificationRequired: !waived, customerRecordRequired: !recorded };
   }
 
   async checkout(actor: AuthenticatedUser, dto: CheckoutDto): Promise<Rental> {
@@ -85,19 +83,15 @@ export class RentalsService {
 
     const customerId = customer.id;
 
-    if (!customer.phoneVerifiedAt && (await this.settingsService.isPhoneVerificationRequired())) {
+    if (
+      !customer.phoneVerifiedAt &&
+      !(await this.customersService.isPhoneVerificationWaived(customerId))
+    ) {
       throw new PhoneNotVerifiedError();
     }
 
-    const verification = await this.verifications.findOne({
-      where: {
-        userId: customerId,
-        status: VerificationSubmissionStatus.APPROVED,
-      },
-    });
-
-    if (!verification) {
-      throw new UserNotVerifiedError();
+    if (!(await this.customersService.hasRecord(customerId))) {
+      throw new CustomerRecordRequiredError();
     }
 
     const unclearedBalances = await this.outstandingBalances.find({

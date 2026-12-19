@@ -1,4 +1,11 @@
-import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpStatus,
+} from '@nestjs/common';
+import { DomainError } from '../../platform/common/errors/domain-error';
 
 export class RentalNotFoundError extends NotFoundException {
   constructor(rentalId: string) {
@@ -12,9 +19,12 @@ export class PowerbankNotAvailableError extends BadRequestException {
   }
 }
 
-export class UserNotVerifiedError extends ForbiddenException {
+export class CustomerRecordRequiredError extends DomainError {
+  readonly code = 'CUSTOMER_RECORD_REQUIRED';
+  readonly statusCode = HttpStatus.FORBIDDEN;
+
   constructor() {
-    super('User must have an approved verification to rent a powerbank');
+    super('Staff must take the customer’s photo and address before their first rental');
   }
 }
 

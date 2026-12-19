@@ -4,20 +4,21 @@ import type {
   CreateAccessoryDto,
   CreateShopDto,
   CreatePowerbankDto,
+  CustomerIdentity,
   GoogleLoginDto,
   LoginDto,
   DeleteShopDto,
   DeleteShopResponse,
   LoginResponse,
-  PhoneVerificationSettingResponse,
   PowerbankDto,
   PowerbankListResponse,
   PresignAvatarDto,
   PresignAvatarResponse,
-  PresignVerificationPhotoDto,
-  PresignVerificationPhotoResponse,
+  PresignCustomerPhotoDto,
+  PresignCustomerPhotoResponse,
+  SaveCustomerRecordDto,
+  SetPhoneWaiverDto,
   ShopDirectoryEntry,
-  SubmitVerificationDto,
   ProfileResponse,
   RecordSaleDto,
   ReferralSummary,
@@ -28,7 +29,6 @@ import type {
   ResendVerificationDto,
   UnreturnedRental,
   UpdateAccessoryDto,
-  UpdatePhoneVerificationRequiredDto,
   UpdatePricingDto,
   UserResponse,
   VerifyEmailDto,
@@ -307,10 +307,6 @@ export interface VerificationResponse {
   reviewNotes: string | null;
 }
 
-export function submitVerification(data: SubmitVerificationDto): Promise<VerificationResponse> {
-  return post('/shops/verifications', data);
-}
-
 export function getVerifications(status?: VerificationStatus): Promise<VerificationResponse[]> {
   return fetchApi(`/shops/verifications${status ? `?status=${status}` : ''}`);
 }
@@ -342,21 +338,6 @@ async function putToStorage(uploadUrl: string, file: File): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, `Upload failed (${response.status})`);
   }
-}
-
-export async function uploadVerificationPhoto(
-  file: File,
-  mimeType: PresignVerificationPhotoDto['mimeType'],
-): Promise<string> {
-  const { uploadUrl, key } = await post<PresignVerificationPhotoResponse>('/shops/verifications/presign', {
-    mimeType,
-  });
-  await putToStorage(uploadUrl, file);
-  return key;
-}
-
-export function getMyVerification(): Promise<{ verification: VerificationResponse | null }> {
-  return fetchApi('/shops/verifications/me');
 }
 
 export function getShopDirectory(): Promise<ShopDirectoryEntry[]> {
@@ -503,14 +484,28 @@ export function updateUserRole(
   return patch(`/admin/users/${userId}/role`, data);
 }
 
-export function getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
-  return fetchApi('/admin/settings/phone-verification');
+export function getCustomer(userId: string): Promise<CustomerIdentity> {
+  return fetchApi(`/customers/${userId}`);
 }
 
-export function setPhoneVerificationRequired(
-  data: UpdatePhoneVerificationRequiredDto,
-): Promise<PhoneVerificationSettingResponse> {
-  return post('/admin/settings/phone-verification', data);
+export function saveCustomerRecord(userId: string, data: SaveCustomerRecordDto): Promise<CustomerIdentity> {
+  return fetchApi(`/customers/${userId}/record`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function uploadCustomerPhoto(
+  userId: string,
+  file: File,
+  mimeType: PresignCustomerPhotoDto['mimeType'],
+): Promise<NonNullable<SaveCustomerRecordDto['photo']>> {
+  const { uploadUrl, key } = await post<PresignCustomerPhotoResponse>(`/customers/${userId}/photo/presign`, {
+    mimeType,
+  });
+  await putToStorage(uploadUrl, file);
+  return { key, declaredMime: mimeType };
+}
+
+export function setPhoneWaiver(userId: string, data: SetPhoneWaiverDto): Promise<CustomerIdentity> {
+  return fetchApi(`/customers/${userId}/phone-waiver`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
 export function getRentalRequirements(): Promise<RentalRequirements> {

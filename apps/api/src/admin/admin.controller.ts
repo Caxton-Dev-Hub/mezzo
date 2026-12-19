@@ -19,9 +19,6 @@ import {
   updateUserStatusSchema,
   UpdateUserStatusDto,
   UpdateUserStatusResult,
-  PhoneVerificationSettingResponse,
-  updatePhoneVerificationRequiredSchema,
-  UpdatePhoneVerificationRequiredDto,
   updateVerificationEnabledSchema,
   UpdateVerificationEnabledDto,
   reviewKycVerificationSchema,
@@ -355,23 +352,6 @@ export class AdminController {
     @Body(new ZodValidationPipe(updateVerificationEnabledSchema)) dto: UpdateVerificationEnabledDto,
   ): Promise<PlatformSettingsResponse> {
     return this.adminService.setVerificationEnabled(currentUser.id, dto);
-  }
-
-  @Get('settings/phone-verification')
-  @Roles(UserRole.ADMIN)
-  async getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
-    return this.adminService.getPhoneVerificationSetting();
-  }
-
-  @Post('settings/phone-verification')
-  @HttpCode(HttpStatus.OK)
-  @Roles(UserRole.ADMIN)
-  async setPhoneVerificationRequired(
-    @CurrentUser() currentUser: AuthenticatedUser,
-    @Body(new ZodValidationPipe(updatePhoneVerificationRequiredSchema))
-    dto: UpdatePhoneVerificationRequiredDto,
-  ): Promise<PhoneVerificationSettingResponse> {
-    return this.adminService.setPhoneVerificationRequired(currentUser.id, dto);
   }
 
   @Get('settings/whatsapp-transactional')

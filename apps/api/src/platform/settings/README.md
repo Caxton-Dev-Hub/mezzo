@@ -32,5 +32,3 @@ Settings are persisted in the database and cached in Redis for performance. Chan
 - Verification feature availability (live/coming-soon)
 - Payment provider configurations
 - Rate limits and feature toggles
-- Phone verification requirement (`PHONE_VERIFICATION_REQUIRED`). It is required unless an admin
-  has switched it off, so a missing row never opens the check.

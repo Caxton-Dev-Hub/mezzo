@@ -10,24 +10,20 @@ import {
   OutstandingBalance,
   OutstandingBalanceReason,
 } from '../database/entities/outstanding-balance.entity';
-import {
-  VerificationSubmission,
-  VerificationSubmissionStatus,
-} from '../database/entities/verification-submission.entity';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 // @ts-expect-error - used in type annotation
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type { LedgerPosting } from '../../platform/database/entities/ledger-posting.entity';
 import { AuditService } from '../../platform/audit/audit.service';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { UsersService } from '../../platform/identity/users/users.service';
 import { PricingService } from './pricing.service';
+import { CustomersService } from '../customers/customers.service';
 import { ShopsService } from '../shops/shops.service';
 import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { Money } from '../../platform/common/money/money';
 import {
-  UserNotVerifiedError,
+  CustomerRecordRequiredError,
   OutstandingBalanceExistsError,
   PowerbankNotAvailableError,
   CustomerNotFoundError,
@@ -51,11 +47,10 @@ describe('RentalsService', () => {
   let service: RentalsService;
   let rentalsRepo: jest.Mocked<Repository<Rental>>;
   let outstandingBalancesRepo: jest.Mocked<Repository<OutstandingBalance>>;
-  let verificationsRepo: jest.Mocked<Repository<VerificationSubmission>>;
   let ledgerService: jest.Mocked<LedgerService>;
   let auditService: jest.Mocked<AuditService>;
   let usersService: jest.Mocked<UsersService>;
-  let settingsService: jest.Mocked<SettingsService>;
+  let customersService: jest.Mocked<CustomersService>;
   let shopsService: jest.Mocked<ShopsService>;
   let powerbanksRepo: jest.Mocked<Repository<Powerbank>>;
 
@@ -107,12 +102,6 @@ describe('RentalsService', () => {
           },
         },
         {
-          provide: getRepositoryToken(VerificationSubmission),
-          useValue: {
-            findOne: jest.fn(),
-          },
-        },
-        {
           provide: LedgerService,
           useValue: {
             postTransaction: jest.fn(),
@@ -155,8 +144,11 @@ describe('RentalsService', () => {
           },
         },
         {
-          provide: SettingsService,
-          useValue: { isPhoneVerificationRequired: jest.fn().mockResolvedValue(true) },
+          provide: CustomersService,
+          useValue: {
+            isPhoneVerificationWaived: jest.fn().mockResolvedValue(false),
+            hasRecord: jest.fn().mockResolvedValue(true),
+          },
         },
         {
           provide: ShopsService,
@@ -178,15 +170,28 @@ describe('RentalsService', () => {
     service = module.get<RentalsService>(RentalsService);
     rentalsRepo = module.get(getRepositoryToken(Rental));
     outstandingBalancesRepo = module.get(getRepositoryToken(OutstandingBalance));
-    verificationsRepo = module.get(getRepositoryToken(VerificationSubmission));
     ledgerService = module.get(LedgerService);
     auditService = module.get(AuditService);
     usersService = module.get(UsersService);
     shopsService = module.get(ShopsService);
-    settingsService = module.get(SettingsService);
+    customersService = module.get(CustomersService);
     powerbanksRepo = module.get(getRepositoryToken(Powerbank));
 
     jest.clearAllMocks();
+  });
+
+  describe('getRequirements', () => {
+    it('reports what this user still needs before renting', async () => {
+      customersService.isPhoneVerificationWaived.mockResolvedValue(true);
+      customersService.hasRecord.mockResolvedValue(false);
+
+      await expect(service.getRequirements('user-id')).resolves.toEqual({
+        phoneVerificationRequired: false,
+        customerRecordRequired: true,
+      });
+      expect(customersService.isPhoneVerificationWaived).toHaveBeenCalledWith('user-id');
+      expect(customersService.hasRecord).toHaveBeenCalledWith('user-id');
+    });
   });
 
   describe('checkout', () => {
@@ -218,28 +223,23 @@ describe('RentalsService', () => {
       await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(PhoneNotVerifiedError);
     });
 
-    it('skips the phone check while it is waived but still requires an approved ID', async () => {
-      settingsService.isPhoneVerificationRequired.mockResolvedValue(false);
+    it('skips the phone check for a waived customer but still requires a staff record', async () => {
+      customersService.isPhoneVerificationWaived.mockResolvedValue(true);
       usersService.findByEmail.mockResolvedValue({ ...mockCustomer, phoneVerifiedAt: null } as User);
-      verificationsRepo.findOne.mockResolvedValue(null);
+      customersService.hasRecord.mockResolvedValue(false);
 
-      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(UserNotVerifiedError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(CustomerRecordRequiredError);
     });
 
-    it('should throw UserNotVerifiedError if user lacks APPROVED verification', async () => {
+    it('should throw CustomerRecordRequiredError if staff have not recorded the customer', async () => {
       usersService.findByEmail.mockResolvedValue(mockCustomer);
-      verificationsRepo.findOne.mockResolvedValue(null);
+      customersService.hasRecord.mockResolvedValue(false);
 
-      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(UserNotVerifiedError);
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(CustomerRecordRequiredError);
     });
 
     it('should throw OutstandingBalanceExistsError if user has uncleared balances', async () => {
       usersService.findByEmail.mockResolvedValue(mockCustomer);
-      verificationsRepo.findOne.mockResolvedValue({
-        id: 'v1',
-        userId,
-        status: VerificationSubmissionStatus.APPROVED,
-      } as VerificationSubmission);
 
       outstandingBalancesRepo.find.mockResolvedValue([
         {
@@ -257,11 +257,6 @@ describe('RentalsService', () => {
 
     it('should charge BASE_RATE_KOBO from wallet and create rental', async () => {
       usersService.findByEmail.mockResolvedValue(mockCustomer);
-      verificationsRepo.findOne.mockResolvedValue({
-        id: 'v1',
-        userId,
-        status: VerificationSubmissionStatus.APPROVED,
-      } as VerificationSubmission);
 
       outstandingBalancesRepo.find.mockResolvedValue([]);
 
@@ -318,11 +313,6 @@ describe('RentalsService', () => {
 
     it('should throw PowerbankNotAvailableError if powerbank is not AVAILABLE', async () => {
       usersService.findByEmail.mockResolvedValue(mockCustomer);
-      verificationsRepo.findOne.mockResolvedValue({
-        id: 'v1',
-        userId,
-        status: VerificationSubmissionStatus.APPROVED,
-      } as VerificationSubmission);
 
       outstandingBalancesRepo.find.mockResolvedValue([]);
 
@@ -545,11 +535,6 @@ describe('RentalsService', () => {
       } as User;
 
       usersService.findByEmail.mockResolvedValue(mockCustomer);
-      verificationsRepo.findOne.mockResolvedValue({
-        id: 'v1',
-        userId,
-        status: VerificationSubmissionStatus.APPROVED,
-      } as VerificationSubmission);
 
       outstandingBalancesRepo.find.mockResolvedValue([
         {
@@ -749,11 +734,6 @@ describe('RentalsService', () => {
 
     const readyCustomer = () => {
       usersService.findByEmail.mockResolvedValue(customer);
-      verificationsRepo.findOne.mockResolvedValue({
-        id: 'v1',
-        userId: customer.id,
-        status: VerificationSubmissionStatus.APPROVED,
-      } as VerificationSubmission);
       outstandingBalancesRepo.find.mockResolvedValue([]);
     };
 

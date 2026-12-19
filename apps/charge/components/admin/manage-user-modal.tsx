@@ -19,6 +19,8 @@ import {
   type UserRole,
 } from '@/lib/api-client';
 import { cn, errorMessage, formatDate, titleCase } from '@/lib/utils';
+import { CustomerRecordPanel } from '../customer-record-panel';
+import { PhoneWaiverControl } from './phone-waiver-control';
 import { ROLE_TONE } from './role-tone';
 
 const ROLES: UserRole[] = ['USER', 'STAFF', 'ADMIN', 'ARBITER'];
@@ -151,6 +153,14 @@ export function ManageUserModal({ user, isSelf, onClose }: ManageUserModalProps)
               {user.isPremium ? 'Remove premium' : 'Grant premium'}
             </Button>
           </div>
+        </Section>
+
+        <Section title="Phone verification" description="Waive this to let only this user rent without verifying their phone.">
+          <PhoneWaiverControl userId={user.id} />
+        </Section>
+
+        <Section title="Customer details" description="Photo and address taken by staff. The customer cannot see or change them.">
+          <CustomerRecordPanel userId={user.id} />
         </Section>
 
         <Section title="Role" description={isSelf ? 'You cannot change your own role.' : 'Staff can run shops; admins manage everything.'}>

@@ -1,13 +1,16 @@
 'use client';
 
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BatteryWarning, UserRound, UserRoundPlus } from 'lucide-react';
 import { AuthGuard } from '@/components/auth-guard';
+import { CustomerRecordPanel } from '@/components/customer-record-panel';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Modal } from '@/components/ui/modal';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { queryKeys, useShops } from '@/hooks/queries';
@@ -16,6 +19,7 @@ import { errorMessage, formatDate } from '@/lib/utils';
 
 function UnreturnedContent() {
   const { data: shops = [] } = useShops();
+  const [viewing, setViewing] = useState<{ id: string; email: string } | null>(null);
   const query = useQuery({ queryKey: queryKeys.unreturnedRentals, queryFn: getUnreturnedRentals });
 
   const shopLabel = (shopId: string) => shops.find((shop) => shop.id === shopId)?.name ?? 'Unknown shop';
@@ -83,6 +87,11 @@ function UnreturnedContent() {
                     )}
                   </p>
                 </div>
+                {item.customer ? (
+                  <Button size="sm" variant="secondary" onClick={() => setViewing(item.customer)}>
+                    View customer
+                  </Button>
+                ) : null}
                 <ButtonLink href={`/dashboard/rentals/${item.rentalId}`} size="sm" variant="secondary">
                   View rental
                 </ButtonLink>
@@ -91,6 +100,12 @@ function UnreturnedContent() {
           </ul>
         )}
       </Card>
+
+      {viewing ? (
+        <Modal open onClose={() => setViewing(null)} size="lg" title="Customer details" description={viewing.email}>
+          <CustomerRecordPanel userId={viewing.id} />
+        </Modal>
+      ) : null}
     </>
   );
 }

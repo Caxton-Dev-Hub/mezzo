@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nullableText } from '../common/nullable-text';
 import { kycTierSchema } from '../kyc';
 import { userRoleSchema } from '../users';
 import { ALLOWED_IMAGE_MIME_TYPES } from '../evidence';
@@ -10,15 +11,6 @@ export type AvatarMimeType = z.infer<typeof avatarMimeTypeSchema>;
 export const BUSINESS_NAME_MAX_LENGTH = 80;
 export const BIO_MAX_LENGTH = 280;
 export const LOCATION_MAX_LENGTH = 80;
-
-function nullableText(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max)
-    .nullable()
-    .transform((value) => (value === null || value.length === 0 ? null : value));
-}
 
 export const updateProfileSchema = z.object({
   businessName: nullableText(BUSINESS_NAME_MAX_LENGTH),

@@ -9,9 +9,7 @@ import {
   AdminUserListResponse,
   AdminWaitlistListQuery,
   AdminWaitlistListResponse,
-  PhoneVerificationSettingResponse,
   PlatformSettingsResponse,
-  UpdatePhoneVerificationRequiredDto,
   UpdateUserRoleDto,
   UpdateUserRoleResult,
   UpdateUserStatusDto,
@@ -27,11 +25,7 @@ import { ProviderFloatReport, ProviderFloatService } from '../platform/payments/
 import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
 import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
 import { SettingsService } from '../platform/settings/settings.service';
-import {
-  PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
-  VERIFICATION_FLAG_KEY,
-  WHATSAPP_TRANSACTIONAL_FLAG_KEY,
-} from '../platform/settings/platform-flag-key';
+import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../platform/settings/platform-flag-key';
 import { computeRiskItems } from './escrow-risk';
 import { DisputeService } from '../escrow/disputes/dispute.service';
 import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
@@ -92,6 +86,7 @@ import { AccessorySale } from '../charge/database/entities/accessory-sale.entity
 import { LedgerEntry } from '../platform/database/entities/ledger-entry.entity';
 import { LedgerPosting } from '../platform/database/entities/ledger-posting.entity';
 import { Powerbank } from '../charge/database/entities/powerbank.entity';
+import { CustomersService } from '../charge/customers/customers.service';
 import { ShopsService } from '../charge/shops/shops.service';
 import { PricingService } from '../charge/rentals/pricing.service';
 import { VerificationSubmissionStatus } from '../charge/database/entities/verification-submission.entity';
@@ -137,6 +132,7 @@ export class AdminService {
     private readonly tokenService: TokenService,
     private readonly shopsService: ShopsService,
     private readonly pricingService: PricingService,
+    private readonly customersService: CustomersService,
     @InjectRepository(Rental)
     private readonly rentals: Repository<Rental>,
     @InjectRepository(RentalPricing)
@@ -504,6 +500,7 @@ export class AdminService {
 
     const { after } = await this.usersService.updateStatus(userId, UserStatus.SUSPENDED);
     await this.tokenService.revokeAllForUser(userId);
+    await this.customersService.eraseRecord(userId);
 
     await this.auditService.record({
       actorId,
@@ -715,34 +712,6 @@ export class AdminService {
     });
 
     return this.settingsService.getPlatformSettings();
-  }
-
-  async getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
-    return this.settingsService.getPhoneVerificationSetting();
-  }
-
-  async setPhoneVerificationRequired(
-    actorId: string,
-    dto: UpdatePhoneVerificationRequiredDto,
-  ): Promise<PhoneVerificationSettingResponse> {
-    const correlationId = this.requestContext.correlationId();
-    const { before, after } = await this.settingsService.setPhoneVerificationRequired(
-      actorId,
-      dto.required,
-    );
-
-    await this.auditService.record({
-      actorId,
-      action: 'PHONE_VERIFICATION_REQUIREMENT_CHANGED',
-      entityType: 'platform_flag',
-      entityId: PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
-      reason: dto.reason,
-      before: { phoneVerificationRequired: before },
-      after: { phoneVerificationRequired: after },
-      correlationId,
-    });
-
-    return this.settingsService.getPhoneVerificationSetting();
   }
 
   async setWhatsappTransactionalEnabled(

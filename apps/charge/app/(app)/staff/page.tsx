@@ -6,6 +6,7 @@ import { AccessoryForm } from '@/components/accessory-form';
 import { RentalActions } from '@/components/rental-actions';
 import { RentalCard } from '@/components/rental-card';
 import { StaffCheckoutForm } from '@/components/staff-checkout-form';
+import { StaffCustomerLookup } from '@/components/staff-customer-lookup';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -19,7 +20,7 @@ import { useNow } from '@/hooks/use-now';
 import { useAuthStore } from '@/lib/auth';
 import { isOpenRental, rentalTimeline } from '@/lib/rental';
 
-type Tab = 'rentals' | 'checkout' | 'sales';
+type Tab = 'rentals' | 'checkout' | 'customers' | 'sales';
 
 export default function StaffPage() {
   const [tab, setTab] = useState<Tab>('rentals');
@@ -38,7 +39,7 @@ export default function StaffPage() {
       <PageHeader
         eyebrow="Staff"
         title="Shop counter"
-        description="Check powerbanks in and out, and record accessory sales."
+        description="Check powerbanks in and out, take customer details, and record accessory sales."
         actions={
           <ButtonLink href="/staff/scan" variant="secondary">
             <ScanLine className="h-4 w-4" />
@@ -76,6 +77,7 @@ export default function StaffPage() {
         items={[
           { value: 'rentals', label: 'Active rentals', count: open.length },
           { value: 'checkout', label: 'New rental' },
+          { value: 'customers', label: 'Customers' },
           { value: 'sales', label: 'Accessory sale' },
         ]}
       />
@@ -118,6 +120,12 @@ export default function StaffPage() {
       {tab === 'checkout' ? (
         <div className="max-w-2xl animate-fade-in">
           <StaffCheckoutForm />
+        </div>
+      ) : null}
+
+      {tab === 'customers' ? (
+        <div className="max-w-2xl animate-fade-in">
+          <StaffCustomerLookup />
         </div>
       ) : null}
 

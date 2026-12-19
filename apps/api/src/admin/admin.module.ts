@@ -12,6 +12,7 @@ import { SettingsModule } from '../platform/settings/settings.module';
 import { WaitlistModule } from '../escrow/waitlist/waitlist.module';
 import { ChatModule } from '../escrow/chat/chat.module';
 import { AuthModule } from '../platform/identity/auth/auth.module';
+import { CustomersModule } from '../charge/customers/customers.module';
 import { ShopsModule } from '../charge/shops/shops.module';
 import { RentalsModule } from '../charge/rentals/rentals.module';
 import { AccessoriesModule } from '../charge/accessories/accessories.module';
@@ -49,6 +50,7 @@ import { AdminService } from './admin.service';
     ChatModule,
     AuthModule,
     ShopsModule,
+    CustomersModule,
     RentalsModule,
     AccessoriesModule,
   ],

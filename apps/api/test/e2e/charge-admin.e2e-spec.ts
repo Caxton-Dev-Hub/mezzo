@@ -6,7 +6,6 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { AuditEvent } from '../../src/platform/database/entities/audit-event.entity';
-import { PlatformFlag } from '../../src/platform/database/entities/platform-flag.entity';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
 import { treasuryRef, userWalletRef } from '../../src/platform/ledger/account-refs';
@@ -14,7 +13,6 @@ import { EntryDirection } from '../../src/platform/ledger/entities/entry-directi
 import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { Money } from '../../src/platform/common/money/money';
 import { RedisService } from '../../src/platform/redis/redis.service';
-import { PHONE_VERIFICATION_REQUIRED_FLAG_KEY } from '../../src/platform/settings/platform-flag-key';
 import { Accessory } from '../../src/charge/database/entities/accessory.entity';
 import { AccessorySale } from '../../src/charge/database/entities/accessory-sale.entity';
 import {
@@ -26,10 +24,7 @@ import { RentalCharge } from '../../src/charge/database/entities/rental-charge.e
 import { Rental } from '../../src/charge/database/entities/rental.entity';
 import { Shop } from '../../src/charge/database/entities/shop.entity';
 import { StaffAssignment } from '../../src/charge/database/entities/staff-assignment.entity';
-import {
-  VerificationSubmission,
-  VerificationSubmissionStatus,
-} from '../../src/charge/database/entities/verification-submission.entity';
+import { CustomerRecord } from '../../src/charge/database/entities/customer-record.entity';
 
 interface Party {
   userId: string;
@@ -53,15 +48,12 @@ describe('Charge admin controls (e2e)', () => {
     return { userId: body.user.id, email, accessToken: body.accessToken };
   }
 
-  async function approvedCustomer(): Promise<Party> {
+  async function recordedCustomer(): Promise<Party> {
     const customer = await registerAndLogin();
-    await db.getRepository(VerificationSubmission).save({
+    await db.getRepository(CustomerRecord).save({
       userId: customer.userId,
-      fullName: 'Test Customer',
-      phoneNumber: '+2348000000000',
-      photoStorageKey: `verifications/${customer.userId}/photo`,
-      status: VerificationSubmissionStatus.APPROVED,
-      submittedAt: new Date(),
+      photoStorageKey: `customers/${customer.userId}/photo`,
+      address: '12 Herbert Macaulay Way, Yaba',
     });
     const money = Money.of(1_000_000, 'NGN');
     await app.get(LedgerService).postTransaction(
@@ -98,11 +90,11 @@ describe('Charge admin controls (e2e)', () => {
     });
   }
 
-  function setPhoneRequired(admin: Party, required: boolean) {
-    return send('post', '/admin/settings/phone-verification', admin, {
-      required,
-      reason: 'Sender ID not approved yet',
-    });
+  function setPhoneWaiver(admin: Party, customer: Party, waived: boolean) {
+    return request(server)
+      .put(`/customers/${customer.userId}/phone-waiver`)
+      .set({ Authorization: `Bearer ${admin.accessToken}` })
+      .send({ waived, reason: 'SMS codes are not reaching this customer' });
   }
 
   beforeAll(async () => {
@@ -119,42 +111,57 @@ describe('Charge admin controls (e2e)', () => {
 
   beforeEach(async () => {
     await app.get(RedisService).flushdb();
-    await db.getRepository(PlatformFlag).delete({ key: PHONE_VERIFICATION_REQUIRED_FLAG_KEY });
   });
 
-  it('lets unverified phones rent only while the check is waived', async () => {
+  it('waives phone verification for the selected customer only', async () => {
     const admin = await registerAndLogin(UserRole.ADMIN);
-    const customer = await approvedCustomer();
+    const staff = await registerAndLogin(UserRole.STAFF);
+    const customer = await recordedCustomer();
+    const other = await recordedCustomer();
     const { shop, powerbank } = await shopWithPowerbank();
 
     const blocked = await rent(customer, shop, powerbank);
     expect(blocked.status).toBe(403);
     expect((blocked.body as { message: string }).message).toContain('Phone number must be verified');
 
-    expect((await setPhoneRequired(customer, false)).status).toBe(403);
-    expect((await setPhoneRequired(admin, false)).status).toBe(200);
+    expect((await setPhoneWaiver(customer, customer, true)).status).toBe(403);
+    expect((await setPhoneWaiver(staff, customer, true)).status).toBe(403);
+    expect((await setPhoneWaiver(admin, customer, true)).status).toBe(200);
 
     const requirements = await request(server)
       .get('/rentals/requirements')
       .set({ Authorization: `Bearer ${customer.accessToken}` });
-    expect(requirements.body).toEqual({ phoneVerificationRequired: false });
+    expect(requirements.body).toEqual({
+      phoneVerificationRequired: false,
+      customerRecordRequired: false,
+    });
 
+    expect((await rent(other, shop, powerbank)).status).toBe(403);
     expect((await rent(customer, shop, powerbank)).status).toBe(201);
     const user = await db.getRepository(User).findOneByOrFail({ id: customer.userId });
     expect(user.phoneVerifiedAt).toBeNull();
 
-    await setPhoneRequired(admin, true);
+    expect((await setPhoneWaiver(admin, customer, false)).status).toBe(200);
     const again = await shopWithPowerbank();
     expect((await rent(customer, again.shop, again.powerbank)).status).toBe(403);
+
+    const events = await db
+      .getRepository(AuditEvent)
+      .findBy({ action: 'customer.phone_waiver_changed', entityId: customer.userId });
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      actorId: admin.userId,
+      reason: 'SMS codes are not reaching this customer',
+    });
   });
 
   it('deletes a shop with its data, keeping debts, the ledger and other shops', async () => {
     const admin = await registerAndLogin(UserRole.ADMIN);
     const staff = await registerAndLogin(UserRole.STAFF);
-    const customer = await approvedCustomer();
+    const customer = await recordedCustomer();
     const { shop, powerbank } = await shopWithPowerbank();
     const other = await shopWithPowerbank();
-    await setPhoneRequired(admin, false);
+    await setPhoneWaiver(admin, customer, true);
 
     const accessory = await db.getRepository(Accessory).save({
       shopId: shop.id,
@@ -224,9 +231,9 @@ describe('Charge admin controls (e2e)', () => {
 
   it('never leaves a rental behind when a checkout races the deletion', async () => {
     const admin = await registerAndLogin(UserRole.ADMIN);
-    const customer = await approvedCustomer();
+    const customer = await recordedCustomer();
     const { shop, powerbank } = await shopWithPowerbank();
-    await setPhoneRequired(admin, false);
+    await setPhoneWaiver(admin, customer, true);
 
     const [checkout, deletion] = await Promise.all([
       rent(customer, shop, powerbank),

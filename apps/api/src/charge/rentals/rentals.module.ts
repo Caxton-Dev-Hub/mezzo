@@ -7,12 +7,11 @@ import { RentalCharge } from '../database/entities/rental-charge.entity';
 import { RentalPricing } from '../database/entities/rental-pricing.entity';
 import { Powerbank } from '../database/entities/powerbank.entity';
 import { OutstandingBalance } from '../database/entities/outstanding-balance.entity';
-import { VerificationSubmission } from '../database/entities/verification-submission.entity';
 import { User } from '../../platform/database/entities/user.entity';
 import { LedgerModule } from '../../platform/ledger/ledger.module';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { ShopsModule } from '../shops/shops.module';
-import { SettingsModule } from '../../platform/settings/settings.module';
+import { CustomersModule } from '../customers/customers.module';
 import { UsersModule } from '../../platform/identity/users/users.module';
 import { PaymentsModule } from '../../platform/payments/payments.module';
 import { RentalsService } from './rentals.service';
@@ -29,14 +28,13 @@ import { OutstandingBalanceHandler } from './outstanding-balance.handler';
       RentalPricing,
       Powerbank,
       OutstandingBalance,
-      VerificationSubmission,
       User,
     ]),
     BullModule.registerQueue({ name: 'rental-accrual' }),
     LedgerModule,
     AuditModule,
     ShopsModule,
-    SettingsModule,
+    CustomersModule,
     UsersModule,
     PaymentsModule,
   ],

@@ -25,7 +25,7 @@ function greeting(): string {
 
 const ONBOARDING = [
   { icon: Phone, title: 'Verify your phone', body: 'You will be asked for a one-time code at your first rental.' },
-  { icon: IdCard, title: 'Verify your identity', body: 'Submit your name and an ID photo for a quick review.', href: '/verify' },
+  { icon: IdCard, title: 'Complete your verification', body: 'Head to any Mezzo Charge shop and our staff will verify you.' },
   { icon: Wallet, title: 'Fund your wallet', body: 'Rentals are paid from your Mezzo wallet balance.', href: '/wallet' },
 ];
 

@@ -69,8 +69,8 @@ export class RentalsController {
   }
 
   @Get('requirements')
-  getRequirements(): Promise<RentalRequirements> {
-    return this.rentalsService.getRequirements();
+  getRequirements(@CurrentUser() user: AuthenticatedUser): Promise<RentalRequirements> {
+    return this.rentalsService.getRequirements(user.id);
   }
 
   @Post(':id/checkin')

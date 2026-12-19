@@ -8,7 +8,7 @@ import { LazyPhoneVerificationModal } from '@/components/lazy';
 import { ProfilePhotoUpload } from '@/components/profile-photo-upload';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -166,7 +166,7 @@ export default function ProfilePage() {
                 Phone number
                 {me.data ? (
                   <Badge tone={me.data.phoneVerified ? 'mint' : phoneWaived ? 'neutral' : 'amber'} dot>
-                    {me.data.phoneVerified ? 'Verified' : phoneWaived ? 'Not needed yet' : 'Not verified'}
+                    {me.data.phoneVerified ? 'Verified' : phoneWaived ? 'Not needed' : 'Not verified'}
                   </Badge>
                 ) : null}
               </p>
@@ -177,7 +177,7 @@ export default function ProfilePage() {
                   {me.data?.phoneVerified && me.data.phone
                     ? me.data.phone
                     : phoneWaived
-                      ? 'You can rent without verifying your phone for now.'
+                      ? 'You can rent without verifying your phone.'
                       : 'We text you a one-time code. Required before your first rental.'}
                 </p>
               )}
@@ -196,12 +196,20 @@ export default function ProfilePage() {
               <IdCard className="h-5 w-5" />
             </div>
             <div className="flex-1">
-              <p className="font-medium">Identity verification</p>
-              <p className="text-sm text-fog">Required once before your first rental.</p>
+              <p className="flex items-center gap-2 font-medium">
+                Verification
+                {requirements.data ? (
+                  <Badge tone={requirements.data.customerRecordRequired ? 'amber' : 'mint'} dot>
+                    {requirements.data.customerRecordRequired ? 'Not completed' : 'Completed'}
+                  </Badge>
+                ) : null}
+              </p>
+              <p className="text-sm text-fog">
+                {requirements.data?.customerRecordRequired === false
+                  ? 'You are verified and can rent at any Mezzo Charge shop.'
+                  : 'Head to any Mezzo Charge shop to complete your verification.'}
+              </p>
             </div>
-            <ButtonLink href="/verify" variant="secondary">
-              Verify identity
-            </ButtonLink>
           </Card>
         </div>
       )}

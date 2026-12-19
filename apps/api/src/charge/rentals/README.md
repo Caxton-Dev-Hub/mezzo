@@ -6,13 +6,17 @@ Manages powerbank rentals, checkout/checkin lifecycle, overdue accrual, and repl
 
 ### Checkout requires phone verification
 
-Checkout blocks users who have not verified their phone number. The phone verification check occurs before all other checkout prerequisites (ID verification, outstanding balances, powerbank availability) to ensure the business can reach customers when rental time elapses and powerbanks need to be returned to physical shops. Without a verified phone number, the business cannot contact customers for follow-up, increasing the risk of unreturned or lost powerbanks.
+Checkout blocks users who have not verified their phone number. The phone verification check occurs before all other checkout prerequisites (customer record, outstanding balances, powerbank availability) to ensure the business can reach customers when rental time elapses and powerbanks need to be returned to physical shops. Without a verified phone number, the business cannot contact customers for follow-up, increasing the risk of unreturned or lost powerbanks.
 
 This check applies to all rentals, not just the first one: if a user's phoneVerifiedAt is null, they cannot rent until they verify their phone via POST /auth/phone/verify. Users receive a 403 response with the message "Phone number must be verified before renting a powerbank" if they attempt checkout while unverified.
 
-### Phone verification can be waived
+### Phone verification can be waived per user
 
-Admins can waive the phone check for everyone, because codes cannot be delivered until the SMS provider approves the sender ID and no new customer could rent in the meantime. The waiver is a platform flag read at checkout. It never sets `phoneVerifiedAt`, so unproven numbers are not recorded as verified, and turning the check back on blocks those customers again. The approved ID check still applies, and the ID submission carries a phone number staff can call. `GET /rentals/requirements` tells the app whether to ask for a phone.
+An admin can waive the phone check for one customer, for example when SMS codes are not reaching them. Checkout asks the customers module for the waiver. It never sets `phoneVerifiedAt`, so removing the waiver restores the check.
+
+### Checkout requires a customer record taken by staff
+
+Nobody can rent until staff have saved their photo and address (see the customers module). This applies to staff checkouts and to customers renting in the app, so a first-time customer has to visit a counter once and can rent alone after that. It replaced the approved ID upload, which no longer blocks a rental. The Charge app only tells customers to head to a shop.
 
 ### Checkout blocks outstanding balances
 

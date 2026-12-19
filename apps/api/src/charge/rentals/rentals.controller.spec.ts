@@ -51,9 +51,11 @@ describe('RentalsController', () => {
 
   describe('GET /rentals/requirements', () => {
     it('returns what the service reports', async () => {
-      service.getRequirements.mockResolvedValue({ phoneVerificationRequired: false });
+      const requirements = { phoneVerificationRequired: false, customerRecordRequired: true };
+      service.getRequirements.mockResolvedValue(requirements);
 
-      await expect(controller.getRequirements()).resolves.toEqual({ phoneVerificationRequired: false });
+      await expect(controller.getRequirements(mockUser)).resolves.toEqual(requirements);
+      expect(service.getRequirements).toHaveBeenCalledWith(mockUser.id);
     });
   });
 

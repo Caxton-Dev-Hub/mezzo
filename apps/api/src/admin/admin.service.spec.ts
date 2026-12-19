@@ -26,6 +26,7 @@ import { RequestContextService } from '../platform/common/context/request-contex
 import { AuthenticatedUser } from '../platform/common/types/authenticated-user';
 import { UserRole } from '../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../platform/identity/users/entities/user-status.enum';
+import { CustomersService } from '../charge/customers/customers.service';
 import { ShopsService } from '../charge/shops/shops.service';
 import { Rental } from '../charge/database/entities/rental.entity';
 import { AccessorySale } from '../charge/database/entities/accessory-sale.entity';
@@ -43,6 +44,7 @@ const admin: AuthenticatedUser = { id: ADMIN_ID, role: UserRole.ADMIN };
 
 interface Harness {
   service: AdminService;
+  eraseRecord: jest.Mock;
   providerFloatReport: jest.Mock;
   listByState: jest.Mock;
   getPacket: jest.Mock;
@@ -189,11 +191,7 @@ function buildHarness(
   const getPlatformSettings = jest
     .fn()
     .mockResolvedValue({ verificationEnabled: false, updatedAt: new Date(), updatedById: ADMIN_ID });
-  const setPhoneVerificationRequired = jest.fn().mockResolvedValue({ before: true, after: false });
-  const getPhoneVerificationSetting = jest.fn();
   const settingsService = {
-    setPhoneVerificationRequired,
-    getPhoneVerificationSetting,
     setVerificationEnabled,
     getPlatformSettings,
   } as unknown as SettingsService;
@@ -210,6 +208,7 @@ function buildHarness(
     getOrThrow: <T>(key: string): T => riskConfig[key] as T,
   } as unknown as ConfigService;
 
+  const eraseRecord = jest.fn();
   const shopsService = {
     listVerificationSubmissions: jest.fn().mockResolvedValue([]),
     getVerification: jest.fn(),
@@ -303,6 +302,7 @@ function buildHarness(
     tokenService,
     shopsService,
     pricingService as unknown as PricingService,
+    { eraseRecord } as unknown as CustomersService,
     rentals,
     pricingRepository as unknown as Repository<RentalPricing>,
     accessorySales,
@@ -314,6 +314,7 @@ function buildHarness(
 
   return {
     service,
+    eraseRecord,
     providerFloatReport,
     listByState,
     getPacket,
@@ -367,27 +368,6 @@ describe('AdminService.setVerificationEnabled', () => {
         reason: 'Provider integration not live yet',
         before: { verificationEnabled: true },
         after: { verificationEnabled: false },
-      }),
-    );
-  });
-});
-
-describe('AdminService.setPhoneVerificationRequired', () => {
-  it('records who waived phone verification and why', async () => {
-    const harness = buildHarness();
-
-    await harness.service.setPhoneVerificationRequired(ADMIN_ID, {
-      required: false,
-      reason: 'Sender ID not approved yet',
-    });
-
-    expect(harness.auditRecord).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorId: ADMIN_ID,
-        action: 'PHONE_VERIFICATION_REQUIREMENT_CHANGED',
-        reason: 'Sender ID not approved yet',
-        before: { phoneVerificationRequired: true },
-        after: { phoneVerificationRequired: false },
       }),
     );
   });
@@ -843,6 +823,7 @@ describe('AdminService.deleteUser', () => {
     expect(getById).toHaveBeenCalledWith('user-1');
     expect(harness.updateStatus).toHaveBeenCalledWith('user-1', UserStatus.SUSPENDED);
     expect(harness.revokeAllForUser).toHaveBeenCalledWith('user-1');
+    expect(harness.eraseRecord).toHaveBeenCalledWith('user-1');
     expect(result.status).toBe(UserStatus.SUSPENDED);
     expect(harness.auditRecord).toHaveBeenCalledWith(
       expect.objectContaining({

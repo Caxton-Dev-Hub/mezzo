@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Alert } from './ui/alert';
-import { Button, ButtonLink } from './ui/button';
+import { Button } from './ui/button';
 import { LazyAddFundsModal, LazyPhoneVerificationModal } from './lazy';
 import { CHECKOUT_PROBLEM_COPY } from '@/lib/checkout-errors';
 import type { CheckoutFailure } from '@/hooks/use-checkout';
@@ -30,10 +30,6 @@ export function CheckoutFeedback({ failure, onRetry }: CheckoutFeedbackProps) {
       <Button size="sm" onClick={() => setPhoneOpen(true)}>
         Verify phone
       </Button>
-    ) : problem === 'ID_NOT_VERIFIED' ? (
-      <ButtonLink size="sm" href="/verify">
-        Go to verification
-      </ButtonLink>
     ) : problem === 'OUTSTANDING_BALANCE' || problem === 'INSUFFICIENT_FUNDS' ? (
       <Button size="sm" onClick={() => setFundsOpen(true)}>
         Add funds
