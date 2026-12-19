@@ -4,6 +4,7 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { BadgeCheck, ChevronRight, Crown, Search, Users } from 'lucide-react';
+import { PhoneVerificationSetting } from '@/components/admin/phone-verification-setting';
 import { ROLE_TONE } from '@/components/admin/role-tone';
 import { AuthGuard } from '@/components/auth-guard';
 import { Alert } from '@/components/ui/alert';
@@ -47,6 +48,8 @@ function UsersContent() {
   return (
     <>
       <PageHeader eyebrow="Admin" title="Users" description="Accounts, roles and access across Mezzo Charge." />
+
+      <PhoneVerificationSetting />
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs

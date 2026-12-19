@@ -9,7 +9,9 @@ import {
   AdminUserListResponse,
   AdminWaitlistListQuery,
   AdminWaitlistListResponse,
+  PhoneVerificationSettingResponse,
   PlatformSettingsResponse,
+  UpdatePhoneVerificationRequiredDto,
   UpdateUserRoleDto,
   UpdateUserRoleResult,
   UpdateUserStatusDto,
@@ -25,7 +27,11 @@ import { ProviderFloatReport, ProviderFloatService } from '../platform/payments/
 import { PayoutStatus } from '../platform/payments/entities/payout-status.enum';
 import { PaymentIntentStatus } from '../platform/payments/entities/payment-intent-status.enum';
 import { SettingsService } from '../platform/settings/settings.service';
-import { VERIFICATION_FLAG_KEY, WHATSAPP_TRANSACTIONAL_FLAG_KEY } from '../platform/settings/platform-flag-key';
+import {
+  PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
+  VERIFICATION_FLAG_KEY,
+  WHATSAPP_TRANSACTIONAL_FLAG_KEY,
+} from '../platform/settings/platform-flag-key';
 import { computeRiskItems } from './escrow-risk';
 import { DisputeService } from '../escrow/disputes/dispute.service';
 import { DisputeState } from '../escrow/disputes/entities/dispute-state.enum';
@@ -709,6 +715,34 @@ export class AdminService {
     });
 
     return this.settingsService.getPlatformSettings();
+  }
+
+  async getPhoneVerificationSetting(): Promise<PhoneVerificationSettingResponse> {
+    return this.settingsService.getPhoneVerificationSetting();
+  }
+
+  async setPhoneVerificationRequired(
+    actorId: string,
+    dto: UpdatePhoneVerificationRequiredDto,
+  ): Promise<PhoneVerificationSettingResponse> {
+    const correlationId = this.requestContext.correlationId();
+    const { before, after } = await this.settingsService.setPhoneVerificationRequired(
+      actorId,
+      dto.required,
+    );
+
+    await this.auditService.record({
+      actorId,
+      action: 'PHONE_VERIFICATION_REQUIREMENT_CHANGED',
+      entityType: 'platform_flag',
+      entityId: PHONE_VERIFICATION_REQUIRED_FLAG_KEY,
+      reason: dto.reason,
+      before: { phoneVerificationRequired: before },
+      after: { phoneVerificationRequired: after },
+      correlationId,
+    });
+
+    return this.settingsService.getPhoneVerificationSetting();
   }
 
   async setWhatsappTransactionalEnabled(

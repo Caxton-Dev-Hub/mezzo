@@ -14,7 +14,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toast';
 import { queryKeys } from '@/hooks/queries';
-import { getMe, getProfile, getReferralSummary } from '@/lib/api-client';
+import { getMe, getProfile, getReferralSummary, getRentalRequirements } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { siteUrl } from '@/lib/site';
 import { formatDate } from '@/lib/utils';
@@ -65,6 +65,8 @@ export default function ProfilePage() {
   const { user } = useAuth();
   const profile = useQuery({ queryKey: queryKeys.profile, queryFn: getProfile });
   const me = useQuery({ queryKey: queryKeys.me, queryFn: getMe });
+  const requirements = useQuery({ queryKey: queryKeys.rentalRequirements, queryFn: getRentalRequirements });
+  const phoneWaived = requirements.data?.phoneVerificationRequired === false;
   const [phoneOpen, setPhoneOpen] = useState(false);
 
   const handleUploaded = (avatarUrl: string) => {
@@ -163,8 +165,8 @@ export default function ProfilePage() {
               <p className="flex items-center gap-2 font-medium">
                 Phone number
                 {me.data ? (
-                  <Badge tone={me.data.phoneVerified ? 'mint' : 'amber'} dot>
-                    {me.data.phoneVerified ? 'Verified' : 'Not verified'}
+                  <Badge tone={me.data.phoneVerified ? 'mint' : phoneWaived ? 'neutral' : 'amber'} dot>
+                    {me.data.phoneVerified ? 'Verified' : phoneWaived ? 'Not needed yet' : 'Not verified'}
                   </Badge>
                 ) : null}
               </p>
@@ -174,11 +176,13 @@ export default function ProfilePage() {
                 <p className="text-sm text-fog">
                   {me.data?.phoneVerified && me.data.phone
                     ? me.data.phone
-                    : 'We text you a one-time code. Required before your first rental.'}
+                    : phoneWaived
+                      ? 'You can rent without verifying your phone for now.'
+                      : 'We text you a one-time code. Required before your first rental.'}
                 </p>
               )}
             </div>
-            {me.data && !me.data.phoneVerified ? (
+            {me.data && !me.data.phoneVerified && !phoneWaived ? (
               <Button variant="secondary" onClick={() => setPhoneOpen(true)}>
                 Verify phone
               </Button>

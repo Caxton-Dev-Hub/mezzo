@@ -189,7 +189,11 @@ function buildHarness(
   const getPlatformSettings = jest
     .fn()
     .mockResolvedValue({ verificationEnabled: false, updatedAt: new Date(), updatedById: ADMIN_ID });
+  const setPhoneVerificationRequired = jest.fn().mockResolvedValue({ before: true, after: false });
+  const getPhoneVerificationSetting = jest.fn();
   const settingsService = {
+    setPhoneVerificationRequired,
+    getPhoneVerificationSetting,
     setVerificationEnabled,
     getPlatformSettings,
   } as unknown as SettingsService;
@@ -363,6 +367,27 @@ describe('AdminService.setVerificationEnabled', () => {
         reason: 'Provider integration not live yet',
         before: { verificationEnabled: true },
         after: { verificationEnabled: false },
+      }),
+    );
+  });
+});
+
+describe('AdminService.setPhoneVerificationRequired', () => {
+  it('records who waived phone verification and why', async () => {
+    const harness = buildHarness();
+
+    await harness.service.setPhoneVerificationRequired(ADMIN_ID, {
+      required: false,
+      reason: 'Sender ID not approved yet',
+    });
+
+    expect(harness.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ADMIN_ID,
+        action: 'PHONE_VERIFICATION_REQUIREMENT_CHANGED',
+        reason: 'Sender ID not approved yet',
+        before: { phoneVerificationRequired: true },
+        after: { phoneVerificationRequired: false },
       }),
     );
   });

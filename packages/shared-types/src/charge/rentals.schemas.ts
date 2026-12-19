@@ -52,3 +52,9 @@ export const unreturnedRentalSchema = z.object({
 });
 
 export type UnreturnedRental = z.infer<typeof unreturnedRentalSchema>;
+
+export const rentalRequirementsSchema = z.object({
+  phoneVerificationRequired: z.boolean(),
+});
+
+export type RentalRequirements = z.infer<typeof rentalRequirementsSchema>;

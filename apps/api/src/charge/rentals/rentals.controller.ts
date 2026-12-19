@@ -19,7 +19,7 @@ import {
   ReverseReplacementDto,
   reverseReplacementSchema,
 } from './dto/rentals.schemas';
-import { UnreturnedRental } from '@mezzo/shared-types';
+import { RentalRequirements, UnreturnedRental } from '@mezzo/shared-types';
 import {
   CheckoutResponse,
   RentalListResponse,
@@ -66,6 +66,11 @@ export class RentalsController {
       created_by: pricing.createdBy,
       created_at: pricing.createdAt.toISOString(),
     };
+  }
+
+  @Get('requirements')
+  getRequirements(): Promise<RentalRequirements> {
+    return this.rentalsService.getRequirements();
   }
 
   @Post(':id/checkin')

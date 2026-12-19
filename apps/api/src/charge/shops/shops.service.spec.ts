@@ -2,9 +2,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ForbiddenException } from '@nestjs/common';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ShopsService } from './shops.service';
+import { Accessory } from '../database/entities/accessory.entity';
+import { AccessorySale } from '../database/entities/accessory-sale.entity';
+import { Powerbank } from '../database/entities/powerbank.entity';
+import { Rental } from '../database/entities/rental.entity';
 import { Shop } from '../database/entities/shop.entity';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
 import { User } from '../../platform/database/entities/user.entity';
@@ -19,6 +23,8 @@ import {
   VerificationAlreadyExistsError,
   InvalidVerificationPhotoKeyError,
   StaffRoleRequiredError,
+  ShopHasOpenRentalsError,
+  ShopNotFoundError,
 } from './shops.errors';
 import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
 
@@ -30,6 +36,7 @@ describe('ShopsService', () => {
   let verificationsRepo: jest.Mocked<Repository<VerificationSubmission>>;
   let auditService: jest.Mocked<AuditService>;
   let storage: jest.Mocked<StorageProvider>;
+  const manager = { find: jest.fn(), findOne: jest.fn(), count: jest.fn(), delete: jest.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -83,6 +90,10 @@ describe('ShopsService', () => {
           },
         },
         {
+          provide: DataSource,
+          useValue: { transaction: jest.fn() },
+        },
+        {
           provide: STORAGE_PROVIDER,
           useValue: {
             getPresignedUploadUrl: jest.fn(),
@@ -93,6 +104,11 @@ describe('ShopsService', () => {
         },
       ],
     }).compile();
+
+    jest.resetAllMocks();
+    module
+      .get<{ transaction: jest.Mock }>(DataSource)
+      .transaction.mockImplementation((work: (tx: typeof manager) => Promise<unknown>) => work(manager));
 
     service = module.get<ShopsService>(ShopsService);
     shopsRepo = module.get(getRepositoryToken(Shop));
@@ -116,6 +132,59 @@ describe('ShopsService', () => {
       expect(result).toEqual(shop);
       expect(shopsRepo.create).toHaveBeenCalledWith(dto);
       expect(shopsRepo.save).toHaveBeenCalledWith(shop);
+    });
+  });
+
+  describe('deleteShop', () => {
+    const shop = { id: 'shop-id', name: 'Yaba', location: 'Lagos' } as Shop;
+
+    it('deletes children before the shop and audits the counts in the same transaction', async () => {
+      manager.findOne.mockResolvedValue(shop);
+      manager.count.mockResolvedValue(0);
+      manager.delete.mockResolvedValue({ affected: 2 });
+
+      const result = await service.deleteShop('admin-id', 'shop-id', { reason: 'Closed down' });
+
+      const deleted = { powerbanks: 2, rentals: 2, accessories: 2, accessorySales: 2, staffAssignments: 2 };
+      expect(result).toEqual(deleted);
+      expect(manager.delete.mock.calls.map(([entity]: unknown[]) => entity)).toEqual([
+        AccessorySale,
+        Rental,
+        Powerbank,
+        Accessory,
+        StaffAssignment,
+        Shop,
+      ]);
+      expect(auditService.record).toHaveBeenCalledWith(
+        {
+          actorId: 'admin-id',
+          action: 'shop.deleted',
+          entityType: 'Shop',
+          entityId: 'shop-id',
+          reason: 'Closed down',
+          before: { name: 'Yaba', location: 'Lagos' },
+          after: { deleted },
+        },
+        manager,
+      );
+    });
+
+    it('refuses while a rental is still out', async () => {
+      manager.findOne.mockResolvedValue(shop);
+      manager.count.mockResolvedValue(1);
+
+      await expect(service.deleteShop('admin-id', 'shop-id', { reason: 'Closed' })).rejects.toThrow(
+        ShopHasOpenRentalsError,
+      );
+      expect(manager.delete).not.toHaveBeenCalled();
+    });
+
+    it('reports a shop that does not exist', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(service.deleteShop('admin-id', 'shop-id', { reason: 'Closed' })).rejects.toThrow(
+        ShopNotFoundError,
+      );
     });
   });
 

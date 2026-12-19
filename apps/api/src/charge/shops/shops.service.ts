@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { Accessory } from '../database/entities/accessory.entity';
+import { AccessorySale } from '../database/entities/accessory-sale.entity';
+import { Powerbank } from '../database/entities/powerbank.entity';
+import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { Shop } from '../database/entities/shop.entity';
 import { StaffAssignment } from '../database/entities/staff-assignment.entity';
 import { User } from '../../platform/database/entities/user.entity';
@@ -13,6 +17,7 @@ import {
 import { AuditService } from '../../platform/audit/audit.service';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import {
+  ShopHasOpenRentalsError,
   ShopNotFoundError,
   VerificationNotFoundError,
   VerificationNotPendingError,
@@ -21,6 +26,7 @@ import {
   InvalidVerificationPhotoKeyError,
 } from './shops.errors';
 import {
+  type DeleteShopResponse,
   type PresignVerificationPhotoDto,
   type PresignVerificationPhotoResponse,
 } from '@mezzo/shared-types';
@@ -28,6 +34,7 @@ import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storag
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 import {
   CreateShopDto,
+  DeleteShopDto,
   SubmitVerificationDto,
   ReviewVerificationDto,
 } from './dto/shops.schemas';
@@ -47,6 +54,8 @@ export class ShopsService {
     private readonly eventEmitter: EventEmitter2,
     @Inject(STORAGE_PROVIDER)
     private readonly storage: StorageProvider,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   async createShop(dto: CreateShopDto): Promise<Shop> {
@@ -80,6 +89,57 @@ export class ShopsService {
       throw new ShopNotFoundError(id);
     }
     return shop;
+  }
+
+  async deleteShop(actorId: string, id: string, dto: DeleteShopDto): Promise<DeleteShopResponse> {
+    return this.dataSource.transaction(async (manager) => {
+      const lock = { mode: 'pessimistic_write' } as const;
+      await manager.find(Powerbank, { where: { shopId: id }, order: { id: 'ASC' }, lock });
+      await manager.find(Accessory, { where: { shopId: id }, order: { id: 'ASC' }, lock });
+      const shop = await manager.findOne(Shop, { where: { id }, lock });
+
+      if (!shop) {
+        throw new ShopNotFoundError(id);
+      }
+
+      const openRentals = await manager.count(Rental, {
+        where: { shopId: id, status: In([RentalStatus.ACTIVE, RentalStatus.OVERDUE]) },
+      });
+
+      if (openRentals > 0) {
+        throw new ShopHasOpenRentalsError(openRentals);
+      }
+
+      const accessorySales = await manager.delete(AccessorySale, { shopId: id });
+      const rentals = await manager.delete(Rental, { shopId: id });
+      const powerbanks = await manager.delete(Powerbank, { shopId: id });
+      const accessories = await manager.delete(Accessory, { shopId: id });
+      const staffAssignments = await manager.delete(StaffAssignment, { shopId: id });
+      await manager.delete(Shop, { id });
+
+      const deleted: DeleteShopResponse = {
+        powerbanks: powerbanks.affected ?? 0,
+        rentals: rentals.affected ?? 0,
+        accessories: accessories.affected ?? 0,
+        accessorySales: accessorySales.affected ?? 0,
+        staffAssignments: staffAssignments.affected ?? 0,
+      };
+
+      await this.auditService.record(
+        {
+          actorId,
+          action: 'shop.deleted',
+          entityType: 'Shop',
+          entityId: id,
+          reason: dto.reason,
+          before: { name: shop.name, location: shop.location },
+          after: { deleted },
+        },
+        manager,
+      );
+
+      return deleted;
+    });
   }
 
   async assignStaff(shopId: string, userId: string): Promise<StaffAssignment> {

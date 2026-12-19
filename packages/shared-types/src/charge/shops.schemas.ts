@@ -48,3 +48,19 @@ export const reviewVerificationSchema = z.object({
 });
 
 export type ReviewVerificationDto = z.infer<typeof reviewVerificationSchema>;
+
+export const deleteShopSchema = z.object({
+  reason: z.string().trim().min(1).max(2000),
+});
+
+export type DeleteShopDto = z.infer<typeof deleteShopSchema>;
+
+export const deleteShopResponseSchema = z.object({
+  powerbanks: z.number().int().nonnegative(),
+  rentals: z.number().int().nonnegative(),
+  accessories: z.number().int().nonnegative(),
+  accessorySales: z.number().int().nonnegative(),
+  staffAssignments: z.number().int().nonnegative(),
+});
+
+export type DeleteShopResponse = z.infer<typeof deleteShopResponseSchema>;

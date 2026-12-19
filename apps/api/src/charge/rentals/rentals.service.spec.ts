@@ -19,6 +19,7 @@ import { LedgerService } from '../../platform/ledger/ledger.service';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type { LedgerPosting } from '../../platform/database/entities/ledger-posting.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { UsersService } from '../../platform/identity/users/users.service';
 import { PricingService } from './pricing.service';
 import { ShopsService } from '../shops/shops.service';
@@ -54,6 +55,7 @@ describe('RentalsService', () => {
   let ledgerService: jest.Mocked<LedgerService>;
   let auditService: jest.Mocked<AuditService>;
   let usersService: jest.Mocked<UsersService>;
+  let settingsService: jest.Mocked<SettingsService>;
   let shopsService: jest.Mocked<ShopsService>;
   let powerbanksRepo: jest.Mocked<Repository<Powerbank>>;
 
@@ -153,6 +155,10 @@ describe('RentalsService', () => {
           },
         },
         {
+          provide: SettingsService,
+          useValue: { isPhoneVerificationRequired: jest.fn().mockResolvedValue(true) },
+        },
+        {
           provide: ShopsService,
           useValue: {
             getStaffShopIds: jest.fn(),
@@ -177,6 +183,7 @@ describe('RentalsService', () => {
     auditService = module.get(AuditService);
     usersService = module.get(UsersService);
     shopsService = module.get(ShopsService);
+    settingsService = module.get(SettingsService);
     powerbanksRepo = module.get(getRepositoryToken(Powerbank));
 
     jest.clearAllMocks();
@@ -209,6 +216,14 @@ describe('RentalsService', () => {
       usersService.findByEmail.mockResolvedValue(unverifiedCustomer);
 
       await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(PhoneNotVerifiedError);
+    });
+
+    it('skips the phone check while it is waived but still requires an approved ID', async () => {
+      settingsService.isPhoneVerificationRequired.mockResolvedValue(false);
+      usersService.findByEmail.mockResolvedValue({ ...mockCustomer, phoneVerifiedAt: null } as User);
+      verificationsRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(UserNotVerifiedError);
     });
 
     it('should throw UserNotVerifiedError if user lacks APPROVED verification', async () => {
