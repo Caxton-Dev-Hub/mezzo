@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NotificationChannel, NotificationDeliveryRequest } from './notification-channel.interface';
+import { toTermiiPhoneNumber } from '../../common/termii-phone-number';
 import { notificationBody } from '../notification-copy';
 
 @Injectable()
@@ -23,7 +24,7 @@ export class TermiiSmsChannel implements NotificationChannel {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         api_key: apiKey,
-        to: request.recipientPhone,
+        to: toTermiiPhoneNumber(request.recipientPhone),
         from: senderId,
         sms: notificationBody(request.eventType, request.escrowId),
         type: 'plain',

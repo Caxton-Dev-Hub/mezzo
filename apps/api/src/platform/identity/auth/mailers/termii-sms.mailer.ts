@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { toTermiiPhoneNumber } from '../../../common/termii-phone-number';
 import {
   PhoneVerificationMailer,
   PhoneVerificationSms,
@@ -11,11 +12,12 @@ export class TermiiSmsMailer implements PhoneVerificationMailer {
   private readonly logger = new Logger(TermiiSmsMailer.name);
   private readonly apiKey: string;
   private readonly senderId: string;
-  private readonly apiUrl = 'https://api.ng.termii.com/api/sms/send';
+  private readonly apiUrl: string;
 
   constructor(private readonly configService: ConfigService) {
     this.apiKey = this.configService.get<string>('TERMII_API_KEY') || '';
     this.senderId = this.configService.get<string>('TERMII_SENDER_ID') || 'Mezzo';
+    this.apiUrl = `${this.configService.get<string>('TERMII_BASE_URL')}/api/sms/send`;
 
     if (!this.apiKey) {
       this.logger.warn(
@@ -32,7 +34,7 @@ export class TermiiSmsMailer implements PhoneVerificationMailer {
     const message = `Your Mezzo verification code is: ${sms.code}\n\nThis code is valid for 15 minutes.\n\nDo not share this code with anyone.`;
 
     const payload = {
-      to: this.normalizePhoneNumber(sms.recipientPhone),
+      to: toTermiiPhoneNumber(sms.recipientPhone),
       from: this.senderId,
       sms: message,
       type: 'plain',
@@ -69,20 +71,6 @@ export class TermiiSmsMailer implements PhoneVerificationMailer {
       this.logger.error('Error sending SMS via Termii', error);
       throw error;
     }
-  }
-
-  private normalizePhoneNumber(phone: string): string {
-    let normalized = phone.replace(/\D/g, '');
-
-    if (normalized.startsWith('0')) {
-      normalized = '234' + normalized.substring(1);
-    }
-
-    if (!normalized.startsWith('234')) {
-      normalized = '234' + normalized;
-    }
-
-    return normalized;
   }
 
   private maskPhone(phone: string): string {
