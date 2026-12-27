@@ -49,6 +49,10 @@ The base charge is held in `holding:rental:<id>` while a rental is open, so it c
 
 Listing, reading, checking in and marking a rental unreturned are limited to the shops a staff member is assigned to. Customers only see their own rentals, and admins see everything. Scoping lives in the service rather than a guard because the shop is only known after the rental is loaded.
 
+### A returned powerbank goes on charge, not back up for rent
+
+Check-in sets the powerbank to `CHARGING` rather than `AVAILABLE`. A returned unit is usually flat, and renting it straight out would hand the next customer a powerbank that cannot charge their phone. Staff mark it available (`PATCH /powerbanks/:id/mark-available`) once it is full, so only charged units appear in the available list or can be checked out.
+
 ### Unreturned rentals are listed with the customer's referrer
 
 `GET /rentals/unreturned` (admin only) lists every `UNRETURNED` rental, oldest due date first, with the powerbank number, the customer and the user who referred them (see the referrals section of the users README). Recovering a unit usually starts with someone who knows the customer, and the referrer is the one link to them that the system records. The lookups are batched: one query each for powerbanks, customers and referrer emails, whatever the number of rentals.

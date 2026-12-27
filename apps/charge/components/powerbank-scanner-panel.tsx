@@ -174,7 +174,7 @@ export function PowerbankScannerPanel({ code }: { code: ScanCode | null }) {
                 loading={mutation.isPending && mutation.variables?.action === item.action && !item.danger}
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                {item.action === 'available' && powerbank.status === PowerbankStatus.CHARGING ? 'Mark charged' : item.label}
               </Button>
             );
           })}

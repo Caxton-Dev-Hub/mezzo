@@ -223,7 +223,7 @@ export class RentalsService {
 
       rental.status = RentalStatus.RETURNED;
       rental.returnedAt = new Date();
-      powerbank.status = PowerbankStatus.AVAILABLE;
+      powerbank.status = PowerbankStatus.CHARGING;
 
       await manager.save(Rental, rental);
       await manager.save(Powerbank, powerbank);

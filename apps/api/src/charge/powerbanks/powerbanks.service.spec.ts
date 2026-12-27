@@ -208,6 +208,27 @@ describe('PowerbanksService', () => {
     });
   });
 
+  describe('markAvailable after a return', () => {
+    it('puts a charging powerbank back up for rent', async () => {
+      const powerbank = { id: 'pb-id', number: '5', shopId: 'shop-id', status: PowerbankStatus.CHARGING } as Powerbank;
+      powerbanksRepo.findOne.mockResolvedValue(powerbank);
+      powerbanksRepo.save.mockImplementation((entity) => Promise.resolve(entity as Powerbank));
+      auditService.record.mockResolvedValue({} as never);
+
+      const result = await service.markAvailable('pb-id', 'actor-id');
+
+      expect(result.status).toBe(PowerbankStatus.AVAILABLE);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'powerbank.mark_available',
+          before: { status: PowerbankStatus.CHARGING, shopId: 'shop-id' },
+          after: { status: PowerbankStatus.AVAILABLE, shopId: 'shop-id' },
+        }),
+      );
+    });
+  });
+
   describe('markMaintenance', () => {
     it('should throw PowerbankNotFoundError if powerbank does not exist', async () => {
       powerbanksRepo.findOne.mockResolvedValue(null);

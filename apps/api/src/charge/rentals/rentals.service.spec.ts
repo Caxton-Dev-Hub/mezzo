@@ -807,6 +807,10 @@ describe('RentalsService', () => {
       const result = await service.checkin('rental-id', { id: 'admin-id', role: UserRole.ADMIN });
 
       expect(result.status).toBe(RentalStatus.RETURNED);
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        Powerbank,
+        expect.objectContaining({ id: 'pb-id', status: PowerbankStatus.CHARGING }),
+      );
       expect(ledgerService.postTransaction).toHaveBeenCalledWith(
         [
           expect.objectContaining({ accountRef: 'holding:rental:rental-id:NGN', direction: 'DEBIT' }),
