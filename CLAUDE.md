@@ -68,7 +68,7 @@ apps/
           data-source.ts       DataSource used by the TypeORM CLI
       escrow/                  Mezzo Escrow: escrow, evidence, chat, disputes, arbitration, receipts, stellar, whatsapp, waitlist
         database/entities/     escrow-owned TypeORM entities
-      charge/                  Mezzo Charge: shops, rentals, powerbanks, accessories
+      charge/                  Mezzo Charge: shops, customers, rentals, powerbanks, accessories, staff-cash
         database/entities/     charge-owned TypeORM entities
       admin/                   admin console (to be split per context)
     test/

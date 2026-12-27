@@ -22,6 +22,7 @@ import { LedgerService, PostingLine } from '../ledger/ledger.service';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { escrowHoldingRef, providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { KycService } from '../identity/kyc/kyc.service';
+import { UserRole } from '../identity/users/entities/user-role.enum';
 import { UsersService } from '../identity/users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationEventType } from '../notifications/entities/notification-event-type.enum';
@@ -841,6 +842,18 @@ describe('PaymentsService settlement handlers', () => {
     expect(intent.status).toBe(PaymentIntentStatus.PENDING);
     expect(harness.postTransaction).not.toHaveBeenCalled();
     expect(harness.webhookSave).not.toHaveBeenCalled();
+  });
+
+  it('quarantines an online top-up whose owner has since become staff', async () => {
+    const intent = buildIntent({ fundingType: 'WALLET', escrowId: null });
+    const harness = buildHarness({ existingIntent: intent });
+    harness.findById.mockResolvedValue({ id: BUYER_ID, role: UserRole.STAFF });
+    const dto = paystackCharge(intent.amount);
+
+    await harness.service.handlePaystackWebhook(Buffer.from(JSON.stringify(dto)), 'sig', dto);
+
+    expect(intent.status).toBe(PaymentIntentStatus.QUARANTINED);
+    expect(harness.postTransaction).not.toHaveBeenCalled();
   });
 
   it('settles nothing when a top-up is quarantined for a mismatched amount', async () => {

@@ -26,7 +26,7 @@ export class TermiiSmsChannel implements NotificationChannel {
         api_key: apiKey,
         to: toTermiiPhoneNumber(request.recipientPhone),
         from: senderId,
-        sms: notificationBody(request.eventType, request.escrowId),
+        sms: notificationBody(request),
         type: 'plain',
         channel: 'generic',
       }),

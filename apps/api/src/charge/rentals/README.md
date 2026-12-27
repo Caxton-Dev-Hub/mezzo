@@ -75,7 +75,7 @@ A replacement can only be charged on an `UNRETURNED` rental, and only once: a se
 
 ### Debts are collected by a handler registered with payments
 
-`OutstandingBalanceHandler` registers with platform's `PaymentPurposeRegistry` for `WALLET` intents. When a top-up settles, it collects open debts in the top-up's currency, oldest first, from the wallet. It reads the balance inside the top-up's transaction, so the new credit counts. It stops at the first debt the wallet cannot cover in full rather than skipping ahead, so debts are always cleared in the order they were incurred. Each collection posts wallet → `platform:rental_revenue` under `clear-balance:<debtId>`, so a replayed webhook cannot collect the same debt twice. Escrow payments do not trigger collection, because they never pass through the customer's wallet.
+`OutstandingBalanceHandler` registers with platform's `PaymentPurposeRegistry` for `WALLET` intents. When a top-up settles, it collects open debts in the top-up's currency, oldest first, from the wallet. It reads the balance inside the top-up's transaction, so the new credit counts. It stops at the first debt the wallet cannot cover in full rather than skipping ahead, so debts are always cleared in the order they were incurred. Each collection posts wallet → `platform:rental_revenue` under `clear-balance:<debtId>`, so a replayed webhook cannot collect the same debt twice. Staff cash top-ups call the same `collect()` directly (see the staff-cash module). Escrow payments do not trigger collection, because they never pass through the customer's wallet.
 
 ### Reversal refunds exactly what was paid
 

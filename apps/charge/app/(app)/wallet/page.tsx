@@ -9,6 +9,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton, SkeletonRows } from '@/components/ui/skeleton';
+import { useAuth } from '@/lib/auth';
 import { useWalletActivity, useWalletBalance } from '@/hooks/queries';
 import type { WalletActivityKind } from '@/lib/api-client';
 import { formatKobo } from '@/lib/money';
@@ -33,6 +34,8 @@ function activityLabel(kind: WalletActivityKind, credit: boolean): string {
 
 export default function WalletPage() {
   const [fundsOpen, setFundsOpen] = useState(false);
+  const { user } = useAuth();
+  const canAddFunds = user?.role !== 'STAFF';
   const balance = useWalletBalance();
   const activity = useWalletActivity();
 
@@ -43,12 +46,18 @@ export default function WalletPage() {
       <PageHeader
         eyebrow="Wallet"
         title="Your wallet"
-        description="Top up once and every rental is paid automatically."
+        description={
+          canAddFunds
+            ? 'Top up once and every rental is paid automatically.'
+            : 'Only an admin can add money to a staff wallet.'
+        }
         actions={
-          <Button onClick={() => setFundsOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Add funds
-          </Button>
+          canAddFunds ? (
+            <Button onClick={() => setFundsOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add funds
+            </Button>
+          ) : null
         }
       />
 
@@ -74,14 +83,16 @@ export default function WalletPage() {
                   {formatKobo(pendingKobo)} pending confirmation
                 </p>
               ) : null}
-              <Button
-                variant="secondary"
-                className="mt-8 border-transparent bg-white text-mint-deep hover:bg-ink"
-                onClick={() => setFundsOpen(true)}
-              >
-                <Plus className="h-4 w-4" />
-                Add funds
-              </Button>
+              {canAddFunds ? (
+                <Button
+                  variant="secondary"
+                  className="mt-8 border-transparent bg-white text-mint-deep hover:bg-ink"
+                  onClick={() => setFundsOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Add funds
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -145,7 +156,7 @@ export default function WalletPage() {
             <h3 className="font-display text-xl">How your wallet works</h3>
             <ol className="mt-4 space-y-4 text-sm">
               {[
-                'Add funds by card or bank transfer.',
+                canAddFunds ? 'Add funds by card or bank transfer.' : 'Ask an admin to add funds.',
                 'The base charge is taken when a rental starts.',
                 'Overdue fees are taken from the same balance.',
                 'Keep a balance to avoid being blocked from new rentals.',

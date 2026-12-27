@@ -17,6 +17,7 @@ import {
 } from './notification-queue.constants';
 import { NotificationResponse, toNotificationResponse } from './dto/notification-response';
 import { NotificationNotFoundError } from './errors/notification-not-found.error';
+import { WalletCredit } from './wallet-credit';
 import { withTimeout } from '../common/with-timeout';
 
 export interface NotifyInput {
@@ -26,6 +27,16 @@ export interface NotifyInput {
   recipientUserIds: readonly string[];
   correlationId?: string;
 }
+
+export interface NotifyWalletCreditedInput extends WalletCredit {
+  userId: string;
+  postingId: string;
+}
+
+type Delivery = Pick<
+  NotificationDeliveryJobData,
+  'escrowId' | 'eventType' | 'correlationId' | 'walletCredit'
+>;
 
 @Injectable()
 export class NotificationsService {
@@ -43,18 +54,39 @@ export class NotificationsService {
   ) {}
 
   async notify(input: NotifyInput): Promise<void> {
-    const attempts = this.configService.getOrThrow<number>('NOTIFICATION_QUEUE_ATTEMPTS');
-    const backoffMs = this.configService.getOrThrow<number>('NOTIFICATION_QUEUE_BACKOFF_MS');
-    const enqueueTimeoutMs = this.configService.getOrThrow<number>(
-      'NOTIFICATION_QUEUE_ENQUEUE_TIMEOUT_MS',
-    );
-    const uniqueRecipients = [...new Set(input.recipientUserIds)];
-
     this.eventEmitter.emit('escrow.updated', {
       escrowId: input.escrowId,
       eventType: input.eventType,
       occurredAt: new Date(),
     });
+
+    await this.deliver(input.recipientUserIds, input.sourceEventId, {
+      escrowId: input.escrowId,
+      eventType: input.eventType,
+      correlationId: input.correlationId,
+    });
+  }
+
+  async notifyWalletCredited(input: NotifyWalletCreditedInput): Promise<void> {
+    const { userId, postingId, credited, debtCollected, balance } = input;
+    await this.deliver([userId], `wallet-credit_${postingId}`, {
+      escrowId: null,
+      eventType: NotificationEventType.WALLET_CREDITED,
+      walletCredit: { credited, debtCollected, balance },
+    });
+  }
+
+  private async deliver(
+    recipientUserIds: readonly string[],
+    sourceEventId: string,
+    delivery: Delivery,
+  ): Promise<void> {
+    const attempts = this.configService.getOrThrow<number>('NOTIFICATION_QUEUE_ATTEMPTS');
+    const backoffMs = this.configService.getOrThrow<number>('NOTIFICATION_QUEUE_BACKOFF_MS');
+    const enqueueTimeoutMs = this.configService.getOrThrow<number>(
+      'NOTIFICATION_QUEUE_ENQUEUE_TIMEOUT_MS',
+    );
+    const uniqueRecipients = [...new Set(recipientUserIds)];
 
     const deliveries: Promise<void>[] = [];
     for (const userId of uniqueRecipients) {
@@ -70,17 +102,10 @@ export class NotificationsService {
         : [NotificationChannelType.EMAIL, NotificationChannelType.SMS];
 
       for (const channel of channels) {
-        const dedupeKey = notificationDedupeKey(input.sourceEventId, channel, userId);
+        const dedupeKey = notificationDedupeKey(sourceEventId, channel, userId);
         deliveries.push(
           this.enqueueDelivery(
-            {
-              escrowId: input.escrowId,
-              userId,
-              channel,
-              eventType: input.eventType,
-              dedupeKey,
-              correlationId: input.correlationId,
-            },
+            { ...delivery, userId, channel, dedupeKey },
             { jobId: dedupeKey, attempts, backoff: { type: 'exponential', delay: backoffMs } },
             enqueueTimeoutMs,
           ),

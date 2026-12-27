@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BadgeCheck, Loader2, Search } from 'lucide-react';
 import { Field, Input } from './ui/field';
 import { queryKeys } from '@/hooks/queries';
-import { searchUsers, type UserSearchResult } from '@/lib/api-client';
+import { searchUsers, type UserRole, type UserSearchResult } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
 interface UserSearchInputProps {
@@ -16,6 +16,7 @@ interface UserSearchInputProps {
   label?: string;
   hint?: string;
   id?: string;
+  role?: UserRole;
 }
 
 function useDebounced(value: string, delayMs: number): string {
@@ -35,6 +36,7 @@ export function UserSearchInput({
   label = 'Customer email',
   hint = 'Start typing to search verified customers',
   id = 'customerEmail',
+  role = 'USER',
 }: UserSearchInputProps) {
   const listId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -43,8 +45,8 @@ export function UserSearchInput({
   const query = useDebounced(value.trim(), 250);
 
   const { data: users = [], isFetching } = useQuery({
-    queryKey: queryKeys.userSearch(query),
-    queryFn: () => searchUsers(query),
+    queryKey: queryKeys.userSearch(query, role),
+    queryFn: () => searchUsers(query, role),
     enabled: query.length >= 2,
     staleTime: 60_000,
   });
@@ -121,7 +123,7 @@ export function UserSearchInput({
           className="absolute z-20 mt-1 max-h-64 w-full animate-scale-in overflow-y-auto rounded-xl border border-line bg-surface py-1 shadow-float"
         >
           {users.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-mute">No matching customers</li>
+            <li className="px-4 py-3 text-sm text-mute">No matching accounts</li>
           ) : (
             users.map((user, index) => (
               <li key={user.id} role="option" aria-selected={highlighted === index}>

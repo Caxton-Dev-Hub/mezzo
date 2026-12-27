@@ -8,6 +8,7 @@ import { UsersModule } from '../platform/identity/users/users.module';
 import { AuditModule } from '../platform/audit/audit.module';
 import { EscrowModule } from '../escrow/escrow/escrow.module';
 import { PaymentsModule } from '../platform/payments/payments.module';
+import { NotificationsModule } from '../platform/notifications/notifications.module';
 import { SettingsModule } from '../platform/settings/settings.module';
 import { WaitlistModule } from '../escrow/waitlist/waitlist.module';
 import { ChatModule } from '../escrow/chat/chat.module';
@@ -45,6 +46,7 @@ import { AdminService } from './admin.service';
     AuditModule,
     EscrowModule,
     PaymentsModule,
+    NotificationsModule,
     SettingsModule,
     WaitlistModule,
     ChatModule,

@@ -452,3 +452,12 @@ of value that gets read with the wrong sign convention on the other side.
 Provider failures degrade rather than propagate: an unreachable provider
 yields `UNAVAILABLE` for that row alone, because one provider being down
 is not a reason to withhold the other's balance from an admin.
+
+## Staff wallets cannot be funded online
+
+Only an admin may credit a staff wallet, so `WalletService.initiateFunding()`
+refuses `STAFF` accounts. A payment started before the person became staff can
+still settle afterwards, so the webhook checks the role again and quarantines
+the intent. The money has already reached the provider, and quarantine leaves an
+admin to refund it or credit it by hand. Escrow releases and refunds are not
+blocked, because that would trap money the person is owed.

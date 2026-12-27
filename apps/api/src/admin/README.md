@@ -52,6 +52,12 @@ normal registration with a password of its own. It is also what lets the web
 Playwright suite drive the arbiter console at all, since that suite can only reach
 the API over HTTP.
 
+## Account credits notify the user
+
+`POST /admin/users/:id/credit` emails and texts the user the amount and their
+new balance. It is also the only way to put money in a staff wallet. Ledger
+adjustments send nothing, because they are bookkeeping corrections.
+
 ## Adjustments are reversals, never edits
 
 `POST /admin/ledger/adjustments` builds a two-line balanced posting — a debit

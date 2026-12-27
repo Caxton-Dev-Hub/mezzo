@@ -40,7 +40,7 @@ import { OutstandingBalanceHandler } from './outstanding-balance.handler';
   ],
   providers: [RentalsService, PricingService, OverdueAccrualProcessor, OutstandingBalanceHandler],
   controllers: [RentalsController],
-  exports: [RentalsService, PricingService],
+  exports: [RentalsService, PricingService, OutstandingBalanceHandler],
 })
 export class RentalsModule implements OnModuleInit {
   constructor(

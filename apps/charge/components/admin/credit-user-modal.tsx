@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet } from 'lucide-react';
 import { UserSearchInput } from '../user-search-input';
 import { Button } from '../ui/button';
-import { Field, Input, Textarea } from '../ui/field';
+import { Field, Input, Select, Textarea } from '../ui/field';
 import { Modal } from '../ui/modal';
 import { toast } from '../ui/toast';
 import { queryKeys } from '@/hooks/queries';
@@ -23,6 +23,7 @@ interface Errors {
 
 export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const [role, setRole] = useState<'USER' | 'STAFF'>('USER');
   const [search, setSearch] = useState('');
   const [user, setUser] = useState<UserSearchResult | null>(null);
   const [amount, setAmount] = useState('');
@@ -79,11 +80,26 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
       dismissible={!mutation.isPending}
       icon={<Wallet className="h-5 w-5" />}
       title="Credit a user"
-      description="Adds funds to a customer's wallet. Every credit is recorded in the ledger with your reason."
+      description="Adds funds to a customer or staff wallet. They get an email, plus a text if their phone is verified."
     >
       <form id="credit-user" onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <Field label="Account type" htmlFor="credit-role">
+          <Select
+            id="credit-role"
+            value={role}
+            onChange={(event) => {
+              setRole(event.target.value === 'STAFF' ? 'STAFF' : 'USER');
+              setSearch('');
+              setUser(null);
+            }}
+          >
+            <option value="USER">Customer</option>
+            <option value="STAFF">Staff</option>
+          </Select>
+        </Field>
         <UserSearchInput
           id="credit-user-email"
+          role={role}
           label="User"
           hint="Search by email"
           value={search}

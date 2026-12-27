@@ -31,6 +31,7 @@ const ONBOARDING = [
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const isStaffMember = user?.role === 'STAFF';
   const [fundsOpen, setFundsOpen] = useState(false);
   const rentals = useRentals();
   const pricing = usePricing();
@@ -124,9 +125,11 @@ export default function DashboardPage() {
                         <span className="mr-2 font-mono text-xs text-mute">0{index + 1}</span>
                         {title}
                       </p>
-                      <p className="text-sm text-fog">{body}</p>
+                      <p className="text-sm text-fog">
+                        {href && isStaffMember ? 'Ask an admin to credit your wallet.' : body}
+                      </p>
                     </div>
-                    {href ? (
+                    {href && !isStaffMember ? (
                       <ButtonLink href={href} variant="secondary" size="sm">
                         Start
                       </ButtonLink>
@@ -161,10 +164,12 @@ export default function DashboardPage() {
                 <QrCode className="h-4 w-4" />
                 Rent a powerbank
               </ButtonLink>
-              <Button variant="secondary" className="w-full" size="lg" onClick={() => setFundsOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Add funds
-              </Button>
+              {!isStaffMember ? (
+                <Button variant="secondary" className="w-full" size="lg" onClick={() => setFundsOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Add funds
+                </Button>
+              ) : null}
               <Link
                 href="/wallet"
                 className="flex items-center justify-center gap-2 py-2 text-sm text-fog transition-colors hover:text-vellum"

@@ -1,7 +1,7 @@
 'use client';
 
+import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 interface TabItem<T extends string> {
@@ -19,8 +19,20 @@ interface TabsProps<T extends string> {
 }
 
 export function Tabs<T extends string>({ items, value, onChange, className }: TabsProps<T>) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (list && active) {
+      const offset = active.getBoundingClientRect().left - list.getBoundingClientRect().left;
+      list.scrollLeft += offset - (list.clientWidth - active.clientWidth) / 2;
+    }
+  }, [value]);
+
   return (
     <div
+      ref={listRef}
       role="tablist"
       className={cn(
         'inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-ink-2/70 p-1',

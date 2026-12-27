@@ -18,8 +18,8 @@ export class Notification {
   id!: string;
 
   @Index()
-  @Column({ name: 'escrow_id', type: 'uuid' })
-  escrowId!: string;
+  @Column({ name: 'escrow_id', type: 'uuid', nullable: true })
+  escrowId!: string | null;
 
   @Index()
   @Column({ name: 'user_id', type: 'uuid' })

@@ -20,6 +20,7 @@ import { Money } from '../platform/common/money/money';
 import { KycService } from '../platform/identity/kyc/kyc.service';
 import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
+import { NotificationsService } from '../platform/notifications/notifications.service';
 import { UsersService } from '../platform/identity/users/users.service';
 import { AuditService } from '../platform/audit/audit.service';
 import { RequestContextService } from '../platform/common/context/request-context';
@@ -77,6 +78,7 @@ interface Harness {
   ledgerEntriesQuery: jest.Mock;
   findUserById: jest.Mock;
   findPosting: jest.Mock;
+  notifyWalletCredited: jest.Mock;
 }
 
 function buildHarness(
@@ -209,6 +211,7 @@ function buildHarness(
   } as unknown as ConfigService;
 
   const eraseRecord = jest.fn();
+  const notifyWalletCredited = jest.fn().mockResolvedValue(undefined);
   const shopsService = {
     listVerificationSubmissions: jest.fn().mockResolvedValue([]),
     getVerification: jest.fn(),
@@ -303,6 +306,7 @@ function buildHarness(
     shopsService,
     pricingService as unknown as PricingService,
     { eraseRecord } as unknown as CustomersService,
+    { notifyWalletCredited } as unknown as NotificationsService,
     rentals,
     pricingRepository as unknown as Repository<RentalPricing>,
     accessorySales,
@@ -315,6 +319,7 @@ function buildHarness(
   return {
     service,
     eraseRecord,
+    notifyWalletCredited,
     providerFloatReport,
     listByState,
     getPacket,
@@ -528,6 +533,20 @@ describe('AdminService.creditUserAccount', () => {
 
     expect(result.transactionId).toBe('posting-winner');
     expect(harness.auditRecord).not.toHaveBeenCalled();
+  });
+
+  it('tells the user the amount credited and their new balance', async () => {
+    const harness = buildHarness();
+
+    await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
+
+    expect(harness.notifyWalletCredited).toHaveBeenCalledWith({
+      userId: 'user-1',
+      postingId: 'posting-1',
+      credited: { amount: dto.amount, currency: 'NGN' },
+      debtCollected: { amount: 0, currency: 'NGN' },
+      balance: { amount: 5_000, currency: 'NGN' },
+    });
   });
 
   it('refuses to credit a user who does not exist', async () => {

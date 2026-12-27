@@ -47,7 +47,7 @@ export class NotificationDeliveryProcessor extends WorkerHost {
   }
 
   async process(job: Job<NotificationDeliveryJobData>): Promise<void> {
-    const { dedupeKey, userId, escrowId, eventType, channel } = job.data;
+    const { dedupeKey, userId, escrowId, eventType, channel, walletCredit } = job.data;
 
     let record = await this.notifications.findOne({ where: { dedupeKey } });
     if (record?.status === NotificationStatus.SENT) {
@@ -104,9 +104,10 @@ export class NotificationDeliveryProcessor extends WorkerHost {
         userId,
         escrowId,
         eventType,
+        walletCredit,
         channel,
         recipientEmail: user.email,
-        recipientPhone: user.phone,
+        recipientPhone: walletCredit && !user.phoneVerifiedAt ? null : user.phone,
         recipientWhatsapp: whatsappAccount?.notificationsOptedOutAt ? null : (whatsappAccount?.phoneNumber ?? null),
       });
       record.status = NotificationStatus.SENT;

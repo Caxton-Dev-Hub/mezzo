@@ -8,6 +8,8 @@ import { AccountActivity, LedgerService } from '../ledger/ledger.service';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { escrowHoldingRef, userWalletRef } from '../ledger/account-refs';
 import { EscrowService } from '../../escrow/escrow/escrow.service';
+import { UserRole } from '../identity/users/entities/user-role.enum';
+import { StaffWalletFundingNotAllowedError } from './errors/staff-wallet-funding-not-allowed.error';
 import { UsersService } from '../identity/users/users.service';
 import { PaymentProvider } from './providers/payment-provider.interface';
 
@@ -59,6 +61,7 @@ interface Harness {
   payoutsFind: jest.Mock;
   intentsFind: jest.Mock;
   listEscrowIdsForUser: jest.Mock;
+  initializeTransaction: jest.Mock;
 }
 
 function buildHarness(
@@ -90,8 +93,11 @@ function buildHarness(
 
   const listEscrowIdsForUser = jest.fn().mockResolvedValue(options.escrowIds ?? ['escrow-5']);
   const escrowService = { listEscrowIdsForUser } as unknown as EscrowService;
-  const usersService = {} as unknown as UsersService;
-  const paymentProvider = {} as unknown as PaymentProvider;
+  const usersService = {
+    findById: jest.fn().mockResolvedValue({ id: USER_ID, role: UserRole.STAFF }),
+  } as unknown as UsersService;
+  const initializeTransaction = jest.fn();
+  const paymentProvider = { initializeTransaction } as unknown as PaymentProvider;
   const dataSource = {} as unknown as DataSource;
 
   return {
@@ -102,6 +108,7 @@ function buildHarness(
     payoutsFind,
     intentsFind,
     listEscrowIdsForUser,
+    initializeTransaction,
   };
 }
 
@@ -290,5 +297,16 @@ describe('WalletService.listActivity', () => {
     const items = await harness.service.listActivity(USER_ID);
 
     expect(items).toHaveLength(20);
+  });
+});
+
+describe('WalletService.initiateFunding', () => {
+  it('refuses to start an online payment into a staff wallet', async () => {
+    const harness = buildHarness();
+
+    await expect(harness.service.initiateFunding(USER_ID, 50_000)).rejects.toBeInstanceOf(
+      StaffWalletFundingNotAllowedError,
+    );
+    expect(harness.initializeTransaction).not.toHaveBeenCalled();
   });
 });

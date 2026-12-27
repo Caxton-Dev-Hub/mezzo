@@ -17,9 +17,6 @@ export class WhatsAppChannel implements NotificationChannel {
       return;
     }
 
-    await this.client.sendText(
-      request.recipientWhatsapp,
-      notificationBody(request.eventType, request.escrowId),
-    );
+    await this.client.sendText(request.recipientWhatsapp, notificationBody(request));
   }
 }

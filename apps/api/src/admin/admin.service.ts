@@ -40,6 +40,7 @@ import { KycService } from '../platform/identity/kyc/kyc.service';
 import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
 import { UsersService } from '../platform/identity/users/users.service';
+import { NotificationsService } from '../platform/notifications/notifications.service';
 import { UserRole } from '../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../platform/identity/users/entities/user-status.enum';
 import { WaitlistService } from '../escrow/waitlist/waitlist.service';
@@ -133,6 +134,7 @@ export class AdminService {
     private readonly shopsService: ShopsService,
     private readonly pricingService: PricingService,
     private readonly customersService: CustomersService,
+    private readonly notificationsService: NotificationsService,
     @InjectRepository(Rental)
     private readonly rentals: Repository<Rental>,
     @InjectRepository(RentalPricing)
@@ -984,6 +986,13 @@ export class AdminService {
 
     const walletRef = userWalletRef(userId, 'NGN');
     const balance = await this.ledgerService.getBalance(walletRef);
+    await this.notificationsService.notifyWalletCredited({
+      userId,
+      postingId: posting.id,
+      credited: money.toJSON(),
+      debtCollected: Money.zero('NGN').toJSON(),
+      balance,
+    });
 
     return {
       success: true,

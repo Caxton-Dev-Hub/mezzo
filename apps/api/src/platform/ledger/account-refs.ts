@@ -37,6 +37,10 @@ export function shopCashRef(shopId: string, currency: Currency): string {
   return `shop:${shopId}:cash:${currency}`;
 }
 
+export function staffCashRef(staffId: string, currency: Currency): string {
+  return `staff:${staffId}:cash:${currency}`;
+}
+
 export function accessoryRevenueRef(currency: Currency): string {
   return `platform:accessory_revenue:${currency}`;
 }
@@ -89,6 +93,11 @@ const REF_PATTERNS: readonly RefPattern[] = [
   {
     regex: new RegExp(`^shop:[^:]+:cash:${CURRENCY_SUFFIX}$`),
     type: LedgerAccountType.SHOP_CASH,
+    normalBalance: EntryDirection.DEBIT,
+  },
+  {
+    regex: new RegExp(`^staff:[^:]+:cash:${CURRENCY_SUFFIX}$`),
+    type: LedgerAccountType.STAFF_CASH,
     normalBalance: EntryDirection.DEBIT,
   },
   {

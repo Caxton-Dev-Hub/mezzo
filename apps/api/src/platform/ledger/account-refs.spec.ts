@@ -8,6 +8,7 @@ import {
   rentalHoldingRef,
   rentalRevenueRef,
   shopCashRef,
+  staffCashRef,
   accessoryRevenueRef,
 } from './account-refs';
 import { LedgerAccountType } from './entities/ledger-account-type.enum';
@@ -15,6 +16,13 @@ import { EntryDirection } from './entities/entry-direction.enum';
 import { UnknownLedgerAccountRefError } from './errors/unknown-ledger-account-ref.error';
 
 describe('parseAccountRef', () => {
+  it('resolves a staff cash ref to a debit-normal STAFF_CASH account', () => {
+    expect(parseAccountRef(staffCashRef('s1', 'NGN'))).toEqual({
+      type: LedgerAccountType.STAFF_CASH,
+      normalBalance: EntryDirection.DEBIT,
+    });
+  });
+
   it('resolves a user wallet ref to a credit-normal USER_WALLET account', () => {
     expect(parseAccountRef(userWalletRef('u1', 'NGN'))).toEqual({
       type: LedgerAccountType.USER_WALLET,

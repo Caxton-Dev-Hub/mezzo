@@ -22,6 +22,7 @@ determine the account's `type` and `normalBalance`:
 | `holding:rental:{rentalId}:NGN` | `RENTAL_HOLDING` | CREDIT |
 | `platform:rental_revenue:NGN` | `RENTAL_REVENUE` | CREDIT |
 | `shop:{shopId}:cash:{CUR}` | `SHOP_CASH` | DEBIT |
+| `staff:{staffId}:cash:{CUR}` | `STAFF_CASH` | DEBIT |
 | `platform:accessory_revenue:{CUR}` | `ACCESSORY_REVENUE` | CREDIT |
 
 `SHOP_CASH` is money a shop has collected at the counter and owes the
@@ -29,6 +30,9 @@ platform. It is debit-normal, like treasury, because it is an asset: a
 growing balance means more cash is sitting in that shop's till. Keeping it
 per shop means each shop's takings can be reconciled against what staff hand
 over.
+
+`STAFF_CASH` is cash one staff member has taken for wallet top-ups and not yet
+handed over. It is per person because a shop's till cannot show who owes what.
 
 An account row is created lazily, the first time a posting references its
 `ref` — there is no separate "create account" step. A `ref` that matches no
