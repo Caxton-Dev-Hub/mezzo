@@ -7,6 +7,7 @@ const TONES: Record<PowerbankStatus, BadgeTone> = {
   [PowerbankStatus.RENTED]: 'blue',
   [PowerbankStatus.OVERDUE]: 'amber',
   [PowerbankStatus.MAINTENANCE]: 'neutral',
+  [PowerbankStatus.CHARGING]: 'amber',
   [PowerbankStatus.UNRETURNED]: 'danger',
   [PowerbankStatus.LOST]: 'danger',
 };

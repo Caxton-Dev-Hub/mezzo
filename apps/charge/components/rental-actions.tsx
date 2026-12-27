@@ -17,7 +17,7 @@ type Action = 'checkin' | 'unreturned' | 'replacement';
 const COPY: Record<Action, { title: string; description: string; confirm: string; success: string }> = {
   checkin: {
     title: 'Check in powerbank',
-    description: 'Confirm the powerbank is back in the shop. This closes the rental and makes the unit available.',
+    description: 'Confirm the powerbank is back in the shop. This closes the rental and puts the unit on charge. Mark it charged when it is full to rent it out again.',
     confirm: 'Check in',
     success: 'Powerbank checked in',
   },

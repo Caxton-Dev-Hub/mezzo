@@ -196,6 +196,10 @@ describe('Charge admin controls (e2e)', () => {
     expect((refused.body as { code: string }).code).toBe('SHOP_HAS_OPEN_RENTALS');
 
     expect((await send('post', `/rentals/${rentalId}/checkin`, admin)).status).toBe(200);
+    const returned = await db.getRepository(Rental).findOneByOrFail({ id: rentalId });
+    expect(await db.getRepository(Powerbank).findOneByOrFail({ id: returned.powerbankId })).toMatchObject({
+      status: PowerbankStatus.CHARGING,
+    });
     const ledgerBefore = await db.query<unknown[]>('SELECT id FROM ledger_entries ORDER BY id');
 
     const deleted = await send('delete', path, admin, reason);

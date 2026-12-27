@@ -5,6 +5,7 @@ export enum PowerbankStatus {
   UNRETURNED = 'UNRETURNED',
   LOST = 'LOST',
   MAINTENANCE = 'MAINTENANCE',
+  CHARGING = 'CHARGING',
 }
 
 export interface PowerbankDto {

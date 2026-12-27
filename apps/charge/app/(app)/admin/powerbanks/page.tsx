@@ -33,6 +33,7 @@ const NUMBER_PATTERN = /^[1-9]\d?$/;
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'ALL', label: 'All' },
   { value: PowerbankStatus.AVAILABLE, label: 'Available' },
+  { value: PowerbankStatus.CHARGING, label: 'Charging' },
   { value: PowerbankStatus.RENTED, label: 'Rented' },
   { value: PowerbankStatus.OVERDUE, label: 'Overdue' },
   { value: PowerbankStatus.MAINTENANCE, label: 'Maintenance' },
@@ -229,7 +230,7 @@ export default function PowerbanksPage() {
                         onClick={() => mutation.mutate({ id: item.id, action: 'available' })}
                       >
                         <CircleCheck className="h-4 w-4" />
-                        Available
+                        {item.status === PowerbankStatus.CHARGING ? 'Mark charged' : 'Available'}
                       </Button>
                     ) : null}
                     {item.status === PowerbankStatus.AVAILABLE ? (
