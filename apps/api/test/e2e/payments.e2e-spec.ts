@@ -327,6 +327,30 @@ describe('Payments (e2e)', () => {
     }
   });
 
+  it('ignores a validly signed webhook from a provider that did not take the payment', async () => {
+    const { escrowId, buyer } = await createAgreedEscrow({ amount: 120_000, currency: 'NGN' });
+    const fundResponse = await request(server)
+      .post(`/payments/escrows/${escrowId}/fund`)
+      .set(auth(buyer.accessToken));
+    const intent = fundResponse.body as PaymentIntentBody;
+
+    const { status } = await postFlutterwaveWebhook({
+      event: 'charge.completed',
+      data: {
+        id: uniqueEventId(),
+        tx_ref: intent.reference,
+        amount: 1200,
+        currency: 'NGN',
+        status: 'successful',
+      },
+    });
+
+    expect(status).toBe(200);
+    expect((await getEscrow(escrowId, buyer.accessToken)).state).toBe(EscrowState.AGREED);
+    const stored = await paymentIntents.findOneByOrFail({ providerReference: intent.reference });
+    expect(stored.status).toBe(PaymentIntentStatus.PENDING);
+  });
+
   it('funds the escrow from a Flutterwave webhook, converting its major-unit amount', async () => {
     const { escrowId, buyer } = await createAgreedEscrow({ amount: 120_050, currency: 'NGN' });
 
@@ -334,6 +358,7 @@ describe('Payments (e2e)', () => {
       .post(`/payments/escrows/${escrowId}/fund`)
       .set(auth(buyer.accessToken));
     const intent = fundResponse.body as PaymentIntentBody;
+    await paymentIntents.update({ providerReference: intent.reference }, { provider: 'flutterwave' });
 
     const { status } = await postFlutterwaveWebhook({
       event: 'charge.completed',
@@ -393,6 +418,10 @@ describe('Payments (e2e)', () => {
       .post(`/payments/escrows/${escrowId}/fund`)
       .set(auth(buyer.accessToken));
     const intent = fundResponse.body as PaymentIntentBody;
+    await paymentIntents.update(
+      { providerReference: intent.reference },
+      { provider: 'flutterwave' },
+    );
 
     const { status } = await postFlutterwaveWebhook({
       event: 'charge.completed',

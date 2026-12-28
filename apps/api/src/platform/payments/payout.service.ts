@@ -254,7 +254,9 @@ export class PayoutService {
   }
 
   async handleTransferWebhook(event: PaymentWebhookEventInput): Promise<void> {
-    const payout = await this.payouts.findOne({ where: { providerReference: event.reference } });
+    const payout = await this.payouts.findOne({
+      where: { provider: event.provider, providerReference: event.reference },
+    });
     if (!payout || payout.status !== PayoutStatus.PENDING) {
       return;
     }

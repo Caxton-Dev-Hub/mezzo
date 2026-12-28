@@ -155,6 +155,42 @@ describe('validateEnv cross-field rules', () => {
   });
 });
 
+describe('validateEnv rejects template placeholders in production', () => {
+  function productionEnv(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return baseEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://mezzo:mezzo@db:5432/mezzo',
+      PAYMENT_PROVIDER: 'flutterwave',
+      PAYSTACK_SECRET_KEY: '',
+      FLUTTERWAVE_SECRET_KEY: 'FLWSECK-0123456789abcdef-X',
+      FLUTTERWAVE_SECRET_HASH: 'a-real-webhook-hash',
+      ...overrides,
+    });
+  }
+
+  it('boots with real secrets and the unused provider left blank', () => {
+    expect(validateEnv(productionEnv()).PAYMENT_PROVIDER).toBe('flutterwave');
+  });
+
+  it.each([
+    ['PAYSTACK_SECRET_KEY', 'sk_live_your_paystack_secret_key_here'],
+    ['FLUTTERWAVE_SECRET_KEY', 'FLWSECK-your_flutterwave_secret_key_here'],
+    ['FLUTTERWAVE_SECRET_HASH', 'your_flutterwave_webhook_hash_here'],
+    ['JWT_ACCESS_SECRET', 'CHANGE_ME_TO_A_RANDOM_SECRET_AT_LEAST_32_CHARS'],
+    ['JWT_REFRESH_SECRET', 'change-me-to-a-different-random-secret-32-chars'],
+  ])('refuses the published placeholder for %s', (key, placeholder) => {
+    expect(() => validateEnv(productionEnv({ [key]: placeholder }))).toThrow(
+      new RegExp(`${key} still holds the placeholder`),
+    );
+  });
+
+  it('allows a placeholder outside production', () => {
+    expect(() =>
+      validateEnv(baseEnv({ PAYSTACK_SECRET_KEY: 'sk_test_your_paystack_key' })),
+    ).not.toThrow();
+  });
+});
+
 describe('validateEnv treats a blank optional variable as unset', () => {
   it('boots when the unused WhatsApp credentials are present but empty', () => {
     const env = validateEnv(

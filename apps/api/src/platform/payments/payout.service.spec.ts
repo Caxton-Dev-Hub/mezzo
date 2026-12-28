@@ -612,6 +612,16 @@ describe('PayoutService.handleTransferWebhook', () => {
     expect(harness.postTransaction).not.toHaveBeenCalled();
   });
 
+  it('looks the payout up under the provider that signed the webhook', async () => {
+    const harness = buildHarness({ existing: null });
+
+    await harness.service.handleTransferWebhook(transferEvent({ provider: 'flutterwave' }));
+
+    expect(harness.payoutsFindOne).toHaveBeenCalledWith({
+      where: { provider: 'flutterwave', providerReference: 'ref-1' },
+    });
+  });
+
   it('ignores a replayed webhook for an already-confirmed payout', async () => {
     const harness = buildHarness({ existing: buildPayout({ status: PayoutStatus.CONFIRMED }) });
 

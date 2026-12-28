@@ -683,6 +683,46 @@ describe('PaymentsService charge webhook processing', () => {
     );
   });
 
+  it('looks the intent up under the provider that signed the webhook', async () => {
+    const harness = buildHarness();
+
+    await deliver(harness, paystackCharge());
+
+    expect(harness.intentsFindOne).toHaveBeenCalledWith({
+      where: { provider: 'paystack', providerReference: 'ref-1' },
+    });
+  });
+
+  it('confirms the full charge with the provider before funding the escrow', async () => {
+    const harness = buildHarness();
+    harness.intentsFindOne.mockResolvedValue(buildIntent({ processingFeeAmount: 1_500 }));
+
+    await deliver(harness, paystackCharge({ amount: 101_500 }));
+
+    expect(harness.settleDeposit).toHaveBeenCalledWith(
+      'paystack',
+      { transactionId: '1', reference: 'ref-1' },
+      expect.objectContaining({ amount: 101_500, currency: 'NGN' }),
+    );
+    expect(harness.transition).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the escrow unfunded for a retry when the provider does not confirm the charge', async () => {
+    const harness = buildHarness();
+    const intent = buildIntent();
+    harness.intentsFindOne.mockResolvedValue(intent);
+    harness.settleDeposit.mockRejectedValue(new SettlementUnavailableError());
+
+    await expect(deliver(harness, paystackCharge())).rejects.toBeInstanceOf(
+      SettlementUnavailableError,
+    );
+
+    expect(intent.status).toBe(PaymentIntentStatus.PENDING);
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.transition).not.toHaveBeenCalled();
+    expect(harness.webhookSave).not.toHaveBeenCalled();
+  });
+
   it('moves the escrow to FUNDED with no human actor', async () => {
     const harness = buildHarness();
     harness.intentsFindOne.mockResolvedValue(buildIntent());

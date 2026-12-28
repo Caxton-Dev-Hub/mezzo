@@ -7,7 +7,7 @@ const SECRET = 'unit-test-paystack-secret';
 const FLUTTERWAVE_SECRET_HASH = 'unit-test-flutterwave-hash';
 
 function buildService(secret = SECRET): WebhookSignatureService {
-  const configService = { getOrThrow: jest.fn().mockReturnValue(secret) } as unknown as ConfigService;
+  const configService = { get: jest.fn().mockReturnValue(secret) } as unknown as ConfigService;
   return new WebhookSignatureService(configService);
 }
 
@@ -84,5 +84,31 @@ describe('WebhookSignatureService.verifyFlutterwave', () => {
     expect(() => service.verifyFlutterwave(`${FLUTTERWAVE_SECRET_HASH}-extra`)).toThrow(
       InvalidWebhookSignatureError,
     );
+  });
+});
+
+describe('WebhookSignatureService without a configured secret', () => {
+  const body = Buffer.from(JSON.stringify({ event: 'charge.success' }));
+
+  it.each(['', '   '])('rejects a paystack body signed with the blank key %j', (blank) => {
+    const signature = createHmac('sha512', blank).update(body).digest('hex');
+
+    expect(() => buildService(blank).verifyPaystack(body, signature)).toThrow(
+      InvalidWebhookSignatureError,
+    );
+  });
+
+  it('rejects a flutterwave webhook when its hash is blank', () => {
+    expect(() => buildService('   ').verifyFlutterwave('   ')).toThrow(
+      InvalidWebhookSignatureError,
+    );
+  });
+
+  it('rejects rather than failing internally when the secret is unset', () => {
+    const configService = { get: jest.fn() } as unknown as ConfigService;
+    const service = new WebhookSignatureService(configService);
+
+    expect(() => service.verifyPaystack(body, 'ab')).toThrow(InvalidWebhookSignatureError);
+    expect(() => service.verifyFlutterwave('ab')).toThrow(InvalidWebhookSignatureError);
   });
 });
