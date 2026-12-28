@@ -8,6 +8,7 @@ import {
   rentalHoldingRef,
   rentalRevenueRef,
   shopCashRef,
+  staffAdvanceRef,
   staffCashRef,
   accessoryRevenueRef,
 } from './account-refs';
@@ -19,6 +20,13 @@ describe('parseAccountRef', () => {
   it('resolves a staff cash ref to a debit-normal STAFF_CASH account', () => {
     expect(parseAccountRef(staffCashRef('s1', 'NGN'))).toEqual({
       type: LedgerAccountType.STAFF_CASH,
+      normalBalance: EntryDirection.DEBIT,
+    });
+  });
+
+  it('resolves a staff advance ref to a debit-normal STAFF_ADVANCE account', () => {
+    expect(parseAccountRef(staffAdvanceRef('s1', 'NGN'))).toEqual({
+      type: LedgerAccountType.STAFF_ADVANCE,
       normalBalance: EntryDirection.DEBIT,
     });
   });

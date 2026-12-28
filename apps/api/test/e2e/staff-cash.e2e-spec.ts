@@ -12,10 +12,12 @@ import {
 } from '../../src/charge/database/entities/outstanding-balance.entity';
 import { Shop } from '../../src/charge/database/entities/shop.entity';
 import { StaffAssignment } from '../../src/charge/database/entities/staff-assignment.entity';
+import { Money } from '../../src/platform/common/money/money';
 import { PaymentIntent } from '../../src/platform/database/entities/payment-intent.entity';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
-import { userWalletRef } from '../../src/platform/ledger/account-refs';
+import { treasuryRef, userWalletRef } from '../../src/platform/ledger/account-refs';
+import { EntryDirection } from '../../src/platform/ledger/entities/entry-direction.enum';
 import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { ReconciliationService } from '../../src/platform/ledger/reconciliation.service';
 import { FakeNotificationChannel } from '../../src/platform/notifications/channels/fake-notification.channel';
@@ -50,14 +52,19 @@ describe('Staff cash (e2e)', () => {
     return { userId: body.user.id, accessToken: body.accessToken };
   }
 
-  function send(method: 'get' | 'post' | 'put', path: string, party: Party, body: object = {}) {
+  function send(method: 'get' | 'post', path: string, party: Party, body: object = {}) {
     return request(server)[method](path).set({ Authorization: `Bearer ${party.accessToken}` }).send(body);
   }
 
   const ngn = (amount: number) => ({ amount, currency: 'NGN' });
 
-  function setLimit(amount: number, actor = admin) {
-    return send('put', `/staff-cash/${staff.userId}/limit`, actor, { limit: ngn(amount), reason: 'Shift float' });
+  async function creditStaff(amount: number): Promise<void> {
+    const response = await send('post', `/admin/users/${staff.userId}/credit`, admin, {
+      amount,
+      reason: 'Float for the shift',
+      idempotencyKey: randomUUID(),
+    });
+    expect(response.status).toBe(200);
   }
 
   function topUp(amount: number, overrides: object = {}) {
@@ -79,7 +86,11 @@ describe('Staff cash (e2e)', () => {
   }
 
   async function walletOf(party: Party): Promise<number> {
-    return (await app.get(LedgerService).getBalanceOrZero(userWalletRef(party.userId, 'NGN'), 'NGN')).amount;
+    return balanceOf(userWalletRef(party.userId, 'NGN'));
+  }
+
+  async function balanceOf(ref: string): Promise<number> {
+    return (await app.get(LedgerService).getBalanceOrZero(ref, 'NGN')).amount;
   }
 
   async function messagesTo(party: Party, count: number) {
@@ -116,12 +127,14 @@ describe('Staff cash (e2e)', () => {
     await db.getRepository(StaffAssignment).save({ shopId: shop.id, userId: staff.userId });
   });
 
-  it('takes cash up to the limit, tells the customer, and frees the limit on handover', async () => {
+  it('sells the staff wallet for cash, tells the customer, and clears the debt on handover', async () => {
     expect((await topUp(500_000)).status).toBe(409);
-    expect((await setLimit(1_000_000)).status).toBe(200);
+    await creditStaff(1_000_000);
+    const treasuryBefore = await balanceOf(treasuryRef('NGN'));
 
     expect((await topUp(700_000)).status).toBe(201);
     expect(await walletOf(customer)).toBe(700_000);
+    expect(await walletOf(staff)).toBe(300_000);
     const messages = await messagesTo(customer, 2);
     expect(messages.map((message) => message.channel).sort()).toEqual(['EMAIL', 'SMS']);
     for (const { body } of messages) {
@@ -130,25 +143,31 @@ describe('Staff cash (e2e)', () => {
 
     const blocked = await topUp(400_000);
     expect(blocked.status).toBe(409);
-    expect((blocked.body as { code: string }).code).toBe('STAFF_CASH_LIMIT_EXCEEDED');
+    expect((blocked.body as { code: string }).code).toBe('STAFF_FLOAT_EXCEEDED');
 
     expect((await handOver(700_001)).status).toBe(409);
     const partial = await handOver(500_000);
     expect(partial.status).toBe(201);
-    expect(partial.body as StaffCashDetail).toMatchObject({ held: ngn(200_000), available: ngn(800_000) });
-    expect((await topUp(400_000)).status).toBe(201);
+    expect(partial.body as StaffCashDetail).toMatchObject({
+      held: ngn(200_000),
+      available: ngn(300_000),
+      owed: ngn(500_000),
+    });
+    expect(await balanceOf(treasuryRef('NGN'))).toBe(treasuryBefore + 500_000);
+    expect((await topUp(300_000)).status).toBe(201);
+    expect(await walletOf(staff)).toBe(0);
 
     const own = (await send('get', '/staff-cash/me', staff)).body as StaffCashDetail;
-    expect(own.held).toEqual(ngn(600_000));
+    expect(own.held).toEqual(ngn(500_000));
     expect(own.topups).toHaveLength(2);
     expect(own.handovers).toHaveLength(1);
     const list = (await send('get', '/staff-cash', admin)).body as StaffCashSummary[];
-    expect(list.find((item) => item.staffId === staff.userId)?.held).toEqual(ngn(600_000));
+    expect(list.find((item) => item.staffId === staff.userId)?.held).toEqual(ngn(500_000));
     expect((await app.get(ReconciliationService).reconcile()).globalBalanced).toBe(true);
   });
 
-  it('never exceeds the limit or credits twice when requests arrive together', async () => {
-    await setLimit(1_000_000);
+  it('never overdraws the staff wallet or credits twice when requests arrive together', async () => {
+    await creditStaff(1_000_000);
 
     const racing = await Promise.all([topUp(600_000), topUp(600_000)]);
     expect(racing.map((response) => response.status).sort()).toEqual([201, 409]);
@@ -160,7 +179,7 @@ describe('Staff cash (e2e)', () => {
   });
 
   it('pays off an old debt from the cash', async () => {
-    await setLimit(1_000_000);
+    await creditStaff(1_000_000);
     await db.getRepository(OutstandingBalance).save({
       userId: customer.userId,
       amount: '200000',
@@ -178,29 +197,36 @@ describe('Staff cash (e2e)', () => {
     });
   });
 
-  it('lets nobody but an admin credit staff or change what they hold', async () => {
-    await setLimit(1_000_000);
+  it('lets nobody but an admin credit staff or confirm a handover', async () => {
+    await creditStaff(1_000_000);
     const colleague = await registerAndLogin(UserRole.STAFF);
 
     for (const target of [staff, colleague]) {
       expect((await topUp(100_000, { customerId: target.userId })).status).toBe(403);
-      expect(await walletOf(target)).toBe(0);
     }
+    expect(await walletOf(staff)).toBe(1_000_000);
+    expect(await walletOf(colleague)).toBe(0);
     for (const party of [staff, customer]) {
-      expect((await setLimit(5_000_000, party)).status).toBe(403);
       expect((await handOver(1, party)).status).toBe(403);
       expect((await send('get', '/staff-cash', party)).status).toBe(403);
     }
     expect((await send('post', '/wallet/fund', staff, { amountKobo: 50_000 })).status).toBe(403);
 
-    const credit = await send('post', `/admin/users/${staff.userId}/credit`, admin, {
-      amount: 50_000,
-      reason: 'Admin credit to staff',
-      idempotencyKey: randomUUID(),
-    });
-    expect(credit.status).toBe(200);
-    expect(await walletOf(staff)).toBe(50_000);
-    expect((await messagesTo(staff, 2))[0].body).toContain('New balance: NGN 500.00');
+    expect((await messagesTo(staff, 2))[0].body).toContain('New balance: NGN 10,000.00');
+  });
+
+  it('does not sell wallet money that no admin advanced', async () => {
+    const money = Money.of(500_000, 'NGN');
+    await app.get(LedgerService).postTransaction(
+      [
+        { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
+        { accountRef: userWalletRef(staff.userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+      ],
+      { idempotencyKey: randomUUID() },
+    );
+
+    expect((await topUp(500_000)).status).toBe(409);
+    expect(await walletOf(staff)).toBe(500_000);
   });
 
   it('holds back an online payment that settles after its owner became staff', async () => {

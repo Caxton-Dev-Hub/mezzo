@@ -43,7 +43,9 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
     onSuccess: async (_, { kobo }) => {
       idempotencyKeyRef.current = null;
       toast.success(`Credited ${formatKobo(kobo)} to ${user?.email ?? 'the user'}`);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+      await Promise.all(
+        [queryKeys.dashboard, queryKeys.staffCash].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not credit the account')),
@@ -97,6 +99,9 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
             <option value="STAFF">Staff</option>
           </Select>
         </Field>
+        {role === 'STAFF' ? (
+          <p className="text-sm text-fog">They will owe you this amount. Confirm the cash under Staff cash when they hand it over.</p>
+        ) : null}
         <UserSearchInput
           id="credit-user-email"
           role={role}

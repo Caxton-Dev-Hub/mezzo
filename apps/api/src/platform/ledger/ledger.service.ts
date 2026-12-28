@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { LedgerAccount } from '../database/entities/ledger-account.entity';
 import { LedgerPosting } from '../database/entities/ledger-posting.entity';
 import { LedgerEntry } from '../database/entities/ledger-entry.entity';
@@ -8,6 +8,7 @@ import { Currency } from '../common/money/currency';
 import { Money } from '../common/money/money';
 import { CurrencyMismatchError } from '../common/money/errors/currency-mismatch.error';
 import { EntryDirection } from './entities/entry-direction.enum';
+import { LedgerAccountType } from './entities/ledger-account-type.enum';
 import { parseAccountRef } from './account-refs';
 import { UnbalancedPostingError } from './errors/unbalanced-posting.error';
 import { EmptyPostingError } from './errors/empty-posting.error';
@@ -154,6 +155,11 @@ export class LedgerService {
       order: { createdAt: 'DESC' },
       take: limit,
     });
+  }
+
+  async listRefsByType(types: LedgerAccountType[]): Promise<string[]> {
+    const accounts = await this.accounts.find({ where: { type: In(types) } });
+    return accounts.map((account) => account.ref);
   }
 
   async getBalance(ref: string): Promise<AccountBalance> {

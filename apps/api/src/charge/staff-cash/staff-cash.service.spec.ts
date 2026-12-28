@@ -1,4 +1,4 @@
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { CashTopupDto, ConfirmCashHandoverDto } from '@mezzo/shared-types';
 import { AuditService } from '../../platform/audit/audit.service';
 import { Money } from '../../platform/common/money/money';
@@ -6,13 +6,12 @@ import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../../platform/identity/users/entities/user-status.enum';
 import { UsersService } from '../../platform/identity/users/users.service';
-import { staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
+import { staffAdvanceRef, staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
 import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { CashHandover } from '../database/entities/cash-handover.entity';
 import { CashTopup } from '../database/entities/cash-topup.entity';
-import { StaffCashLimit } from '../database/entities/staff-cash-limit.entity';
 import { OutstandingBalanceHandler } from '../rentals/outstanding-balance.handler';
 import { ShopsService } from '../shops/shops.service';
 import {
@@ -20,8 +19,7 @@ import {
   CashRequestReusedError,
   CashTopupRecipientNotAllowedError,
   CashTopupShopAccessDeniedError,
-  NotAStaffMemberError,
-  StaffCashLimitExceededError,
+  StaffFloatExceededError,
 } from './staff-cash.errors';
 import { StaffCashService } from './staff-cash.service';
 
@@ -40,7 +38,8 @@ const handoverDto: ConfirmCashHandoverDto = {
 };
 
 interface Options {
-  limit?: number | null;
+  wallet?: number;
+  advance?: number;
   held?: number;
   role?: UserRole;
   status?: UserStatus;
@@ -50,11 +49,6 @@ interface Options {
 }
 
 function buildHarness(options: Options = {}) {
-  const limitAmount = options.limit === undefined ? 2_000_000 : options.limit;
-  const limit =
-    limitAmount === null
-      ? null
-      : ({ staffId: STAFF_ID, limitAmount: String(limitAmount), limitCurrency: 'NGN' } as StaffCashLimit);
   const user = {
     id: 'customer-1',
     email: 'customer@example.com',
@@ -62,7 +56,6 @@ function buildHarness(options: Options = {}) {
     status: options.status ?? UserStatus.ACTIVE,
   };
   const rows = new Map<unknown, unknown>([
-    [StaffCashLimit, limit],
     [CashTopup, options.existingTopup ?? null],
     [CashHandover, options.existingHandover ?? null],
     [User, user],
@@ -79,8 +72,17 @@ function buildHarness(options: Options = {}) {
   const auditRecord = jest.fn();
   const notifyWalletCredited = jest.fn();
   const find = jest.fn().mockResolvedValue([]);
+  const listRefsByType = jest.fn().mockResolvedValue([]);
+  const balances = new Map([
+    [userWalletRef(STAFF_ID, 'NGN'), options.wallet ?? 2_000_000],
+    [staffAdvanceRef(STAFF_ID, 'NGN'), options.advance ?? 2_000_000],
+    [staffCashRef(STAFF_ID, 'NGN'), options.held ?? 0],
+    [userWalletRef('customer-1', 'NGN'), 400_000],
+  ]);
+  const balanceOf = jest.fn((ref: string) =>
+    Promise.resolve({ amount: balances.get(ref) ?? 0, currency: 'NGN' }),
+  );
   const service = new StaffCashService(
-    { findOne: jest.fn().mockResolvedValue(limit), find } as unknown as Repository<StaffCashLimit>,
     { find } as unknown as Repository<CashTopup>,
     { find } as unknown as Repository<CashHandover>,
     { find } as unknown as Repository<User>,
@@ -91,8 +93,9 @@ function buildHarness(options: Options = {}) {
     { getStaffShopIds: jest.fn().mockResolvedValue(options.shopIds ?? ['shop-1']) } as unknown as ShopsService,
     {
       postTransaction,
-      getBalanceForUpdate: jest.fn().mockResolvedValue({ amount: options.held ?? 0, currency: 'NGN' }),
-      getBalanceOrZero: jest.fn().mockResolvedValue({ amount: 400_000, currency: 'NGN' }),
+      getBalanceForUpdate: balanceOf,
+      getBalanceOrZero: balanceOf,
+      listRefsByType,
     } as unknown as LedgerService,
     { collect: jest.fn().mockResolvedValue(Money.of(100_000, 'NGN')) } as unknown as OutstandingBalanceHandler,
     { record: auditRecord } as unknown as AuditService,
@@ -101,11 +104,11 @@ function buildHarness(options: Options = {}) {
       transaction: (work: (m: typeof manager) => Promise<unknown>) => work(manager),
     } as unknown as DataSource,
   );
-  return { service, manager, save, postTransaction, auditRecord, notifyWalletCredited };
+  return { service, manager, find, listRefsByType, save, postTransaction, auditRecord, notifyWalletCredited };
 }
 
 describe('StaffCashService.topUp', () => {
-  it('moves the cash onto the staff member, credits the customer and notifies them', async () => {
+  it('moves the staff wallet to the customer, turns the advance into cash held and notifies them', async () => {
     const harness = buildHarness();
 
     const result = await harness.service.topUp(STAFF_ID, topupDto);
@@ -113,6 +116,8 @@ describe('StaffCashService.topUp', () => {
     const money = Money.of(500_000, 'NGN');
     expect(harness.postTransaction).toHaveBeenCalledWith(
       [
+        { accountRef: userWalletRef(STAFF_ID, 'NGN'), direction: EntryDirection.DEBIT, money },
+        { accountRef: staffAdvanceRef(STAFF_ID, 'NGN'), direction: EntryDirection.CREDIT, money },
         { accountRef: staffCashRef(STAFF_ID, 'NGN'), direction: EntryDirection.DEBIT, money },
         { accountRef: userWalletRef('customer-1', 'NGN'), direction: EntryDirection.CREDIT, money },
       ],
@@ -136,22 +141,21 @@ describe('StaffCashService.topUp', () => {
     });
   });
 
-  it('allows a top-up that lands exactly on the limit', async () => {
-    const harness = buildHarness({ limit: 1_000_000, held: 500_000 });
+  it('allows a top-up that empties the wallet', async () => {
+    const harness = buildHarness({ wallet: 500_000, advance: 500_000, held: 900_000 });
 
     await expect(harness.service.topUp(STAFF_ID, topupDto)).resolves.toBeDefined();
   });
 
   it.each([
-    ['no limit has been set', { limit: null }],
-    ['the limit is zero', { limit: 0 }],
-    ['the cash held leaves too little room', { limit: 1_000_000, held: 500_001 }],
-    ['the limit was lowered below the cash held', { limit: 100_000, held: 900_000 }],
+    ['the wallet is empty', { wallet: 0 }],
+    ['the wallet is short', { wallet: 499_999 }],
+    ['the wallet money was not advanced by an admin', { advance: 499_999 }],
   ])('refuses when %s', async (_reason, options) => {
     const harness = buildHarness(options);
 
     await expect(harness.service.topUp(STAFF_ID, topupDto)).rejects.toBeInstanceOf(
-      StaffCashLimitExceededError,
+      StaffFloatExceededError,
     );
     expect(harness.postTransaction).not.toHaveBeenCalled();
     expect(harness.notifyWalletCredited).not.toHaveBeenCalled();
@@ -248,31 +252,23 @@ describe('StaffCashService.confirmHandover', () => {
   });
 });
 
-describe('StaffCashService.setLimit', () => {
-  const dto = { limit: { amount: 1_000_000, currency: 'NGN' as const }, reason: 'New starter' };
+describe('StaffCashService.list', () => {
+  it('shows what each person can sell and owes, including former staff with a balance', async () => {
+    const harness = buildHarness({ wallet: 300_000, advance: 400_000, held: 200_000 });
+    harness.listRefsByType.mockResolvedValue([staffCashRef('former-1', 'NGN'), staffAdvanceRef('former-1', 'NGN')]);
+    harness.find.mockResolvedValue([{ id: STAFF_ID, email: 'staff@example.com' }]);
 
-  it('audits the old and new limit', async () => {
-    const harness = buildHarness({ role: UserRole.STAFF });
-
-    await harness.service.setLimit(ADMIN_ID, STAFF_ID, dto);
-
-    expect(harness.auditRecord).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorId: ADMIN_ID,
-        reason: 'New starter',
-        before: { limit: 2_000_000, currency: 'NGN' },
-        after: { limit: 1_000_000, currency: 'NGN' },
-      }),
-      harness.manager,
+    await expect(harness.service.list()).resolves.toEqual([
+      {
+        staffId: STAFF_ID,
+        email: 'staff@example.com',
+        held: { amount: 200_000, currency: 'NGN' },
+        available: { amount: 300_000, currency: 'NGN' },
+        owed: { amount: 600_000, currency: 'NGN' },
+      },
+    ]);
+    expect(harness.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: [{ role: UserRole.STAFF }, { id: In(['former-1']) }] }),
     );
-  });
-
-  it('only gives a limit to staff, but can zero one for someone who left', async () => {
-    const harness = buildHarness({ role: UserRole.USER });
-
-    await expect(harness.service.setLimit(ADMIN_ID, STAFF_ID, dto)).rejects.toBeInstanceOf(NotAStaffMemberError);
-    await expect(
-      harness.service.setLimit(ADMIN_ID, STAFF_ID, { ...dto, limit: { amount: 0, currency: 'NGN' } }),
-    ).resolves.toBeDefined();
   });
 });

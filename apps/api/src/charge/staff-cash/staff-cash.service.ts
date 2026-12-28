@@ -7,7 +7,6 @@ import {
   CashTopupDto,
   CashTopupResponse,
   ConfirmCashHandoverDto,
-  SetStaffCashLimitDto,
   StaffCashDetail,
   StaffCashSummary,
 } from '@mezzo/shared-types';
@@ -18,13 +17,13 @@ import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../../platform/identity/users/entities/user-status.enum';
 import { UsersService } from '../../platform/identity/users/users.service';
-import { staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
+import { staffAdvanceRef, staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
 import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
+import { LedgerAccountType } from '../../platform/ledger/entities/ledger-account-type.enum';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { CashHandover } from '../database/entities/cash-handover.entity';
 import { CashTopup } from '../database/entities/cash-topup.entity';
-import { StaffCashLimit } from '../database/entities/staff-cash-limit.entity';
 import { OutstandingBalanceHandler } from '../rentals/outstanding-balance.handler';
 import { ShopsService } from '../shops/shops.service';
 import {
@@ -32,8 +31,7 @@ import {
   CashRequestReusedError,
   CashTopupRecipientNotAllowedError,
   CashTopupShopAccessDeniedError,
-  NotAStaffMemberError,
-  StaffCashLimitExceededError,
+  StaffFloatExceededError,
 } from './staff-cash.errors';
 
 const CASH_CURRENCY: Currency = 'NGN';
@@ -42,8 +40,6 @@ const HISTORY_LIMIT = 50;
 @Injectable()
 export class StaffCashService {
   constructor(
-    @InjectRepository(StaffCashLimit)
-    private readonly limits: Repository<StaffCashLimit>,
     @InjectRepository(CashTopup)
     private readonly topups: Repository<CashTopup>,
     @InjectRepository(CashHandover)
@@ -88,43 +84,6 @@ export class StaffCashService {
     return response;
   }
 
-  async setLimit(actorId: string, staffId: string, dto: SetStaffCashLimitDto): Promise<StaffCashDetail> {
-    await this.dataSource.transaction(async (manager) => {
-      const current = await this.lockLimit(staffId, manager);
-      const user = await manager.findOne(User, {
-        where: { id: staffId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!user || (user.role !== UserRole.STAFF && dto.limit.amount > 0)) {
-        throw new NotAStaffMemberError();
-      }
-
-      await manager.save(
-        StaffCashLimit,
-        manager.create(StaffCashLimit, {
-          ...current,
-          staffId,
-          limitAmount: dto.limit.amount.toString(),
-          limitCurrency: dto.limit.currency,
-        }),
-      );
-      await this.auditService.record(
-        {
-          actorId,
-          action: 'staff_cash.limit_changed',
-          entityType: 'user',
-          entityId: staffId,
-          reason: dto.reason,
-          before: { limit: Number(current?.limitAmount ?? 0), currency: CASH_CURRENCY },
-          after: { limit: dto.limit.amount, currency: dto.limit.currency },
-        },
-        manager,
-      );
-    });
-
-    return this.getDetail(staffId);
-  }
-
   async confirmHandover(
     actorId: string,
     staffId: string,
@@ -137,22 +96,21 @@ export class StaffCashService {
   }
 
   async list(): Promise<StaffCashSummary[]> {
-    const limits = await this.limits.find();
-    const limitByStaff = new Map(limits.map((limit) => [limit.staffId, limit]));
+    const refs = await this.ledgerService.listRefsByType([
+      LedgerAccountType.STAFF_CASH,
+      LedgerAccountType.STAFF_ADVANCE,
+    ]);
     const staff = await this.users.find({
-      where: [{ role: UserRole.STAFF }, { id: In([...limitByStaff.keys()]) }],
+      where: [{ role: UserRole.STAFF }, { id: In([...new Set(refs.map((ref) => ref.split(':')[1]))]) }],
       order: { email: 'ASC' },
     });
-    return Promise.all(
-      staff.map((user) => this.toSummary(user, limitByStaff.get(user.id) ?? null)),
-    );
+    return Promise.all(staff.map((user) => this.toSummary(user)));
   }
 
   async getDetail(staffId: string): Promise<StaffCashDetail> {
     const history = { where: { staffId }, order: { createdAt: 'DESC' }, take: HISTORY_LIMIT } as const;
-    const [user, limit, topups, handovers] = await Promise.all([
+    const [user, topups, handovers] = await Promise.all([
       this.usersService.getById(staffId),
-      this.limits.findOne({ where: { staffId } }),
       this.topups.find(history),
       this.handovers.find(history),
     ]);
@@ -164,7 +122,7 @@ export class StaffCashService {
     ]);
 
     return {
-      ...(await this.toSummary(user, limit)),
+      ...(await this.toSummary(user)),
       topups: topups.map((topup) =>
         this.toTopupResponse(topup, emails.get(topup.customerId) ?? null),
       ),
@@ -179,10 +137,8 @@ export class StaffCashService {
     dto: CashTopupDto,
     manager: EntityManager,
   ): Promise<CashTopup> {
-    const limit = await this.lockLimit(staffId, manager);
-    if (!limit) {
-      throw new StaffCashLimitExceededError(0);
-    }
+    const staffWalletRef = userWalletRef(staffId, CASH_CURRENCY);
+    const staffWallet = await this.ledgerService.getBalanceForUpdate(staffWalletRef, CASH_CURRENCY, manager);
 
     const existing = await manager.findOne(CashTopup, {
       where: { staffId, idempotencyKey: dto.idempotencyKey },
@@ -198,19 +154,21 @@ export class StaffCashService {
       return existing;
     }
 
-    const cashRef = staffCashRef(staffId, CASH_CURRENCY);
+    const advanceRef = staffAdvanceRef(staffId, CASH_CURRENCY);
     const walletRef = userWalletRef(dto.customerId, CASH_CURRENCY);
-    const held = await this.ledgerService.getBalanceForUpdate(cashRef, CASH_CURRENCY, manager);
-    const available = this.availableAmount(limit, held.amount);
+    const advance = await this.ledgerService.getBalanceOrZero(advanceRef, CASH_CURRENCY, manager);
+    const available = this.availableAmount(staffWallet.amount, advance.amount);
     if (dto.amount.amount > available) {
-      throw new StaffCashLimitExceededError(available);
+      throw new StaffFloatExceededError(available);
     }
 
     const id = randomUUID();
     const money = Money.of(dto.amount.amount, dto.amount.currency);
     const posting = await this.ledgerService.postTransaction(
       [
-        { accountRef: cashRef, direction: EntryDirection.DEBIT, money },
+        { accountRef: staffWalletRef, direction: EntryDirection.DEBIT, money },
+        { accountRef: advanceRef, direction: EntryDirection.CREDIT, money },
+        { accountRef: staffCashRef(staffId, CASH_CURRENCY), direction: EntryDirection.DEBIT, money },
         { accountRef: walletRef, direction: EntryDirection.CREDIT, money },
       ],
       { idempotencyKey: `wallet-topup:cash:${id}`, correlationId: id },
@@ -265,7 +223,8 @@ export class StaffCashService {
     dto: ConfirmCashHandoverDto,
     manager: EntityManager,
   ): Promise<void> {
-    await this.lockLimit(staffId, manager);
+    const cashRef = staffCashRef(staffId, CASH_CURRENCY);
+    const held = await this.ledgerService.getBalanceForUpdate(cashRef, CASH_CURRENCY, manager);
 
     const existing = await manager.findOne(CashHandover, {
       where: { staffId, idempotencyKey: dto.idempotencyKey },
@@ -277,8 +236,6 @@ export class StaffCashService {
       return;
     }
 
-    const cashRef = staffCashRef(staffId, CASH_CURRENCY);
-    const held = await this.ledgerService.getBalanceForUpdate(cashRef, CASH_CURRENCY, manager);
     if (dto.amount.amount > held.amount) {
       throw new CashHandoverExceedsHeldError(held.amount);
     }
@@ -321,28 +278,22 @@ export class StaffCashService {
     );
   }
 
-  private lockLimit(staffId: string, manager: EntityManager): Promise<StaffCashLimit | null> {
-    return manager.findOne(StaffCashLimit, {
-      where: { staffId },
-      lock: { mode: 'pessimistic_write' },
-    });
+  private availableAmount(walletAmount: number, advanceAmount: number): number {
+    return Math.max(0, Math.min(walletAmount, advanceAmount));
   }
 
-  private availableAmount(limit: StaffCashLimit | null, heldAmount: number): number {
-    return Math.max(0, Number(limit?.limitAmount ?? 0) - heldAmount);
-  }
-
-  private async toSummary(user: User, limit: StaffCashLimit | null): Promise<StaffCashSummary> {
-    const held = await this.ledgerService.getBalanceOrZero(
-      staffCashRef(user.id, CASH_CURRENCY),
-      CASH_CURRENCY,
+  private async toSummary(user: User): Promise<StaffCashSummary> {
+    const [wallet, advance, held] = await Promise.all(
+      [userWalletRef, staffAdvanceRef, staffCashRef].map((toRef) =>
+        this.ledgerService.getBalanceOrZero(toRef(user.id, CASH_CURRENCY), CASH_CURRENCY),
+      ),
     );
     return {
       staffId: user.id,
       email: user.email,
       held,
-      limit: { amount: Number(limit?.limitAmount ?? 0), currency: CASH_CURRENCY },
-      available: { amount: this.availableAmount(limit, held.amount), currency: CASH_CURRENCY },
+      available: { amount: this.availableAmount(wallet.amount, advance.amount), currency: CASH_CURRENCY },
+      owed: { amount: advance.amount + held.amount, currency: CASH_CURRENCY },
     };
   }
 

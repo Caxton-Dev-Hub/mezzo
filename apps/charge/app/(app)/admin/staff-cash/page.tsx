@@ -30,7 +30,7 @@ function StaffCashContent() {
       <PageHeader
         eyebrow="Admin"
         title="Staff cash"
-        description="Cash staff have taken for wallet top-ups and still owe you."
+        description="Credit a staff wallet from Finance. Top-ups they sell come out of it, and they owe you the cash."
       />
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -80,7 +80,7 @@ function StaffCashContent() {
                 <div className="min-w-0 flex-1 basis-full sm:basis-0">
                   <p className="truncate font-medium">{item.email}</p>
                   <p className="text-sm text-fog">
-                    Limit {formatKobo(item.limit.amount)} · can still take {formatKobo(item.available.amount)}
+                    {formatKobo(item.available.amount)} left to sell · owes {formatKobo(item.owed.amount)} in total
                   </p>
                 </div>
                 <Badge className="mr-auto sm:mr-0" tone={item.held.amount > 0 ? 'amber' : 'neutral'}>{formatKobo(item.held.amount)} held</Badge>
