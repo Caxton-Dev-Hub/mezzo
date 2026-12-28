@@ -18,6 +18,7 @@ import { EscrowStateMachine } from './escrow-state-machine';
 import { CreateEscrowDto, ListEscrowsQuery, UpdateEscrowTermsDto } from './dto/escrow.schemas';
 import { Money } from '../../platform/common/money/money';
 import { NotEscrowPartyError } from './errors/not-escrow-party.error';
+import { TermsChangedError } from './errors/terms-changed.error';
 import { TermsFrozenError } from './errors/terms-frozen.error';
 import { EscrowFullError } from './errors/escrow-full.error';
 import { CannotJoinOwnEscrowError } from './errors/cannot-join-own-escrow.error';
@@ -247,46 +248,51 @@ export class EscrowService {
     return escrow;
   }
 
-  async acceptTerms(escrowId: string, userId: string): Promise<Escrow> {
-    const party = await this.parties.findOne({ where: { escrowId, userId } });
-    if (!party) {
-      throw new NotEscrowPartyError();
-    }
+  async acceptTerms(escrowId: string, userId: string, reviewedVersion: number): Promise<Escrow> {
+    const { escrow, agreedUserIds } = await this.dataSource.transaction(async (manager) => {
+      const current = await this.lockEscrow(manager, escrowId);
+      const party = await manager.findOne(EscrowParty, { where: { escrowId, userId } });
+      if (!party) {
+        throw new NotEscrowPartyError();
+      }
+      if (current.state !== EscrowState.PENDING_COUNTERPARTY) {
+        throw new IllegalTransitionError(current.state, EscrowState.AGREED);
+      }
+      if (current.version !== reviewedVersion) {
+        throw new TermsChangedError();
+      }
 
-    const current = await this.escrows.findOne({ where: { id: escrowId } });
-    if (!current) {
-      throw new NotFoundException('Escrow not found');
-    }
-    if (current.state !== EscrowState.PENDING_COUNTERPARTY) {
-      throw new IllegalTransitionError(current.state, EscrowState.AGREED);
-    }
+      if (party.termsAcceptedAt === null) {
+        party.termsAcceptedAt = new Date();
+        await manager.save(EscrowParty, party);
+      }
 
-    if (party.termsAcceptedAt === null) {
-      party.termsAcceptedAt = new Date();
-      await this.parties.save(party);
-    }
+      const allParties = await manager.find(EscrowParty, { where: { escrowId } });
+      const bothAccepted =
+        allParties.length === 2 && allParties.every((row) => row.termsAcceptedAt !== null);
+      if (!bothAccepted) {
+        return { escrow: current, agreedUserIds: null };
+      }
 
-    const allParties = await this.parties.find({ where: { escrowId } });
-    const bothAccepted =
-      allParties.length === 2 && allParties.every((row) => row.termsAcceptedAt !== null);
+      const agreed = await this.stateMachine.transition(
+        escrowId,
+        EscrowState.AGREED,
+        { actorId: userId, reason: 'Both parties accepted terms' },
+        manager,
+      );
+      return { escrow: agreed, agreedUserIds: allParties.map((row) => row.userId) };
+    });
 
-    if (bothAccepted) {
-      const escrow = await this.stateMachine.transitionIdempotent(escrowId, EscrowState.AGREED, {
-        actorId: userId,
-        reason: 'Both parties accepted terms',
-      });
-
+    if (agreedUserIds) {
       await this.notificationsService.notify({
         escrowId,
         sourceEventId: `${escrowId}_${escrow.state}_${escrow.version}`,
         eventType: NotificationEventType.AGREED,
-        recipientUserIds: allParties.map((party) => party.userId),
+        recipientUserIds: agreedUserIds,
       });
-
-      return escrow;
     }
 
-    return current;
+    return escrow;
   }
 
   async updateTerms(
@@ -294,39 +300,48 @@ export class EscrowService {
     actorId: string,
     dto: UpdateEscrowTermsDto,
   ): Promise<EscrowTerms> {
-    const escrow = await this.escrows.findOne({ where: { id: escrowId } });
+    return this.dataSource.transaction(async (manager) => {
+      const escrow = await this.lockEscrow(manager, escrowId);
+      if (!EDITABLE_STATES.has(escrow.state)) {
+        throw new TermsFrozenError();
+      }
+
+      const party = await manager.findOne(EscrowParty, { where: { escrowId, userId: actorId } });
+      if (!party) {
+        throw new NotEscrowPartyError();
+      }
+
+      const terms = await manager.findOne(EscrowTerms, { where: { escrowId } });
+      if (!terms) {
+        throw new NotFoundException('Escrow terms not found');
+      }
+
+      const price = Money.of(dto.price.amount, dto.price.currency);
+      terms.priceAmount = price.amount;
+      terms.priceCurrency = price.currency;
+      terms.inspectionWindowHours = dto.inspectionWindowHours;
+      terms.deliveryMethod = dto.deliveryMethod;
+      terms.itemDescription = dto.itemDescription;
+      Object.assign(terms, platformFeeTermsFor(price.currency));
+      terms.requiresVerification = dto.requiresVerification;
+      terms.agreementText = dto.agreementText ?? null;
+
+      const saved = await manager.save(EscrowTerms, terms);
+      await manager.update(EscrowParty, { escrowId }, { termsAcceptedAt: null });
+      await manager.update(Escrow, { id: escrowId }, { version: () => 'version + 1' });
+      return saved;
+    });
+  }
+
+  private async lockEscrow(manager: EntityManager, escrowId: string): Promise<Escrow> {
+    const escrow = await manager.findOne(Escrow, {
+      where: { id: escrowId },
+      lock: { mode: 'pessimistic_write' },
+    });
     if (!escrow) {
       throw new NotFoundException('Escrow not found');
     }
-    if (!EDITABLE_STATES.has(escrow.state)) {
-      throw new TermsFrozenError();
-    }
-
-    const party = await this.parties.findOne({ where: { escrowId, userId: actorId } });
-    if (!party) {
-      throw new NotEscrowPartyError();
-    }
-
-    const terms = await this.terms.findOne({ where: { escrowId } });
-    if (!terms) {
-      throw new NotFoundException('Escrow terms not found');
-    }
-
-    const price = Money.of(dto.price.amount, dto.price.currency);
-    terms.priceAmount = price.amount;
-    terms.priceCurrency = price.currency;
-    terms.inspectionWindowHours = dto.inspectionWindowHours;
-    terms.deliveryMethod = dto.deliveryMethod;
-    terms.itemDescription = dto.itemDescription;
-    Object.assign(terms, platformFeeTermsFor(price.currency));
-    terms.requiresVerification = dto.requiresVerification;
-    terms.agreementText = dto.agreementText ?? null;
-
-    return this.dataSource.transaction(async (manager) => {
-      const saved = await manager.save(EscrowTerms, terms);
-      await manager.update(EscrowParty, { escrowId }, { termsAcceptedAt: null });
-      return saved;
-    });
+    return escrow;
   }
 
   async cancel(escrowId: string, actorId: string): Promise<Escrow> {

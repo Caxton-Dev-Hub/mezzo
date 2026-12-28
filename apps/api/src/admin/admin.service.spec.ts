@@ -504,11 +504,23 @@ describe('AdminService.creditUserAccount', () => {
     const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
 
     expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
-      expect.objectContaining({ direction: EntryDirection.DEBIT }),
       expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'user:user-1:wallet:NGN' }),
+      expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'treasury:main:NGN' }),
     ]);
     expect(harness.auditRecord).toHaveBeenCalledTimes(1);
     expect(result.transactionId).toBe('posting-1');
+  });
+
+  it('records a staff credit as an advance they owe, not as money received', async () => {
+    const harness = buildHarness();
+    harness.findUserById.mockResolvedValue({ id: 'staff-1', role: UserRole.STAFF });
+
+    await harness.service.creditUserAccount(ADMIN_ID, 'staff-1', dto);
+
+    expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
+      expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'user:staff-1:wallet:NGN' }),
+      expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'staff:staff-1:advance:NGN' }),
+    ]);
   });
 
   it('returns the first credit when the same submission arrives again', async () => {

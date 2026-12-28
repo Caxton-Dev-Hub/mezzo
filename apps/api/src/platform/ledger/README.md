@@ -23,6 +23,7 @@ determine the account's `type` and `normalBalance`:
 | `platform:rental_revenue:NGN` | `RENTAL_REVENUE` | CREDIT |
 | `shop:{shopId}:cash:{CUR}` | `SHOP_CASH` | DEBIT |
 | `staff:{staffId}:cash:{CUR}` | `STAFF_CASH` | DEBIT |
+| `staff:{staffId}:advance:{CUR}` | `STAFF_ADVANCE` | DEBIT |
 | `platform:accessory_revenue:{CUR}` | `ACCESSORY_REVENUE` | CREDIT |
 
 `SHOP_CASH` is money a shop has collected at the counter and owes the
@@ -33,6 +34,10 @@ over.
 
 `STAFF_CASH` is cash one staff member has taken for wallet top-ups and not yet
 handed over. It is per person because a shop's till cannot show who owes what.
+
+`STAFF_ADVANCE` is money an admin put in a staff wallet before receiving any
+cash for it. It is separate from treasury so that treasury only grows when the
+cash is handed over.
 
 An account row is created lazily, the first time a posting references its
 `ref` — there is no separate "create account" step. A `ref` that matches no

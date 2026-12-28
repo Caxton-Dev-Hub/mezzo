@@ -17,6 +17,7 @@ import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
 import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 
@@ -173,8 +174,8 @@ describe('Chat (e2e)', () => {
     const invite = inviteResponse.body as InviteBody;
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     return { escrowId: draft.id, buyer, seller };
   }

@@ -21,6 +21,7 @@ import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { escrowHoldingRef, userWalletRef } from '../../src/platform/ledger/account-refs';
 import { RedisService } from '../../src/platform/redis/redis.service';
 import { FakeWhatsAppClient } from '../../src/platform/notifications/whatsapp-client/fake-whatsapp.client';
+import { acceptTerms } from '../support/accept-terms';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 const WHATSAPP_APP_SECRET = 'test-whatsapp-app-secret';
@@ -198,8 +199,8 @@ describe('WhatsApp bot (e2e)', () => {
     const invite = inviteResponse.body as InviteBody;
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     const fundResponse = await request(server)
       .post(`/payments/escrows/${draft.id}/fund`)

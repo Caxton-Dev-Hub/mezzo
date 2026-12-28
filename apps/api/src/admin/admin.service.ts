@@ -35,7 +35,7 @@ import { ReconciliationService, ReconciliationReport } from '../platform/ledger/
 import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum';
 import { LedgerAccountType } from '../platform/ledger/entities/ledger-account-type.enum';
 import { Money } from '../platform/common/money/money';
-import { treasuryRef, userWalletRef } from '../platform/ledger/account-refs';
+import { staffAdvanceRef, treasuryRef, userWalletRef } from '../platform/ledger/account-refs';
 import { KycService } from '../platform/identity/kyc/kyc.service';
 import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
@@ -969,9 +969,10 @@ export class AdminService {
     }
 
     const money = Money.of(dto.amount, 'NGN');
+    const fundingRef = user.role === UserRole.STAFF ? staffAdvanceRef(userId, 'NGN') : treasuryRef('NGN');
     const lines: PostingLine[] = [
-      { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
       { accountRef: userWalletRef(userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+      { accountRef: fundingRef, direction: EntryDirection.DEBIT, money },
     ];
 
     const idempotencyKey = `admin-credit:${adminId}:${userId}:${dto.amount}:${dto.idempotencyKey}`;

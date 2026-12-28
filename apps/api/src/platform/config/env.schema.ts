@@ -137,7 +137,29 @@ const PAYMENT_PROVIDER_CREDENTIALS: Record<PaymentProviderSetting, readonly (key
   flutterwave: ['FLUTTERWAVE_SECRET_KEY', 'FLUTTERWAVE_SECRET_HASH'],
 };
 
+const TEMPLATE_PLACEHOLDER = /change[-_]me|(^|[-_])your[-_]/i;
+
+const SIGNING_SECRETS = [
+  'JWT_ACCESS_SECRET',
+  'JWT_REFRESH_SECRET',
+  'PAYSTACK_SECRET_KEY',
+  'FLUTTERWAVE_SECRET_KEY',
+  'FLUTTERWAVE_SECRET_HASH',
+] as const;
+
 export const configSchema = envSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production') {
+    for (const key of SIGNING_SECRETS) {
+      if (TEMPLATE_PLACEHOLDER.test(env[key] ?? '')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `${key} still holds the placeholder from the env template; set a real value, or leave it blank if the provider is unused`,
+        });
+      }
+    }
+  }
+
   if (env.NODE_ENV === 'production' && !env.PAYMENT_PROVIDER) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

@@ -12,7 +12,7 @@ export class WebhookSignatureService {
       throw new InvalidWebhookSignatureError();
     }
 
-    const secret = this.configService.getOrThrow<string>('PAYSTACK_SECRET_KEY');
+    const secret = this.requireSecret('PAYSTACK_SECRET_KEY');
     const expected = createHmac('sha512', secret).update(rawBody).digest('hex');
 
     const expectedBuffer = Buffer.from(expected, 'hex');
@@ -31,14 +31,19 @@ export class WebhookSignatureService {
       throw new InvalidWebhookSignatureError();
     }
 
-    const expected = Buffer.from(
-      this.configService.getOrThrow<string>('FLUTTERWAVE_SECRET_HASH'),
-      'utf8',
-    );
+    const expected = Buffer.from(this.requireSecret('FLUTTERWAVE_SECRET_HASH'), 'utf8');
     const received = Buffer.from(signatureHeader, 'utf8');
 
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
       throw new InvalidWebhookSignatureError();
     }
+  }
+
+  private requireSecret(key: 'PAYSTACK_SECRET_KEY' | 'FLUTTERWAVE_SECRET_HASH'): string {
+    const secret = this.configService.get<string>(key)?.trim();
+    if (!secret) {
+      throw new InvalidWebhookSignatureError();
+    }
+    return secret;
   }
 }

@@ -1,12 +1,10 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import {
   CashTopupDto,
   CashTopupResponse,
   cashTopupSchema,
   ConfirmCashHandoverDto,
   confirmCashHandoverSchema,
-  SetStaffCashLimitDto,
-  setStaffCashLimitSchema,
   StaffCashDetail,
   StaffCashSummary,
 } from '@mezzo/shared-types';
@@ -47,16 +45,6 @@ export class StaffCashController {
   @Roles(UserRole.ADMIN)
   getDetail(@Param('staffId', UuidValidationPipe) staffId: string): Promise<StaffCashDetail> {
     return this.staffCashService.getDetail(staffId);
-  }
-
-  @Put(':staffId/limit')
-  @Roles(UserRole.ADMIN)
-  setLimit(
-    @CurrentUser() currentUser: AuthenticatedUser,
-    @Param('staffId', UuidValidationPipe) staffId: string,
-    @Body(new ZodValidationPipe(setStaffCashLimitSchema)) dto: SetStaffCashLimitDto,
-  ): Promise<StaffCashDetail> {
-    return this.staffCashService.setLimit(currentUser.id, staffId, dto);
   }
 
   @Post(':staffId/handovers')

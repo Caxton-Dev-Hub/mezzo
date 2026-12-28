@@ -227,6 +227,19 @@ decimal string rather than multiplying a float, and yields `null` when it
 cannot parse the amount exactly — an unverifiable amount quarantines the
 intent instead of funding on a guess.
 
+### A webhook only acts on its own provider's records
+
+Both endpoints being live means either secret could otherwise vouch for the
+other gateway's payments. Intents and payouts are therefore looked up by
+provider and reference together: a Paystack webhook can never fund a
+Flutterwave intent, nor fail a Flutterwave payout and refund the wallet.
+
+- **A provider with no secret rejects every webhook.** An HMAC with an empty
+  key is still a valid HMAC that anyone can compute.
+- **Production refuses to boot on a template placeholder.** The templates are
+  published, so their values are not secrets. Leave the unused provider's keys
+  blank.
+
 ## Reconciliation
 
 `PaymentsReconciliationService.reconcile({ from, to })` pulls the provider's
@@ -403,6 +416,10 @@ top-up would widen the float shortfall.
   the webhook returns 503 and records nothing, so a redelivery processes it
   from scratch. Flutterwave only redelivers when webhook retries are enabled
   in its dashboard, so that setting must be on.
+- **Escrow funding is confirmed the same way.** The gateway must confirm a
+  successful charge for the reference before an escrow moves to `FUNDED`, so
+  a leaked webhook secret alone cannot fund one. An unconfirmed charge gets
+  the same 503 and retry.
 - **Escrow funding is not netted.** The holding account must equal the agreed
   price (see above), so the platform still absorbs the fee on that path.
 

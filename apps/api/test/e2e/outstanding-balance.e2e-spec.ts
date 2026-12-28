@@ -18,6 +18,7 @@ import {
 } from '../../src/charge/database/entities/outstanding-balance.entity';
 import { FakePaystackProvider } from '../../src/platform/payments/providers/fake-paystack.provider';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 
@@ -142,8 +143,8 @@ describe('Outstanding balance collection (e2e)', () => {
     await request(server)
       .post(`/invites/${(invite.body as { token: string }).token}/accept`)
       .set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${escrowId}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${escrowId}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, escrowId, buyer.accessToken);
+    await acceptTerms(server, escrowId, seller.accessToken);
 
     const intent = await request(server)
       .post(`/payments/escrows/${escrowId}/fund`)

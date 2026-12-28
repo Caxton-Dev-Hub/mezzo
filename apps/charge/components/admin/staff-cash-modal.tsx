@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { STAFF_CASH_LIMIT_MAX_KOBO, type StaffCashDetail, type StaffCashSummary } from '@mezzo/shared-types';
+import type { StaffCashDetail, StaffCashSummary } from '@mezzo/shared-types';
 import { Banknote } from 'lucide-react';
 import { StaffCashHistory } from '../staff-cash-history';
 import { Alert } from '../ui/alert';
@@ -12,8 +12,8 @@ import { Modal } from '../ui/modal';
 import { SkeletonRows } from '../ui/skeleton';
 import { toast } from '../ui/toast';
 import { queryKeys } from '@/hooks/queries';
-import { confirmCashHandover, getStaffCash, setStaffCashLimit } from '@/lib/api-client';
-import { formatKobo, koboToNairaInput, parseNairaToKobo } from '@/lib/money';
+import { confirmCashHandover, getStaffCash } from '@/lib/api-client';
+import { formatKobo, parseNairaToKobo } from '@/lib/money';
 import { errorMessage } from '@/lib/utils';
 
 function useSaveStaffCash(staffId: string) {
@@ -99,64 +99,6 @@ function HandoverForm({ staff }: { staff: StaffCashSummary }) {
   );
 }
 
-function LimitForm({ staff }: { staff: StaffCashSummary }) {
-  const save = useSaveStaffCash(staff.staffId);
-  const [limit, setLimit] = useState(koboToNairaInput(staff.limit.amount));
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: (kobo: number) =>
-      setStaffCashLimit(staff.staffId, { limit: { amount: kobo, currency: 'NGN' }, reason: reason.trim() }),
-    onSuccess: async (detail) => {
-      setReason('');
-      toast.success(`Cash limit set to ${formatKobo(detail.limit.amount)}`);
-      await save(detail);
-    },
-    onError: (err) => setError(errorMessage(err, 'Could not change the limit')),
-  });
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    const kobo = parseNairaToKobo(limit);
-    if (kobo === null || kobo > STAFF_CASH_LIMIT_MAX_KOBO) {
-      setError(`Enter a limit between ₦0 and ${formatKobo(STAFF_CASH_LIMIT_MAX_KOBO)}.`);
-    } else if (!reason.trim()) {
-      setError('Enter a reason.');
-    } else {
-      setError(null);
-      mutation.mutate(kobo);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-line p-4" noValidate>
-      <h3 className="text-sm font-medium">Cash limit</h3>
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      <Field label="Most they can hold (₦)" htmlFor="cash-limit" hint="Set to 0 to stop cash top-ups">
-        <Input
-          id="cash-limit"
-          inputMode="decimal"
-          autoComplete="off"
-          value={limit}
-          onChange={(event) => setLimit(event.target.value)}
-        />
-      </Field>
-      <Field label="Reason" htmlFor="cash-limit-reason">
-        <Input
-          id="cash-limit-reason"
-          maxLength={500}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </Field>
-      <Button type="submit" variant="secondary" loading={mutation.isPending}>
-        Save limit
-      </Button>
-    </form>
-  );
-}
-
 export function StaffCashModal({ staff, onClose }: { staff: StaffCashSummary; onClose: () => void }) {
   const detail = useQuery({
     queryKey: queryKeys.staffCashDetail(staff.staffId),
@@ -171,11 +113,10 @@ export function StaffCashModal({ staff, onClose }: { staff: StaffCashSummary; on
       size="lg"
       icon={<Banknote className="h-5 w-5" />}
       title={`${formatKobo(current.held.amount)} held`}
-      description={`${staff.email} · limit ${formatKobo(current.limit.amount)}`}
+      description={`${staff.email} · ${formatKobo(current.available.amount)} left to sell · owes ${formatKobo(current.owed.amount)} in total`}
     >
       <div className="space-y-6">
         <HandoverForm staff={current} />
-        <LimitForm staff={current} />
         {detail.data ? (
           <StaffCashHistory topups={detail.data.topups} handovers={detail.data.handovers} />
         ) : detail.isError ? (

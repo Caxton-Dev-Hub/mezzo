@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { moneySchema } from '../money/money.schemas';
 
 export const CASH_TOPUP_MIN_KOBO = 10_000;
-export const STAFF_CASH_LIMIT_MAX_KOBO = 100_000_000;
+export const CASH_TOPUP_MAX_KOBO = 100_000_000;
 
 const nairaSchema = moneySchema.extend({ currency: z.literal('NGN') });
 
@@ -10,21 +10,12 @@ export const cashTopupSchema = z.object({
   customerId: z.string().uuid(),
   shopId: z.string().uuid(),
   amount: nairaSchema.extend({
-    amount: z.number().int().min(CASH_TOPUP_MIN_KOBO).max(STAFF_CASH_LIMIT_MAX_KOBO),
+    amount: z.number().int().min(CASH_TOPUP_MIN_KOBO).max(CASH_TOPUP_MAX_KOBO),
   }),
   idempotencyKey: z.string().uuid(),
 });
 
 export type CashTopupDto = z.infer<typeof cashTopupSchema>;
-
-export const setStaffCashLimitSchema = z.object({
-  limit: nairaSchema.extend({
-    amount: z.number().int().nonnegative().max(STAFF_CASH_LIMIT_MAX_KOBO),
-  }),
-  reason: z.string().trim().min(1, 'Enter a reason').max(500),
-});
-
-export type SetStaffCashLimitDto = z.infer<typeof setStaffCashLimitSchema>;
 
 export const confirmCashHandoverSchema = z.object({
   amount: nairaSchema.extend({ amount: z.number().int().positive() }),
@@ -38,8 +29,8 @@ export const staffCashSummarySchema = z.object({
   staffId: z.string().uuid(),
   email: z.string().email(),
   held: moneySchema,
-  limit: moneySchema,
   available: moneySchema,
+  owed: moneySchema,
 });
 
 export type StaffCashSummary = z.infer<typeof staffCashSummarySchema>;

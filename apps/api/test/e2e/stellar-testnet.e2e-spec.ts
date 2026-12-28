@@ -29,6 +29,7 @@ import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { escrowHoldingRef } from '../../src/platform/ledger/account-refs';
 import { StellarEscrowStatus } from '../../src/escrow/stellar/entities/stellar-escrow-status.enum';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 const ASSET_CODE = 'USDC';
@@ -247,12 +248,8 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
       await request(httpServer).post(`/escrows/${draft.id}/invite`).set(auth(buyer.accessToken))
     ).body as { token: string };
     await request(httpServer).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(httpServer)
-      .post(`/escrows/${draft.id}/accept-terms`)
-      .set(auth(buyer.accessToken));
-    await request(httpServer)
-      .post(`/escrows/${draft.id}/accept-terms`)
-      .set(auth(seller.accessToken));
+    await acceptTerms(httpServer, draft.id, buyer.accessToken);
+    await acceptTerms(httpServer, draft.id, seller.accessToken);
 
     const challenge = (
       await request(httpServer)
@@ -402,12 +399,8 @@ maybeDescribe('Stellar rail against live testnet (e2e)', () => {
       await request(httpServer).post(`/escrows/${draft.id}/invite`).set(auth(buyer.accessToken))
     ).body as { token: string };
     await request(httpServer).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(httpServer)
-      .post(`/escrows/${draft.id}/accept-terms`)
-      .set(auth(buyer.accessToken));
-    await request(httpServer)
-      .post(`/escrows/${draft.id}/accept-terms`)
-      .set(auth(seller.accessToken));
+    await acceptTerms(httpServer, draft.id, buyer.accessToken);
+    await acceptTerms(httpServer, draft.id, seller.accessToken);
 
     const opened = (
       await request(httpServer)

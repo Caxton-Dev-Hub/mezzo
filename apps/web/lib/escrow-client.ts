@@ -1,4 +1,5 @@
 import type {
+  AcceptEscrowTermsDto,
   CreateEscrowDto,
   EscrowDetailResponse,
   EscrowEventResponse,
@@ -59,8 +60,14 @@ export function inviteToEscrow(escrowId: string): Promise<InviteResponse> {
   return apiRequest<InviteResponse>(`/escrows/${escrowId}/invite`, { method: 'POST' });
 }
 
-export function acceptEscrowTerms(escrowId: string): Promise<EscrowDetailResponse> {
-  return apiRequest<EscrowDetailResponse>(`/escrows/${escrowId}/accept-terms`, { method: 'POST' });
+export function acceptEscrowTerms(
+  escrowId: string,
+  dto: AcceptEscrowTermsDto,
+): Promise<EscrowDetailResponse> {
+  return apiRequest<EscrowDetailResponse>(`/escrows/${escrowId}/accept-terms`, {
+    method: 'POST',
+    body: dto,
+  });
 }
 
 export function cancelEscrow(escrowId: string): Promise<EscrowDetailResponse> {

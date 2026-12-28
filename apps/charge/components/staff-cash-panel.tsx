@@ -44,7 +44,11 @@ export function StaffCashPanel() {
       toast.success(
         `${formatKobo(topup.amount.amount)} added. Customer's balance: ${formatKobo(topup.customerBalance.amount)}`,
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.staffCash });
+      await Promise.all(
+        [queryKeys.staffCash, queryKeys.wallet, queryKeys.walletActivity].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 
@@ -64,7 +68,7 @@ export function StaffCashPanel() {
     } else if (kobo === null || kobo < CASH_TOPUP_MIN_KOBO) {
       setError(`Enter at least ${formatKobo(CASH_TOPUP_MIN_KOBO)}.`);
     } else if (kobo > available) {
-      setError(`You can take ${formatKobo(available)} more before handing over cash.`);
+      setError(`Your wallet only covers ${formatKobo(available)} of top-ups. Ask an admin to credit it.`);
     } else {
       idempotencyKeyRef.current ??= crypto.randomUUID();
       mutation.reset();
@@ -99,8 +103,8 @@ export function StaffCashPanel() {
         <dl className="divide-y divide-line-soft sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {[
             { label: 'Cash you hold', amount: cash.data?.held.amount },
-            { label: 'You can still take', amount: cash.data?.available.amount },
-            { label: 'Your limit', amount: cash.data?.limit.amount },
+            { label: 'Left in wallet to sell', amount: cash.data?.available.amount },
+            { label: 'You owe in total', amount: cash.data?.owed.amount },
           ].map(({ label, amount: value }) => (
             <div key={label} className="flex items-center justify-between gap-4 px-5 py-3 sm:block sm:py-4">
               <dt className="text-sm text-fog">{label}</dt>
@@ -113,7 +117,7 @@ export function StaffCashPanel() {
       </Card>
 
       <Card>
-        <CardHeader title="Cash top-up" description="Take the cash first, then add it to the customer's wallet." />
+        <CardHeader title="Cash top-up" description="Take the cash first. The amount moves from your wallet to the customer's." />
         <CardBody>
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {hasNoShop ? (
@@ -123,9 +127,7 @@ export function StaffCashPanel() {
             ) : null}
             {cash.data && available === 0 ? (
               <Alert tone="warning" title="You cannot take cash right now">
-                {cash.data.limit.amount === 0
-                  ? 'Ask an admin to set your cash limit.'
-                  : 'Hand over the cash you hold to an admin first.'}
+                Ask an admin to credit your wallet first.
               </Alert>
             ) : null}
             {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -188,7 +190,7 @@ export function StaffCashPanel() {
           }
         >
           <p className="text-sm text-fog">
-            You will owe this amount until you hand it over. You cannot undo it, and the customer gets an email
+            This leaves your wallet, and you owe the cash until you hand it over. You cannot undo it, and the customer gets an email
             and, if their phone is verified, a text.
           </p>
           {mutation.error ? (

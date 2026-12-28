@@ -21,7 +21,6 @@ import type {
   PresignCustomerPhotoResponse,
   SaveCustomerRecordDto,
   SetPhoneWaiverDto,
-  SetStaffCashLimitDto,
   ShopDirectoryEntry,
   StaffCashDetail,
   StaffCashSummary,
@@ -554,10 +553,6 @@ export function getStaffCashList(): Promise<StaffCashSummary[]> {
 
 export function getStaffCash(staffId: string): Promise<StaffCashDetail> {
   return fetchApi(`/staff-cash/${staffId}`);
-}
-
-export function setStaffCashLimit(staffId: string, data: SetStaffCashLimitDto): Promise<StaffCashDetail> {
-  return fetchApi(`/staff-cash/${staffId}/limit`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
 export function confirmCashHandover(staffId: string, data: ConfirmCashHandoverDto): Promise<StaffCashDetail> {

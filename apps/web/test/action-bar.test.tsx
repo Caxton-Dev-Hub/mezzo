@@ -9,6 +9,13 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+const { acceptEscrowTermsMock } = vi.hoisted(() => ({ acceptEscrowTermsMock: vi.fn() }));
+
+vi.mock('../lib/escrow-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/escrow-client')>()),
+  acceptEscrowTerms: acceptEscrowTermsMock,
+}));
+
 const BUYER_ID = 'buyer-id';
 const SELLER_ID = 'seller-id';
 
@@ -141,6 +148,32 @@ describe('ActionBar', () => {
 
     await userEvent.click(screen.getByRole('checkbox'));
     expect(confirmButton).not.toBeDisabled();
+  });
+
+  it('accepts the version of the terms the viewer opened', async () => {
+    acceptEscrowTermsMock.mockResolvedValue(makeEscrow('AGREED'));
+    const escrow = { ...makeEscrow('PENDING_COUNTERPARTY'), version: 4 };
+    renderWithProviders(<ActionBar escrow={escrow} currentUserId={BUYER_ID} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Accept terms' }));
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Accept terms' }).at(-1)!);
+
+    expect(acceptEscrowTermsMock).toHaveBeenCalledWith('escrow-1', { version: 4 });
+  });
+
+  it('blocks the confirmation when the terms change while it is open', async () => {
+    const escrow = { ...makeEscrow('PENDING_COUNTERPARTY'), version: 4 };
+    const { rerender } = renderWithProviders(
+      <ActionBar escrow={escrow} currentUserId={BUYER_ID} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Accept terms' }));
+    await userEvent.click(screen.getByRole('checkbox'));
+
+    rerender(<ActionBar escrow={{ ...escrow, version: 5 }} currentUserId={BUYER_ID} />);
+
+    expect(screen.getByText(/the terms changed while this was open/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Accept terms' }).at(-1)).toBeDisabled();
   });
 
   it('shows a waiting message instead of Accept terms once the viewer already accepted', () => {

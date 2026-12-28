@@ -29,6 +29,9 @@ function activityLabel(kind: WalletActivityKind, credit: boolean): string {
   if (kind === 'OTHER') {
     return credit ? 'Account credit' : 'Rental charge';
   }
+  if (kind === 'WALLET_TOPUP' && !credit) {
+    return 'Customer top-up';
+  }
   return LABELS[kind];
 }
 

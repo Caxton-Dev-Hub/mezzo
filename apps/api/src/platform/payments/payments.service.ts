@@ -212,7 +212,9 @@ export class PaymentsService {
       return;
     }
 
-    const intent = await this.intents.findOne({ where: { providerReference: event.reference } });
+    const intent = await this.intents.findOne({
+      where: { provider: event.provider, providerReference: event.reference },
+    });
     if (!intent || intent.status !== PaymentIntentStatus.PENDING) {
       await this.recordWebhookEvent(event, intent?.escrowId ?? null);
       return;
@@ -234,6 +236,12 @@ export class PaymentsService {
       await this.recordWebhookEvent(event, intent.escrowId);
       return;
     }
+
+    await this.settledAmounts.settle(
+      event.provider,
+      { transactionId: event.eventId, reference: event.reference },
+      Money.of(intent.amount + intent.processingFeeAmount, intent.currency),
+    );
 
     const escrow = await this.dataSource.transaction(async (manager) => {
       await this.ledgerService.postTransaction(

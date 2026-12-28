@@ -55,7 +55,9 @@ the API over HTTP.
 ## Account credits notify the user
 
 `POST /admin/users/:id/credit` emails and texts the user the amount and their
-new balance. It is also the only way to put money in a staff wallet. Ledger
+new balance. It is also the only way to put money in a staff wallet, and
+for staff it is booked as an advance they owe rather than as treasury money (see
+the staff-cash README). Ledger
 adjustments send nothing, because they are bookkeeping corrections.
 
 ## Adjustments are reversals, never edits

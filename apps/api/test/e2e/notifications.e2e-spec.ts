@@ -17,6 +17,7 @@ import { NotificationStatus } from '../../src/platform/notifications/entities/no
 import { NotificationsService } from '../../src/platform/notifications/notifications.service';
 import { FakeNotificationChannel } from '../../src/platform/notifications/channels/fake-notification.channel';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 interface AuthTokensBody {
   accessToken: string;
@@ -126,8 +127,8 @@ describe('Notifications (e2e)', () => {
     const invite = inviteResponse.body as { token: string };
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     return { escrowId: draft.id, buyer, seller };
   }

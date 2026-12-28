@@ -19,12 +19,12 @@ export class CashTopupRecipientNotAllowedError extends DomainError {
   }
 }
 
-export class StaffCashLimitExceededError extends DomainError {
-  readonly code = 'STAFF_CASH_LIMIT_EXCEEDED';
+export class StaffFloatExceededError extends DomainError {
+  readonly code = 'STAFF_FLOAT_EXCEEDED';
   readonly statusCode = HttpStatus.CONFLICT;
 
   constructor(availableAmount: number) {
-    super('This is more cash than you can still take. Hand over the cash you hold or ask an admin', {
+    super('Your wallet does not have enough to cover this top-up. Ask an admin to credit it', {
       availableAmount,
     });
   }
@@ -45,14 +45,5 @@ export class CashRequestReusedError extends DomainError {
 
   constructor() {
     super('This request was already used for a different cash entry');
-  }
-}
-
-export class NotAStaffMemberError extends DomainError {
-  readonly code = 'NOT_A_STAFF_MEMBER';
-  readonly statusCode = HttpStatus.BAD_REQUEST;
-
-  constructor() {
-    super('Only staff members can hold cash');
   }
 }

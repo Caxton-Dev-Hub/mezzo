@@ -37,6 +37,7 @@ import {
   StellarPreparedPayment,
 } from '../../src/escrow/stellar/providers/stellar-network.interface';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 interface AuthTokensBody {
   accessToken: string;
@@ -174,8 +175,8 @@ describe('Stellar rail (e2e)', () => {
     const invite = inviteResponse.body as { token: string };
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     return { escrowId: draft.id, buyer, seller };
   }
