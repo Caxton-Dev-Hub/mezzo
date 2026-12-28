@@ -8,6 +8,7 @@ import {
   rentalHoldingRef,
   rentalRevenueRef,
   shopCashRef,
+  staffAdminClaimRef,
   staffAdvanceRef,
   staffCashRef,
   accessoryRevenueRef,
@@ -28,6 +29,13 @@ describe('parseAccountRef', () => {
     expect(parseAccountRef(staffAdvanceRef('s1', 'NGN'))).toEqual({
       type: LedgerAccountType.STAFF_ADVANCE,
       normalBalance: EntryDirection.DEBIT,
+    });
+  });
+
+  it('resolves a staff admin claim ref to a credit-normal STAFF_ADMIN_CLAIM account', () => {
+    expect(parseAccountRef(staffAdminClaimRef('s1', 'NGN'))).toEqual({
+      type: LedgerAccountType.STAFF_ADMIN_CLAIM,
+      normalBalance: EntryDirection.CREDIT,
     });
   });
 

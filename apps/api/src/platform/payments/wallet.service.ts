@@ -28,6 +28,7 @@ const ACTIVITY_KINDS: readonly { prefix: string; kind: WalletActivityKind }[] = 
   { prefix: 'payout-reversal:', kind: 'PAYOUT_REVERSAL' },
   { prefix: 'payout:', kind: 'PAYOUT' },
   { prefix: 'wallet-topup:', kind: 'WALLET_TOPUP' },
+  { prefix: 'admin-credit:', kind: 'ADMIN_CREDIT' },
 ];
 
 @Injectable()

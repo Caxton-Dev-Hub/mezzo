@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { QueryFailedError, Repository } from 'typeorm';
+import { InsufficientAdminWalletError, SelfCreditNotAllowedError } from './admin.errors';
 import { AdminService } from './admin.service';
 import { EscrowService } from '../escrow/escrow/escrow.service';
 import { SettlementService } from '../escrow/escrow/settlement.service';
@@ -78,6 +79,8 @@ interface Harness {
   ledgerEntriesQuery: jest.Mock;
   findUserById: jest.Mock;
   findPosting: jest.Mock;
+  findPostingInTransaction: jest.Mock;
+  getBalanceForUpdate: jest.Mock;
   notifyWalletCredited: jest.Mock;
 }
 
@@ -99,7 +102,9 @@ function buildHarness(
   const listEntriesForPosting = jest.fn().mockResolvedValue([]);
   const listPostingsByCorrelationId = jest.fn().mockResolvedValue(options.postings ?? []);
   const listEntriesByAccountRef = jest.fn().mockResolvedValue([]);
+  const getBalanceForUpdate = jest.fn().mockResolvedValue({ amount: 5_000, currency: 'NGN' });
   const ledgerService = {
+    getBalanceForUpdate,
     postTransaction,
     listEntriesForPosting,
     listPostingsByCorrelationId,
@@ -257,10 +262,11 @@ function buildHarness(
   const ledgerEntries = { createQueryBuilder: ledgerEntriesQuery } as unknown as Repository<LedgerEntry>;
 
   const findPosting = jest.fn().mockResolvedValue(null);
+  const findPostingInTransaction = jest.fn().mockResolvedValue(null);
   const ledgerPostings = {
     count: jest.fn().mockResolvedValue(0),
     findOne: findPosting,
-    manager: { transaction: (work: (manager: unknown) => unknown) => work({}) },
+    manager: { transaction: (work: (manager: unknown) => unknown) => work({ findOne: findPostingInTransaction }) },
   } as unknown as Repository<LedgerPosting>;
 
   const powerbanks = {
@@ -352,6 +358,8 @@ function buildHarness(
     ledgerEntriesQuery,
     findUserById,
     findPosting,
+    findPostingInTransaction,
+    getBalanceForUpdate,
   };
 }
 
@@ -498,29 +506,61 @@ describe('AdminService.creditUserAccount', () => {
     idempotencyKey: '8f5c4ac7-5a0e-4f0e-a7b1-0f6f6a3f6f11',
   };
 
-  it('credits the wallet once and audits it', async () => {
+  it('moves the money from the admin wallet once and audits it', async () => {
     const harness = buildHarness();
 
     const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
 
     expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
+      expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'user:admin-1:wallet:NGN' }),
       expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'user:user-1:wallet:NGN' }),
-      expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'treasury:main:NGN' }),
     ]);
     expect(harness.auditRecord).toHaveBeenCalledTimes(1);
     expect(result.transactionId).toBe('posting-1');
   });
 
-  it('records a staff credit as an advance they owe, not as money received', async () => {
+  it('also records a staff credit as a debt to the admin', async () => {
     const harness = buildHarness();
     harness.findUserById.mockResolvedValue({ id: 'staff-1', role: UserRole.STAFF });
 
     await harness.service.creditUserAccount(ADMIN_ID, 'staff-1', dto);
 
     expect(callArg<PostingLine[]>(harness.postTransaction, 0, 0)).toEqual([
+      expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'user:admin-1:wallet:NGN' }),
       expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'user:staff-1:wallet:NGN' }),
       expect.objectContaining({ direction: EntryDirection.DEBIT, accountRef: 'staff:staff-1:advance:NGN' }),
+      expect.objectContaining({ direction: EntryDirection.CREDIT, accountRef: 'staff:staff-1:admin_claim:NGN' }),
     ]);
+  });
+
+  it('refuses a credit the admin wallet cannot cover', async () => {
+    const harness = buildHarness();
+    harness.getBalanceForUpdate.mockResolvedValue({ amount: 4_999, currency: 'NGN' });
+
+    await expect(harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto)).rejects.toBeInstanceOf(
+      InsufficientAdminWalletError,
+    );
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.notifyWalletCredited).not.toHaveBeenCalled();
+  });
+
+  it('returns the first credit when its copy emptied the wallet while this one waited', async () => {
+    const harness = buildHarness();
+    harness.getBalanceForUpdate.mockResolvedValue({ amount: 0, currency: 'NGN' });
+    harness.findPostingInTransaction.mockResolvedValue({ id: 'posting-winner' });
+
+    const result = await harness.service.creditUserAccount(ADMIN_ID, 'user-1', dto);
+
+    expect(result.transactionId).toBe('posting-winner');
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses to credit the admin giving it', async () => {
+    const harness = buildHarness();
+
+    await expect(harness.service.creditUserAccount(ADMIN_ID, ADMIN_ID, dto)).rejects.toBeInstanceOf(
+      SelfCreditNotAllowedError,
+    );
   });
 
   it('returns the first credit when the same submission arrives again', async () => {

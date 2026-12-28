@@ -23,6 +23,7 @@ const LABELS: Record<Exclude<WalletActivityKind, 'OTHER'>, string> = {
   DISPUTE_RESOLUTION: 'Dispute resolution',
   PAYOUT: 'Withdrawal',
   PAYOUT_REVERSAL: 'Withdrawal reversed',
+  ADMIN_CREDIT: 'Account credit',
 };
 
 function activityLabel(kind: WalletActivityKind, credit: boolean): string {
@@ -31,6 +32,9 @@ function activityLabel(kind: WalletActivityKind, credit: boolean): string {
   }
   if (kind === 'WALLET_TOPUP' && !credit) {
     return 'Customer top-up';
+  }
+  if (kind === 'ADMIN_CREDIT' && !credit) {
+    return 'Credit you gave';
   }
   return LABELS[kind];
 }

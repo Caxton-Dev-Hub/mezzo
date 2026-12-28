@@ -30,7 +30,7 @@ function StaffCashContent() {
       <PageHeader
         eyebrow="Admin"
         title="Staff cash"
-        description="Credit a staff wallet from Finance. Top-ups they sell come out of it, and they owe you the cash."
+        description="Credit staff from your own wallet in Finance. Top-ups they sell come out of theirs, and they owe you the cash."
       />
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">

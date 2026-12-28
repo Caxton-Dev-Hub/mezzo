@@ -10,17 +10,21 @@ An admin credits the staff wallet as a float, and each top-up lowers it. The wal
 
 A handover does not refill the wallet. An admin credits it again when they want the staff member to keep selling.
 
-### Why a float is an advance and not treasury money
+### Why a float is a debt to the admin who paid for it
 
-No cash has arrived when an admin credits a staff wallet, so booking it to treasury would count the same money twice once the cash is handed over. The debt sits in the ledger accounts below and is never stored a second time:
+The float comes out of the admin's own wallet, so the cash staff collect repays the admin, not the business. Confirming a handover clears the debt. It does not refill the admin's wallet, because the admin keeps the cash instead. Treasury does not move, because the business received nothing.
 
 | Step | Debit | Credit |
 |---|---|---|
-| Admin credit | `staff:<id>:advance` | staff wallet |
+| Admin credit | admin wallet, `staff:<id>:advance` | staff wallet, `staff:<id>:admin_claim` |
 | Top-up | staff wallet, `staff:<id>:cash` | customer wallet, `staff:<id>:advance` |
-| Handover | `treasury:main` | `staff:<id>:cash` |
+| Handover | `staff:<id>:admin_claim` | `staff:<id>:cash` |
 
-What a staff member owes is `advance` plus `cash`. If they spend the float on their own rental, the advance stays owed and an admin settles it with a ledger adjustment. Accounts are per person because `shop:<id>:cash` cannot show who holds the money when several people share a shop. Accessory sales still post to the shop's cash account.
+What a staff member owes is `advance` plus `cash`. `admin_claim` is the part of that owed to admins. It is not split by admin; the audit log shows who gave each credit and who confirmed each handover. If staff spend the float on their own rental, the advance stays owed. When they repay it, post a ledger adjustment that debits `staff:<id>:admin_claim` and credits `staff:<id>:advance`. Accounts are per person because `shop:<id>:cash` cannot show who holds the money when several people share a shop. Accessory sales still post to the shop's cash account.
+
+### Why older floats are settled to treasury first
+
+Floats given before credits came out of an admin's wallet were paid for by nobody, so that cash belongs to the business. Whatever a staff member owes beyond `admin_claim` is this older debt. Handovers debit `treasury:main` until it is cleared, and only then debit `admin_claim`.
 
 ### Why only advanced money can be sold
 
@@ -30,7 +34,7 @@ Staff wallets credited before this rule were booked to treasury. To make that mo
 
 ### Why the wallet account is locked
 
-A top-up locks the staff wallet's ledger account before reading the balance, so two top-ups sent together cannot both spend it. A handover locks the cash account for the same reason. Admin credits post to the wallet before the advance so they take locks in the same order as top-ups and cannot deadlock with them.
+A top-up locks the staff wallet's ledger account before reading the balance, so two top-ups sent together cannot both spend it. A handover locks the same account and then the cash account, so the amount owed cannot change while it is being settled. Admin credits post to the staff wallet before the advance. Everything takes these locks in the same order, so they cannot deadlock.
 
 ### Why repeated requests are safe
 

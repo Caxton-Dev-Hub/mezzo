@@ -216,6 +216,16 @@ describe('WalletService.listActivity', () => {
     expect(items.map((item) => item.kind)).toEqual(['PAYOUT_REVERSAL', 'PAYOUT']);
   });
 
+  it('labels an admin credit', async () => {
+    const harness = buildHarness({
+      activity: [buildActivity({ idempotencyKey: 'admin-credit:admin-1:user-1:5000:key-1' })],
+    });
+
+    const [item] = await harness.service.listActivity(USER_ID);
+
+    expect(item.kind).toBe('ADMIN_CREDIT');
+  });
+
   it('falls back to OTHER for an unrecognised posting key', async () => {
     const harness = buildHarness({
       activity: [buildActivity({ idempotencyKey: 'manual-adjustment:1' })],
