@@ -16,7 +16,7 @@ import { Money } from '../../src/platform/common/money/money';
 import { PaymentIntent } from '../../src/platform/database/entities/payment-intent.entity';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
-import { treasuryRef, userWalletRef } from '../../src/platform/ledger/account-refs';
+import { staffAdminClaimRef, treasuryRef, userWalletRef } from '../../src/platform/ledger/account-refs';
 import { EntryDirection } from '../../src/platform/ledger/entities/entry-direction.enum';
 import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { ReconciliationService } from '../../src/platform/ledger/reconciliation.service';
@@ -58,13 +58,28 @@ describe('Staff cash (e2e)', () => {
 
   const ngn = (amount: number) => ({ amount, currency: 'NGN' });
 
-  async function creditStaff(amount: number): Promise<void> {
-    const response = await send('post', `/admin/users/${staff.userId}/credit`, admin, {
+  async function fundWallet(party: Party, amount: number): Promise<void> {
+    const money = Money.of(amount, 'NGN');
+    await app.get(LedgerService).postTransaction(
+      [
+        { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
+        { accountRef: userWalletRef(party.userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+      ],
+      { idempotencyKey: randomUUID() },
+    );
+  }
+
+  function credit(amount: number, idempotencyKey: string = randomUUID()) {
+    return send('post', `/admin/users/${staff.userId}/credit`, admin, {
       amount,
       reason: 'Float for the shift',
-      idempotencyKey: randomUUID(),
+      idempotencyKey,
     });
-    expect(response.status).toBe(200);
+  }
+
+  async function creditStaff(amount: number): Promise<void> {
+    await fundWallet(admin, amount);
+    expect((await credit(amount)).status).toBe(200);
   }
 
   function topUp(amount: number, overrides: object = {}) {
@@ -153,7 +168,9 @@ describe('Staff cash (e2e)', () => {
       available: ngn(300_000),
       owed: ngn(500_000),
     });
-    expect(await balanceOf(treasuryRef('NGN'))).toBe(treasuryBefore + 500_000);
+    expect(await balanceOf(treasuryRef('NGN'))).toBe(treasuryBefore);
+    expect(await balanceOf(staffAdminClaimRef(staff.userId, 'NGN'))).toBe(500_000);
+    expect(await walletOf(admin)).toBe(0);
     expect((await topUp(300_000)).status).toBe(201);
     expect(await walletOf(staff)).toBe(0);
 
@@ -215,15 +232,23 @@ describe('Staff cash (e2e)', () => {
     expect((await messagesTo(staff, 2))[0].body).toContain('New balance: NGN 10,000.00');
   });
 
+  it('never credits more than the admin wallet holds', async () => {
+    expect((await credit(600_000)).status).toBe(409);
+    await fundWallet(admin, 1_000_000);
+
+    const racing = await Promise.all([credit(600_000), credit(600_000)]);
+    expect(racing.map((response) => response.status).sort()).toEqual([200, 409]);
+    const idempotencyKey = randomUUID();
+    const repeated = await Promise.all([1, 2, 3].map(() => credit(400_000, idempotencyKey)));
+    expect(repeated.map((response) => response.status)).toEqual([200, 200, 200]);
+
+    expect(await walletOf(admin)).toBe(0);
+    expect(await walletOf(staff)).toBe(1_000_000);
+    expect((await app.get(ReconciliationService).reconcile()).globalBalanced).toBe(true);
+  });
+
   it('does not sell wallet money that no admin advanced', async () => {
-    const money = Money.of(500_000, 'NGN');
-    await app.get(LedgerService).postTransaction(
-      [
-        { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
-        { accountRef: userWalletRef(staff.userId, 'NGN'), direction: EntryDirection.CREDIT, money },
-      ],
-      { idempotencyKey: randomUUID() },
-    );
+    await fundWallet(staff, 500_000);
 
     expect((await topUp(500_000)).status).toBe(409);
     expect(await walletOf(staff)).toBe(500_000);

@@ -45,6 +45,10 @@ export function staffAdvanceRef(staffId: string, currency: Currency): string {
   return `staff:${staffId}:advance:${currency}`;
 }
 
+export function staffAdminClaimRef(staffId: string, currency: Currency): string {
+  return `staff:${staffId}:admin_claim:${currency}`;
+}
+
 export function accessoryRevenueRef(currency: Currency): string {
   return `platform:accessory_revenue:${currency}`;
 }
@@ -108,6 +112,11 @@ const REF_PATTERNS: readonly RefPattern[] = [
     regex: new RegExp(`^staff:[^:]+:advance:${CURRENCY_SUFFIX}$`),
     type: LedgerAccountType.STAFF_ADVANCE,
     normalBalance: EntryDirection.DEBIT,
+  },
+  {
+    regex: new RegExp(`^staff:[^:]+:admin_claim:${CURRENCY_SUFFIX}$`),
+    type: LedgerAccountType.STAFF_ADMIN_CLAIM,
+    normalBalance: EntryDirection.CREDIT,
   },
   {
     regex: new RegExp(`^platform:accessory_revenue:${CURRENCY_SUFFIX}$`),

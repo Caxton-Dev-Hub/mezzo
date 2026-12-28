@@ -24,6 +24,7 @@ determine the account's `type` and `normalBalance`:
 | `shop:{shopId}:cash:{CUR}` | `SHOP_CASH` | DEBIT |
 | `staff:{staffId}:cash:{CUR}` | `STAFF_CASH` | DEBIT |
 | `staff:{staffId}:advance:{CUR}` | `STAFF_ADVANCE` | DEBIT |
+| `staff:{staffId}:admin_claim:{CUR}` | `STAFF_ADMIN_CLAIM` | CREDIT |
 | `platform:accessory_revenue:{CUR}` | `ACCESSORY_REVENUE` | CREDIT |
 
 `SHOP_CASH` is money a shop has collected at the counter and owes the
@@ -36,8 +37,11 @@ over.
 handed over. It is per person because a shop's till cannot show who owes what.
 
 `STAFF_ADVANCE` is money an admin put in a staff wallet before receiving any
-cash for it. It is separate from treasury so that treasury only grows when the
-cash is handed over.
+cash for it. It is separate from treasury because no cash has reached the
+business.
+
+`STAFF_ADMIN_CLAIM` is how much of a staff member's debt is owed to admins, who
+funded it from their own wallets, rather than to the business.
 
 An account row is created lazily, the first time a posting references its
 `ref` — there is no separate "create account" step. A `ref` that matches no

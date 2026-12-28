@@ -52,13 +52,18 @@ normal registration with a password of its own. It is also what lets the web
 Playwright suite drive the arbiter console at all, since that suite can only reach
 the API over HTTP.
 
-## Account credits notify the user
+## Account credits come out of the admin's wallet
 
-`POST /admin/users/:id/credit` emails and texts the user the amount and their
-new balance. It is also the only way to put money in a staff wallet, and
-for staff it is booked as an advance they owe rather than as treasury money (see
-the staff-cash README). Ledger
-adjustments send nothing, because they are bookkeeping corrections.
+`POST /admin/users/:id/credit` moves money from the wallet of the admin giving
+the credit, so nobody can hand out money that was never paid in. The admin adds
+money online like any customer. The wallet is locked before its balance is
+checked, so two credits sent together cannot overdraw it. Admins cannot credit
+themselves.
+
+It is the only way to put money in a staff wallet, and staff owe the amount back
+(see the staff-cash README). The user is emailed and texted the amount and their
+new balance. Ledger adjustments send nothing, because they are bookkeeping
+corrections.
 
 ## Adjustments are reversals, never edits
 

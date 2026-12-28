@@ -6,7 +6,13 @@ import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../../platform/identity/users/entities/user-status.enum';
 import { UsersService } from '../../platform/identity/users/users.service';
-import { staffAdvanceRef, staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
+import {
+  staffAdminClaimRef,
+  staffAdvanceRef,
+  staffCashRef,
+  treasuryRef,
+  userWalletRef,
+} from '../../platform/ledger/account-refs';
 import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
@@ -40,6 +46,7 @@ const handoverDto: ConfirmCashHandoverDto = {
 interface Options {
   wallet?: number;
   advance?: number;
+  claim?: number;
   held?: number;
   role?: UserRole;
   status?: UserStatus;
@@ -76,6 +83,7 @@ function buildHarness(options: Options = {}) {
   const balances = new Map([
     [userWalletRef(STAFF_ID, 'NGN'), options.wallet ?? 2_000_000],
     [staffAdvanceRef(STAFF_ID, 'NGN'), options.advance ?? 2_000_000],
+    [staffAdminClaimRef(STAFF_ID, 'NGN'), options.claim ?? 0],
     [staffCashRef(STAFF_ID, 'NGN'), options.held ?? 0],
     [userWalletRef('customer-1', 'NGN'), 400_000],
   ]);
@@ -211,16 +219,27 @@ describe('StaffCashService.topUp', () => {
 });
 
 describe('StaffCashService.confirmHandover', () => {
-  it('moves the cash from the staff member to the treasury', async () => {
-    const harness = buildHarness({ held: 500_000 });
+  it.each([
+    ['repays the admin when an admin wallet funded the float', 700_000, 0, 300_000],
+    ['repays the business when nobody funded the float', 0, 300_000, 0],
+    ['repays the business first when the float was mixed', 600_000, 100_000, 200_000],
+  ])('%s', async (_label, claim, toBusiness, toAdmin) => {
+    const harness = buildHarness({ advance: 200_000, held: 500_000, claim });
 
     await harness.service.confirmHandover(ADMIN_ID, STAFF_ID, handoverDto);
 
-    const money = Money.of(300_000, 'NGN');
+    const debits = [
+      { accountRef: treasuryRef('NGN'), amount: toBusiness },
+      { accountRef: staffAdminClaimRef(STAFF_ID, 'NGN'), amount: toAdmin },
+    ].filter(({ amount }) => amount > 0);
     expect(harness.postTransaction).toHaveBeenCalledWith(
       [
-        { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
-        { accountRef: staffCashRef(STAFF_ID, 'NGN'), direction: EntryDirection.CREDIT, money },
+        ...debits.map(({ accountRef, amount }) => ({
+          accountRef,
+          direction: EntryDirection.DEBIT,
+          money: Money.of(amount, 'NGN'),
+        })),
+        { accountRef: staffCashRef(STAFF_ID, 'NGN'), direction: EntryDirection.CREDIT, money: Money.of(300_000, 'NGN') },
       ],
       expect.anything(),
       harness.manager,

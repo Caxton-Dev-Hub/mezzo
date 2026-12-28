@@ -409,6 +409,7 @@ export type WalletActivityKind =
   | 'DISPUTE_RESOLUTION'
   | 'PAYOUT'
   | 'PAYOUT_REVERSAL'
+  | 'ADMIN_CREDIT'
   | 'OTHER';
 
 interface WalletActivityResponse {

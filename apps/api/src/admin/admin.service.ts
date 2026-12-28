@@ -35,7 +35,8 @@ import { ReconciliationService, ReconciliationReport } from '../platform/ledger/
 import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum';
 import { LedgerAccountType } from '../platform/ledger/entities/ledger-account-type.enum';
 import { Money } from '../platform/common/money/money';
-import { staffAdvanceRef, treasuryRef, userWalletRef } from '../platform/ledger/account-refs';
+import { staffAdminClaimRef, staffAdvanceRef, userWalletRef } from '../platform/ledger/account-refs';
+import { InsufficientAdminWalletError, SelfCreditNotAllowedError } from './admin.errors';
 import { KycService } from '../platform/identity/kyc/kyc.service';
 import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
@@ -223,6 +224,7 @@ export class AdminService {
     lines: PostingLine[],
     idempotencyKey: string,
     auditEvent: (posting: LedgerPosting) => RecordAuditEventInput,
+    payer?: { walletRef: string; money: Money },
   ): Promise<LedgerPosting> {
     const correlationId = this.requestContext.correlationId();
     const existing = await this.ledgerPostings.findOne({ where: { idempotencyKey } });
@@ -232,6 +234,17 @@ export class AdminService {
 
     try {
       return await this.ledgerPostings.manager.transaction(async (manager) => {
+        if (payer) {
+          const { walletRef, money } = payer;
+          const balance = await this.ledgerService.getBalanceForUpdate(walletRef, money.currency, manager);
+          const repeated = await manager.findOne(LedgerPosting, { where: { idempotencyKey } });
+          if (repeated) {
+            return repeated;
+          }
+          if (balance.amount < money.amount) {
+            throw new InsufficientAdminWalletError(balance.amount, money.amount);
+          }
+        }
         const posting = await this.ledgerService.postTransaction(
           lines,
           { idempotencyKey, correlationId },
@@ -963,27 +976,41 @@ export class AdminService {
   }
 
   async creditUserAccount(adminId: string, userId: string, dto: CreditUserAccountDto) {
+    if (userId === adminId) {
+      throw new SelfCreditNotAllowedError();
+    }
     const user = await this.usersService.findById(userId);
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
     const money = Money.of(dto.amount, 'NGN');
-    const fundingRef = user.role === UserRole.STAFF ? staffAdvanceRef(userId, 'NGN') : treasuryRef('NGN');
+    const adminWalletRef = userWalletRef(adminId, 'NGN');
     const lines: PostingLine[] = [
+      { accountRef: adminWalletRef, direction: EntryDirection.DEBIT, money },
       { accountRef: userWalletRef(userId, 'NGN'), direction: EntryDirection.CREDIT, money },
-      { accountRef: fundingRef, direction: EntryDirection.DEBIT, money },
     ];
+    if (user.role === UserRole.STAFF) {
+      lines.push(
+        { accountRef: staffAdvanceRef(userId, 'NGN'), direction: EntryDirection.DEBIT, money },
+        { accountRef: staffAdminClaimRef(userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+      );
+    }
 
     const idempotencyKey = `admin-credit:${adminId}:${userId}:${dto.amount}:${dto.idempotencyKey}`;
-    const posting = await this.postAudited(lines, idempotencyKey, (posted) => ({
-      actorId: adminId,
-      action: 'USER_ACCOUNT_CREDITED',
-      entityType: 'user',
-      entityId: userId,
-      reason: dto.reason,
-      after: { amount: dto.amount, currency: 'NGN', transactionId: posted.id },
-    }));
+    const posting = await this.postAudited(
+      lines,
+      idempotencyKey,
+      (posted) => ({
+        actorId: adminId,
+        action: 'USER_ACCOUNT_CREDITED',
+        entityType: 'user',
+        entityId: userId,
+        reason: dto.reason,
+        after: { amount: dto.amount, currency: 'NGN', transactionId: posted.id },
+      }),
+      { walletRef: adminWalletRef, money },
+    );
 
     const walletRef = userWalletRef(userId, 'NGN');
     const balance = await this.ledgerService.getBalance(walletRef);

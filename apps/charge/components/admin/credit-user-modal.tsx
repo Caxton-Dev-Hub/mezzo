@@ -8,7 +8,7 @@ import { Button } from '../ui/button';
 import { Field, Input, Select, Textarea } from '../ui/field';
 import { Modal } from '../ui/modal';
 import { toast } from '../ui/toast';
-import { queryKeys } from '@/hooks/queries';
+import { queryKeys, useWalletBalance } from '@/hooks/queries';
 import { creditUserAccount, type UserSearchResult } from '@/lib/api-client';
 import { formatKobo, parseNairaToKobo } from '@/lib/money';
 import { errorMessage } from '@/lib/utils';
@@ -23,6 +23,8 @@ interface Errors {
 
 export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const wallet = useWalletBalance();
+  const available = wallet.data?.available.amount;
   const [role, setRole] = useState<'USER' | 'STAFF'>('USER');
   const [search, setSearch] = useState('');
   const [user, setUser] = useState<UserSearchResult | null>(null);
@@ -44,7 +46,9 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
       idempotencyKeyRef.current = null;
       toast.success(`Credited ${formatKobo(kobo)} to ${user?.email ?? 'the user'}`);
       await Promise.all(
-        [queryKeys.dashboard, queryKeys.staffCash].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        [queryKeys.dashboard, queryKeys.staffCash, queryKeys.wallet, queryKeys.walletActivity].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
       );
       onClose();
     },
@@ -62,6 +66,8 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
       next.amount = 'Enter at least ₦1';
     } else if (kobo > MAX_CREDIT_KOBO) {
       next.amount = `The most you can credit at once is ${formatKobo(MAX_CREDIT_KOBO)}`;
+    } else if (available !== undefined && kobo > available) {
+      next.amount = `Your wallet only has ${formatKobo(available)}. Add money to it first`;
     }
     const trimmed = reason.trim();
     if (trimmed.length < 10) {
@@ -82,7 +88,7 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
       dismissible={!mutation.isPending}
       icon={<Wallet className="h-5 w-5" />}
       title="Credit a user"
-      description="Adds funds to a customer or staff wallet. They get an email, plus a text if their phone is verified."
+      description="Moves money from your wallet to a customer or staff wallet. They get an email, plus a text if their phone is verified."
     >
       <form id="credit-user" onSubmit={handleSubmit} className="space-y-4" noValidate>
         <Field label="Account type" htmlFor="credit-role">
@@ -112,7 +118,11 @@ export function CreditUserModal({ open, onClose }: { open: boolean; onClose: () 
           onSelect={setUser}
           error={errors.user}
         />
-        <Field label="Amount (₦)" htmlFor="credit-amount" error={errors.amount} hint="Up to ₦100,000 per credit">
+        <Field label="Amount (₦)" htmlFor="credit-amount" error={errors.amount} hint={
+            available === undefined
+              ? 'Up to ₦100,000 per credit'
+              : `Your wallet has ${formatKobo(available)}. Up to ₦100,000 per credit`
+          }>
           <Input
             id="credit-amount"
             inputMode="decimal"

@@ -416,6 +416,14 @@ describe('Admin (e2e)', () => {
   it('credits a wallet once when the same submission arrives twice at the same time', async () => {
     const admin = await registerAndLogin(UserRole.ADMIN);
     const customer = await registerAndLogin();
+    const money = Money.of(5_000, 'NGN');
+    await ledger.postTransaction(
+      [
+        { accountRef: treasuryRef('NGN'), direction: EntryDirection.DEBIT, money },
+        { accountRef: userWalletRef(admin.userId, 'NGN'), direction: EntryDirection.CREDIT, money },
+      ],
+      { idempotencyKey: randomUUID() },
+    );
     const credit = () =>
       request(server)
         .post(`/admin/users/${customer.userId}/credit`)

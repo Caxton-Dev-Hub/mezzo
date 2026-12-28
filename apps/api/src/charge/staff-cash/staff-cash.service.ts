@@ -17,10 +17,16 @@ import { User } from '../../platform/database/entities/user.entity';
 import { UserRole } from '../../platform/identity/users/entities/user-role.enum';
 import { UserStatus } from '../../platform/identity/users/entities/user-status.enum';
 import { UsersService } from '../../platform/identity/users/users.service';
-import { staffAdvanceRef, staffCashRef, treasuryRef, userWalletRef } from '../../platform/ledger/account-refs';
+import {
+  staffAdminClaimRef,
+  staffAdvanceRef,
+  staffCashRef,
+  treasuryRef,
+  userWalletRef,
+} from '../../platform/ledger/account-refs';
 import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
 import { LedgerAccountType } from '../../platform/ledger/entities/ledger-account-type.enum';
-import { LedgerService } from '../../platform/ledger/ledger.service';
+import { LedgerService, PostingLine } from '../../platform/ledger/ledger.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { CashHandover } from '../database/entities/cash-handover.entity';
 import { CashTopup } from '../database/entities/cash-topup.entity';
@@ -224,6 +230,7 @@ export class StaffCashService {
     manager: EntityManager,
   ): Promise<void> {
     const cashRef = staffCashRef(staffId, CASH_CURRENCY);
+    await this.ledgerService.getBalanceForUpdate(userWalletRef(staffId, CASH_CURRENCY), CASH_CURRENCY, manager);
     const held = await this.ledgerService.getBalanceForUpdate(cashRef, CASH_CURRENCY, manager);
 
     const existing = await manager.findOne(CashHandover, {
@@ -244,7 +251,7 @@ export class StaffCashService {
     const money = Money.of(dto.amount.amount, dto.amount.currency);
     const posting = await this.ledgerService.postTransaction(
       [
-        { accountRef: treasuryRef(CASH_CURRENCY), direction: EntryDirection.DEBIT, money },
+        ...(await this.settlementLines(staffId, money, held.amount, manager)),
         { accountRef: cashRef, direction: EntryDirection.CREDIT, money },
       ],
       { idempotencyKey: `cash-handover:${id}`, correlationId: id },
@@ -276,6 +283,30 @@ export class StaffCashService {
       },
       manager,
     );
+  }
+
+  private async settlementLines(
+    staffId: string,
+    money: Money,
+    heldAmount: number,
+    manager: EntityManager,
+  ): Promise<PostingLine[]> {
+    const claimRef = staffAdminClaimRef(staffId, CASH_CURRENCY);
+    const advanceRef = staffAdvanceRef(staffId, CASH_CURRENCY);
+    const advance = await this.ledgerService.getBalanceOrZero(advanceRef, CASH_CURRENCY, manager);
+    const claim = await this.ledgerService.getBalanceOrZero(claimRef, CASH_CURRENCY, manager);
+    const owedToBusiness = Math.max(0, advance.amount + heldAmount - claim.amount);
+    const toBusiness = Math.min(money.amount, owedToBusiness);
+    return [
+      { accountRef: treasuryRef(CASH_CURRENCY), amount: toBusiness },
+      { accountRef: claimRef, amount: money.amount - toBusiness },
+    ]
+      .filter(({ amount }) => amount > 0)
+      .map(({ accountRef, amount }) => ({
+        accountRef,
+        direction: EntryDirection.DEBIT,
+        money: Money.of(amount, CASH_CURRENCY),
+      }));
   }
 
   private availableAmount(walletAmount: number, advanceAmount: number): number {
