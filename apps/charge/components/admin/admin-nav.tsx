@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { Tabs } from '@/components/ui/tabs';
 import { useAuth } from '@/lib/auth';
 
-type AdminSection = 'operations' | 'finance' | 'powerbanks' | 'unreturned' | 'accessories' | 'shops' | 'users';
+type AdminSection = 'operations' | 'finance' | 'powerbanks' | 'unreturned' | 'accessories' | 'shops' | 'staff-cash' | 'users';
 
 const SECTIONS: Array<{ value: AdminSection; label: string; href: string; adminOnly: boolean }> = [
   { value: 'operations', label: 'Operations', href: '/admin', adminOnly: false },
@@ -13,6 +13,7 @@ const SECTIONS: Array<{ value: AdminSection; label: string; href: string; adminO
   { value: 'unreturned', label: 'Unreturned', href: '/admin/unreturned', adminOnly: true },
   { value: 'accessories', label: 'Accessories', href: '/admin/accessories', adminOnly: true },
   { value: 'shops', label: 'Shops & staff', href: '/admin/shops', adminOnly: true },
+  { value: 'staff-cash', label: 'Staff cash', href: '/admin/staff-cash', adminOnly: true },
   { value: 'users', label: 'Users', href: '/admin/users', adminOnly: true },
 ];
 

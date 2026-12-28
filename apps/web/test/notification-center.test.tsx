@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NotificationCenter } from "../components/notifications/notification-center";
 import { renderWithProviders } from "./render-with-providers";
+import { getNotifications } from "../lib/notifications-client";
 import { useAuthStore } from "../lib/auth-store";
 
 vi.mock("socket.io-client", () => ({
@@ -62,6 +63,30 @@ describe("NotificationCenter", () => {
     expect(await screen.findByText("The item was shipped")).toBeInTheDocument();
     expect(markAllRead).not.toHaveBeenCalled();
     expect(screen.getByText("1")).toBeInTheDocument();
+  });
+
+  it("links a wallet credit to the wallet instead of an escrow", async () => {
+    vi.mocked(getNotifications).mockResolvedValueOnce([
+      {
+        id: "notif-2",
+        escrowId: null,
+        eventType: "WALLET_CREDITED",
+        channel: "EMAIL",
+        status: "SENT",
+        isRead: false,
+        readAt: null,
+        createdAt: new Date(),
+        sentAt: new Date(),
+      },
+    ]);
+    renderWithProviders(<NotificationCenter />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Notifications" }));
+
+    expect(await screen.findByRole("link", { name: "Your wallet was credited" })).toHaveAttribute(
+      "href",
+      "/wallet",
+    );
   });
 
   it("marks every notification read via the Mark all read button", async () => {

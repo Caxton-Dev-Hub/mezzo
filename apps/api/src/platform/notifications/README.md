@@ -40,6 +40,19 @@ existing delayed jobs: if the surrounding transaction rolls back, the
 line that calls `notify()` is never reached, so a notification can never
 describe a transition that didn't actually happen.
 
+## Wallet credits
+
+`notifyWalletCredited()` tells a user when staff or an admin adds money to their
+wallet. It has no escrow, so `escrow_id` is nullable, and it does not emit
+`escrow.updated`. The amount and new balance travel in the job rather than being
+read at delivery time, so a late retry still states the balance as it was after
+that credit. The dedupe key is the ledger posting id: one posting, one message
+per channel.
+
+The text goes only to a verified phone. A mistyped number belongs to a stranger,
+who should not be sent someone's balance. The email is always sent. Amounts are
+written as `NGN` rather than `₦`, which would force SMS into a costlier encoding.
+
 ## Idempotency: two independent layers
 
 **Layer one — the queue itself.** `notify()` computes a deterministic

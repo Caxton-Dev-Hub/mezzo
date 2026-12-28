@@ -5,6 +5,7 @@ import { AlarmClock, BatteryCharging, PackageCheck, ScanLine, ShoppingBag } from
 import { AccessoryForm } from '@/components/accessory-form';
 import { RentalActions } from '@/components/rental-actions';
 import { RentalCard } from '@/components/rental-card';
+import { StaffCashPanel } from '@/components/staff-cash-panel';
 import { StaffCheckoutForm } from '@/components/staff-checkout-form';
 import { StaffCustomerLookup } from '@/components/staff-customer-lookup';
 import { Alert } from '@/components/ui/alert';
@@ -20,13 +21,14 @@ import { useNow } from '@/hooks/use-now';
 import { useAuthStore } from '@/lib/auth';
 import { isOpenRental, rentalTimeline } from '@/lib/rental';
 
-type Tab = 'rentals' | 'checkout' | 'customers' | 'sales';
+type Tab = 'rentals' | 'checkout' | 'customers' | 'cash' | 'sales';
 
 export default function StaffPage() {
   const [tab, setTab] = useState<Tab>('rentals');
   const now = useNow();
   const rentals = useRentals();
-  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
+  const role = useAuthStore((state) => state.user?.role);
+  const isAdmin = role === 'ADMIN';
 
   const open = (rentals.data?.rentals ?? [])
     .filter(isOpenRental)
@@ -39,7 +41,7 @@ export default function StaffPage() {
       <PageHeader
         eyebrow="Staff"
         title="Shop counter"
-        description="Check powerbanks in and out, take customer details, and record accessory sales."
+        description="Check powerbanks in and out, take customer details and cash, and record accessory sales."
         actions={
           <ButtonLink href="/staff/scan" variant="secondary">
             <ScanLine className="h-4 w-4" />
@@ -78,6 +80,7 @@ export default function StaffPage() {
           { value: 'rentals', label: 'Active rentals', count: open.length },
           { value: 'checkout', label: 'New rental' },
           { value: 'customers', label: 'Customers' },
+          ...(role === 'STAFF' ? [{ value: 'cash' as const, label: 'Cash top-up' }] : []),
           { value: 'sales', label: 'Accessory sale' },
         ]}
       />
@@ -128,6 +131,8 @@ export default function StaffPage() {
           <StaffCustomerLookup />
         </div>
       ) : null}
+
+      {tab === 'cash' ? <StaffCashPanel /> : null}
 
       {tab === 'sales' ? (
         <div className="max-w-2xl animate-fade-in">

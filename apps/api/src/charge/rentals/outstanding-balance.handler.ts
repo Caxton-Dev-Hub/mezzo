@@ -5,6 +5,7 @@ import { PaymentIntent } from '../../platform/database/entities/payment-intent.e
 import { LedgerService } from '../../platform/ledger/ledger.service';
 import { EntryDirection } from '../../platform/ledger/entities/entry-direction.enum';
 import { rentalRevenueRef, userWalletRef } from '../../platform/ledger/account-refs';
+import { Currency } from '../../platform/common/money/currency';
 import { Money } from '../../platform/common/money/money';
 import {
   PaymentPurposeHandler,
@@ -25,22 +26,23 @@ export class OutstandingBalanceHandler implements PaymentPurposeHandler, OnModul
   }
 
   async onSettled(intent: PaymentIntent, manager: EntityManager): Promise<void> {
-    const walletRef = userWalletRef(intent.buyerId, intent.currency);
+    await this.collect(intent.buyerId, intent.currency, manager);
+  }
+
+  async collect(userId: string, currency: Currency, manager: EntityManager): Promise<Money> {
+    const walletRef = userWalletRef(userId, currency);
+    let collected = Money.zero(currency);
     const debts = await manager.find(OutstandingBalance, {
-      where: { userId: intent.buyerId, currency: intent.currency, clearedAt: IsNull() },
+      where: { userId, currency, clearedAt: IsNull() },
       order: { createdAt: 'ASC' },
     });
 
     for (const debt of debts) {
-      const owed = Money.of(Number(debt.amount), intent.currency);
-      const wallet = await this.ledgerService.getBalanceForUpdate(
-        walletRef,
-        intent.currency,
-        manager,
-      );
+      const owed = Money.of(Number(debt.amount), currency);
+      const wallet = await this.ledgerService.getBalanceForUpdate(walletRef, currency, manager);
 
       if (wallet.amount < owed.amount) {
-        return;
+        return collected;
       }
 
       await this.ledgerService.postTransaction(
@@ -54,6 +56,9 @@ export class OutstandingBalanceHandler implements PaymentPurposeHandler, OnModul
 
       debt.clearedAt = new Date();
       await manager.save(OutstandingBalance, debt);
+      collected = collected.add(owed);
     }
+
+    return collected;
   }
 }

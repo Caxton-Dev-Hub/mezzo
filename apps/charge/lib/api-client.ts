@@ -1,5 +1,8 @@
 import type {
+  CashTopupDto,
+  CashTopupResponse,
   CheckoutDto,
+  ConfirmCashHandoverDto,
   ConfirmAvatarDto,
   CreateAccessoryDto,
   CreateShopDto,
@@ -18,7 +21,10 @@ import type {
   PresignCustomerPhotoResponse,
   SaveCustomerRecordDto,
   SetPhoneWaiverDto,
+  SetStaffCashLimitDto,
   ShopDirectoryEntry,
+  StaffCashDetail,
+  StaffCashSummary,
   ProfileResponse,
   RecordSaleDto,
   ReferralSummary,
@@ -532,6 +538,30 @@ export function creditUserAccount(
   data: { amount: number; reason: string; idempotencyKey: string },
 ): Promise<{ success: boolean; transactionId: string }> {
   return post(`/admin/users/${userId}/credit`, data);
+}
+
+export function recordCashTopup(data: CashTopupDto): Promise<CashTopupResponse> {
+  return post('/staff-cash/topups', data);
+}
+
+export function getOwnStaffCash(): Promise<StaffCashDetail> {
+  return fetchApi('/staff-cash/me');
+}
+
+export function getStaffCashList(): Promise<StaffCashSummary[]> {
+  return fetchApi('/staff-cash');
+}
+
+export function getStaffCash(staffId: string): Promise<StaffCashDetail> {
+  return fetchApi(`/staff-cash/${staffId}`);
+}
+
+export function setStaffCashLimit(staffId: string, data: SetStaffCashLimitDto): Promise<StaffCashDetail> {
+  return fetchApi(`/staff-cash/${staffId}/limit`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export function confirmCashHandover(staffId: string, data: ConfirmCashHandoverDto): Promise<StaffCashDetail> {
+  return post(`/staff-cash/${staffId}/handovers`, data);
 }
 
 function presignProfilePhoto(data: PresignAvatarDto): Promise<PresignAvatarResponse> {

@@ -14,6 +14,8 @@ import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { Currency } from '../common/money/currency';
 import { Money } from '../common/money/money';
 import { UsersService } from '../identity/users/users.service';
+import { UserRole } from '../identity/users/entities/user-role.enum';
+import { StaffWalletFundingNotAllowedError } from './errors/staff-wallet-funding-not-allowed.error';
 import { PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.interface';
 
 const PLATFORM_CURRENCY: Currency = 'NGN';
@@ -96,6 +98,9 @@ export class WalletService {
     const user = await this.usersService.findById(userId);
     if (!user) {
       throw new NotFoundException('User not found');
+    }
+    if (user.role === UserRole.STAFF) {
+      throw new StaffWalletFundingNotAllowedError();
     }
 
     const reference = await this.generatePaymentReference();

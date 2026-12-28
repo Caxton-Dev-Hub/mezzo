@@ -304,3 +304,37 @@ describe('NotificationsService.markAllRead', () => {
     );
   });
 });
+
+describe('NotificationsService.notifyWalletCredited', () => {
+  it('queues an email and a text without announcing an escrow change', async () => {
+    const harness = buildHarness();
+    const walletCredit = {
+      credited: { amount: 500_000, currency: 'NGN' as const },
+      debtCollected: { amount: 0, currency: 'NGN' as const },
+      balance: { amount: 750_000, currency: 'NGN' as const },
+    };
+
+    await harness.service.notifyWalletCredited({
+      userId: USER_ID,
+      postingId: 'posting-1',
+      ...walletCredit,
+    });
+
+    for (const channel of [NotificationChannelType.EMAIL, NotificationChannelType.SMS]) {
+      const dedupeKey = `wallet-credit_posting-1_${channel}_${USER_ID}`;
+      expect(harness.queueAdd).toHaveBeenCalledWith(
+        'deliver',
+        {
+          escrowId: null,
+          eventType: NotificationEventType.WALLET_CREDITED,
+          walletCredit,
+          userId: USER_ID,
+          channel,
+          dedupeKey,
+        },
+        expect.objectContaining({ jobId: dedupeKey }),
+      );
+    }
+    expect(harness.emit).not.toHaveBeenCalled();
+  });
+});

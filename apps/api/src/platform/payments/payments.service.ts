@@ -16,6 +16,7 @@ import { escrowHoldingRef, providerClearingRef, userWalletRef } from '../ledger/
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { KycService } from '../identity/kyc/kyc.service';
 import { UsersService } from '../identity/users/users.service';
+import { UserRole } from '../identity/users/entities/user-role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationEventType } from '../notifications/entities/notification-event-type.enum';
 import { Money } from '../common/money/money';
@@ -293,8 +294,9 @@ export class PaymentsService {
     event: PaymentWebhookEventInput,
   ): Promise<void> {
     const amountMatches = event.amount === intent.amount && event.currency === intent.currency;
+    const recipient = await this.usersService.findById(intent.buyerId);
 
-    if (!amountMatches) {
+    if (!amountMatches || recipient?.role === UserRole.STAFF) {
       intent.status = PaymentIntentStatus.QUARANTINED;
       await this.intents.save(intent);
       await this.recordWebhookEvent(event, null);

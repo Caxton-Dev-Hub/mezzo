@@ -50,6 +50,14 @@ describe('OutstandingBalanceHandler', () => {
     expect(harness.register).toHaveBeenCalledWith(harness.handler);
   });
 
+  it('reports only what it collected when the wallet runs short', async () => {
+    const harness = buildHarness([debt('b1', 5_000), debt('b2', 9_000)], [10_000, 5_000]);
+
+    await expect(harness.handler.collect(USER_ID, 'NGN', harness.manager)).resolves.toEqual(
+      Money.of(5_000, 'NGN'),
+    );
+  });
+
   it('reads the wallet inside the top-up transaction and moves each covered debt to rental revenue, oldest first', async () => {
     const first = debt('b1', 5_000);
     const second = debt('b2', 3_000);

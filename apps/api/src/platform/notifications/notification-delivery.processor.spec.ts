@@ -247,3 +247,35 @@ describe('NotificationDeliveryProcessor.process', () => {
     expect(record.status).toBe(NotificationStatus.FAILED);
   });
 });
+
+describe('NotificationDeliveryProcessor wallet credits', () => {
+  const walletCredit = {
+    credited: { amount: 500_000, currency: 'NGN' as const },
+    debtCollected: { amount: 0, currency: 'NGN' as const },
+    balance: { amount: 500_000, currency: 'NGN' as const },
+  };
+  const job = buildJob({
+    escrowId: null,
+    eventType: NotificationEventType.WALLET_CREDITED,
+    channel: NotificationChannelType.SMS,
+    walletCredit,
+  });
+
+  it('texts the balance to a verified phone', async () => {
+    const harness = buildHarness({ user: buildUser({ phoneVerifiedAt: new Date() }) });
+
+    await harness.processor.process(job);
+
+    expect(harness.smsSend).toHaveBeenCalledWith(
+      expect.objectContaining({ walletCredit, recipientPhone: '+2348000000000' }),
+    );
+  });
+
+  it('never texts a balance to an unverified phone', async () => {
+    const harness = buildHarness({ user: buildUser({ phoneVerifiedAt: null }) });
+
+    await harness.processor.process(job);
+
+    expect(harness.smsSend).toHaveBeenCalledWith(expect.objectContaining({ recipientPhone: null }));
+  });
+});

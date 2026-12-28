@@ -13,6 +13,7 @@ import {
   getWalletActivity,
   getWalletBalance,
   searchUsers,
+  type UserRole,
 } from '@/lib/api-client';
 import { shortRef } from '@/lib/utils';
 
@@ -33,12 +34,15 @@ export const queryKeys = {
   shopStaff: (shopId: string) => ['shops', shopId, 'staff'] as const,
   verifications: (status: string) => ['verifications', status] as const,
   users: ['users'] as const,
-  userSearch: (query: string) => ['users', 'search', query] as const,
+  userSearch: (query: string, role: UserRole = 'USER') => ['users', 'search', role, query] as const,
   accessories: ['accessories'] as const,
   profile: ['profile'] as const,
   me: ['users', 'me'] as const,
   referral: ['users', 'me', 'referral'] as const,
   dashboard: ['admin-dashboard'] as const,
+  staffCash: ['staff-cash'] as const,
+  ownStaffCash: ['staff-cash', 'me'] as const,
+  staffCashDetail: (staffId: string) => ['staff-cash', staffId] as const,
 };
 
 export function usePricing() {

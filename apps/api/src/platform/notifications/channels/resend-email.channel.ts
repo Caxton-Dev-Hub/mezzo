@@ -23,7 +23,7 @@ export class ResendEmailChannel implements NotificationChannel {
         from,
         to: request.recipientEmail,
         subject: notificationSubject(request.eventType),
-        text: notificationBody(request.eventType, request.escrowId),
+        text: notificationBody(request),
       }),
     });
 

@@ -11,6 +11,7 @@ export const notificationEventTypeSchema = z.enum([
   'RELEASED',
   'DISPUTED',
   'RESOLVED',
+  'WALLET_CREDITED',
 ]);
 
 export type NotificationEventType = z.infer<typeof notificationEventTypeSchema>;
@@ -25,7 +26,7 @@ export type NotificationStatus = z.infer<typeof notificationStatusSchema>;
 
 export const notificationResponseSchema = z.object({
   id: z.string().uuid(),
-  escrowId: z.string().uuid(),
+  escrowId: z.string().uuid().nullable(),
   eventType: notificationEventTypeSchema,
   channel: notificationChannelTypeSchema,
   status: notificationStatusSchema,

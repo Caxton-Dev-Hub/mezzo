@@ -113,7 +113,7 @@ export function NotificationCenter() {
               {notifications.slice(0, 5).map((notification) => (
                 <li key={notification.id} className="flex items-center gap-1">
                   <Link
-                    href={`/escrow/${notification.escrowId}`}
+                    href={notification.escrowId ? `/escrow/${notification.escrowId}` : '/wallet'}
                     onClick={() => void handleMarkOne(notification.id)}
                     className={`block flex-1 truncate rounded-lg px-3 py-2 text-sm hover:bg-surface-2 ${
                       notification.isRead ? 'text-fog' : 'text-vellum'

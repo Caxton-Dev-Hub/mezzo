@@ -11,4 +11,5 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEventType, string> = 
   RELEASED: 'Funds were released',
   DISPUTED: 'A dispute was raised',
   RESOLVED: 'The dispute was resolved',
+  WALLET_CREDITED: 'Your wallet was credited',
 };

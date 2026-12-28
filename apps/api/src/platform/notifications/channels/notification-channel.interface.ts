@@ -1,9 +1,11 @@
 import { NotificationChannelType } from '../entities/notification-channel-type.enum';
 import { NotificationEventType } from '../entities/notification-event-type.enum';
+import { WalletCredit } from '../wallet-credit';
 
 export interface NotificationDeliveryRequest {
   userId: string;
-  escrowId: string;
+  escrowId: string | null;
+  walletCredit?: WalletCredit;
   eventType: NotificationEventType;
   channel: NotificationChannelType;
   recipientEmail: string;

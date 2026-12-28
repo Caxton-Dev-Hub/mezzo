@@ -5,7 +5,7 @@ import { NotificationStatus } from '../entities/notification-status.enum';
 
 export interface NotificationResponse {
   id: string;
-  escrowId: string;
+  escrowId: string | null;
   eventType: NotificationEventType;
   channel: NotificationChannelType;
   status: NotificationStatus;
