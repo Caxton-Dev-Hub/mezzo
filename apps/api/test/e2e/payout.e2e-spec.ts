@@ -16,6 +16,7 @@ import { userWalletRef, providerClearingRef } from '../../src/platform/ledger/ac
 import { PayoutStatus } from '../../src/platform/payments/entities/payout-status.enum';
 import { Payout } from '../../src/platform/database/entities/payout.entity';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 
@@ -175,8 +176,8 @@ describe('Payout (e2e)', () => {
       .set(auth(buyer.accessToken));
     const invite = inviteResponse.body as InviteBody;
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     const fundResponse = await request(server)
       .post(`/payments/escrows/${draft.id}/fund`)

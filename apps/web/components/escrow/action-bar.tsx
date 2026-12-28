@@ -40,11 +40,14 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const [trackingReference, setTrackingReference] = useState('');
   const [agreementChecked, setAgreementChecked] = useState(false);
+  const [reviewedVersion, setReviewedVersion] = useState(escrow.version);
 
   const myParty = escrow.parties.find((party) => party.userId === currentUserId);
   const isBuyer = myParty?.role === 'BUYER';
   const isSeller = myParty?.role === 'SELLER';
   const iHaveAcceptedTerms = myParty?.termsAcceptedAt != null;
+
+  const termsChangedSinceReview = escrow.version !== reviewedVersion;
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['escrow', escrow.id] });
@@ -53,10 +56,14 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
   };
 
   const acceptTermsMutation = useMutation({
-    mutationFn: () => acceptEscrowTerms(escrow.id),
+    mutationFn: () => acceptEscrowTerms(escrow.id, { version: reviewedVersion }),
     onSuccess: () => {
       invalidate();
       setOpenModal(null);
+      setAgreementChecked(false);
+    },
+    onError: () => {
+      invalidate();
       setAgreementChecked(false);
     },
   });
@@ -93,6 +100,12 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
     },
   });
 
+  const openAcceptTerms = () => {
+    acceptTermsMutation.reset();
+    setReviewedVersion(escrow.version);
+    setOpenModal('accept-terms');
+  };
+
   const errorMessage = (error: unknown): string | null => {
     if (!error) return null;
     return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
@@ -109,7 +122,7 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
         iHaveAcceptedTerms ? (
           <p className="text-[13px] text-mute">Waiting for the other party to accept the terms.</p>
         ) : (
-          <Button type="button" className="w-full" onClick={() => setOpenModal('accept-terms')}>
+          <Button type="button" className="w-full" onClick={openAcceptTerms}>
             Accept terms
           </Button>
         )
@@ -232,8 +245,12 @@ export function ActionBar({ escrow, currentUserId }: ActionBarProps) {
         description="Once both parties accept, the terms are frozen and the buyer can fund the escrow."
         confirmLabel="Accept terms"
         loading={acceptTermsMutation.isPending}
-        confirmDisabled={!agreementChecked}
-        error={errorMessage(acceptTermsMutation.error)}
+        confirmDisabled={!agreementChecked || termsChangedSinceReview}
+        error={
+          termsChangedSinceReview
+            ? 'The terms changed while this was open. Close this, review the latest terms, then accept again.'
+            : errorMessage(acceptTermsMutation.error)
+        }
         onConfirm={() => acceptTermsMutation.mutate()}
         onClose={() => {
           setOpenModal(null);

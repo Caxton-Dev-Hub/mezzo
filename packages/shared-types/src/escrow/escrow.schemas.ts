@@ -44,6 +44,12 @@ export const updateEscrowTermsSchema = z.object(termsSchema);
 
 export type UpdateEscrowTermsDto = z.infer<typeof updateEscrowTermsSchema>;
 
+export const acceptEscrowTermsSchema = z.object({
+  version: z.number().int().positive(),
+});
+
+export type AcceptEscrowTermsDto = z.infer<typeof acceptEscrowTermsSchema>;
+
 export const escrowTermsResponseSchema = z.object({
   ...termsSchema,
   feeBps: z.number().int().min(0).max(10_000),

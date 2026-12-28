@@ -8,6 +8,7 @@ import { EscrowState } from './entities/escrow-state.enum';
 import { EscrowRole } from './entities/escrow-role.enum';
 import { ListEscrowsQuery } from './dto/escrow.schemas';
 import { NotEscrowPartyError } from './errors/not-escrow-party.error';
+import { TermsChangedError } from './errors/terms-changed.error';
 import { TermsFrozenError } from './errors/terms-frozen.error';
 import { IllegalTransitionError } from './errors/illegal-transition.error';
 import { EscrowFullError } from './errors/escrow-full.error';
@@ -246,7 +247,14 @@ function buildHarness(
     .fn()
     .mockImplementation((_entity, row) => Promise.resolve({ id: ESCROW_ID, ...row }));
   const managerUpdate = jest.fn().mockResolvedValue({ affected: 2 });
+  const managerFindOne = jest.fn().mockImplementation((entity: unknown, query: unknown) => {
+    if (entity === Escrow) return escrowsFindOne(query) as Promise<unknown>;
+    if (entity === EscrowTerms) return termsFindOne(query) as Promise<unknown>;
+    return partiesFindOne(query) as Promise<unknown>;
+  });
   const manager = {
+    findOne: managerFindOne,
+    find: jest.fn().mockImplementation((_entity: unknown, query: unknown) => partiesFind(query) as Promise<unknown>),
     save: managerSave,
     update: managerUpdate,
     create: (_entity: unknown, row: Record<string, unknown>) => row,
@@ -592,10 +600,12 @@ describe('EscrowService.acceptInvite', () => {
 });
 
 describe('EscrowService.acceptTerms', () => {
+  const REVIEWED_VERSION = 2;
+
   it('refuses a caller who is not a party', async () => {
     const harness = buildHarness({ party: null });
 
-    await expect(harness.service.acceptTerms(ESCROW_ID, 'stranger')).rejects.toBeInstanceOf(
+    await expect(harness.service.acceptTerms(ESCROW_ID, 'stranger', REVIEWED_VERSION)).rejects.toBeInstanceOf(
       NotEscrowPartyError,
     );
   });
@@ -604,10 +614,10 @@ describe('EscrowService.acceptTerms', () => {
     const party = buildParty();
     const harness = buildHarness({ party });
 
-    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID);
+    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
 
     expect(party.termsAcceptedAt).toBeInstanceOf(Date);
-    expect(harness.partiesSave).toHaveBeenCalledWith(party);
+    expect(harness.managerSave).toHaveBeenCalledWith(EscrowParty, party);
   });
 
   it('waits for the counterparty before agreeing', async () => {
@@ -619,18 +629,18 @@ describe('EscrowService.acceptTerms', () => {
       ],
     });
 
-    const escrow = await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID);
+    const escrow = await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
 
-    expect(harness.transitionIdempotent).not.toHaveBeenCalled();
+    expect(harness.transition).not.toHaveBeenCalled();
     expect(escrow.id).toBe(ESCROW_ID);
   });
 
   it('does not agree while only one party exists', async () => {
     const harness = buildHarness({ parties: [buildParty({ termsAcceptedAt: new Date() })] });
 
-    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID);
+    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
 
-    expect(harness.transitionIdempotent).not.toHaveBeenCalled();
+    expect(harness.transition).not.toHaveBeenCalled();
   });
 
   it('keeps the original acceptance time when a party accepts twice', async () => {
@@ -638,10 +648,10 @@ describe('EscrowService.acceptTerms', () => {
     const party = buildParty({ termsAcceptedAt: acceptedAt });
     const harness = buildHarness({ party });
 
-    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID);
+    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
 
     expect(party.termsAcceptedAt).toBe(acceptedAt);
-    expect(harness.partiesSave).not.toHaveBeenCalled();
+    expect(harness.managerSave).not.toHaveBeenCalled();
   });
 
   it.each([EscrowState.DRAFT, EscrowState.AGREED, EscrowState.FUNDED, EscrowState.CANCELLED])(
@@ -650,11 +660,11 @@ describe('EscrowService.acceptTerms', () => {
       const party = buildParty();
       const harness = buildHarness({ escrow: buildEscrow({ state }), party });
 
-      await expect(harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID)).rejects.toBeInstanceOf(
+      await expect(harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION)).rejects.toBeInstanceOf(
         IllegalTransitionError,
       );
       expect(party.termsAcceptedAt).toBeNull();
-      expect(harness.partiesSave).not.toHaveBeenCalled();
+      expect(harness.managerSave).not.toHaveBeenCalled();
     },
   );
 
@@ -666,12 +676,13 @@ describe('EscrowService.acceptTerms', () => {
       ],
     });
 
-    const escrow = await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID);
+    const escrow = await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
 
-    expect(harness.transitionIdempotent).toHaveBeenCalledWith(
+    expect(harness.transition).toHaveBeenCalledWith(
       ESCROW_ID,
       EscrowState.AGREED,
       expect.objectContaining({ actorId: INITIATOR_ID }),
+      expect.anything(),
     );
     expect(escrow.state).toBe(EscrowState.AGREED);
     expect(harness.notify).toHaveBeenCalledWith(
@@ -685,9 +696,32 @@ describe('EscrowService.acceptTerms', () => {
   it('throws NotFoundException when the escrow disappeared mid-flight', async () => {
     const harness = buildHarness({ escrow: null, parties: [buildParty()] });
 
-    await expect(harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID)).rejects.toBeInstanceOf(
+    await expect(harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('refuses acceptance of terms that changed after the caller reviewed them', async () => {
+    const party = buildParty();
+    const harness = buildHarness({ escrow: buildEscrow({ version: 3 }), party });
+
+    await expect(
+      harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION),
+    ).rejects.toBeInstanceOf(TermsChangedError);
+    expect(party.termsAcceptedAt).toBeNull();
+    expect(harness.managerSave).not.toHaveBeenCalled();
+    expect(harness.transition).not.toHaveBeenCalled();
+  });
+
+  it('locks the escrow so terms cannot change while an acceptance is recorded', async () => {
+    const harness = buildHarness();
+
+    await harness.service.acceptTerms(ESCROW_ID, INITIATOR_ID, REVIEWED_VERSION);
+
+    expect(harness.escrowsFindOne).toHaveBeenCalledWith({
+      where: { id: ESCROW_ID },
+      lock: { mode: 'pessimistic_write' },
+    });
   });
 });
 
@@ -807,6 +841,28 @@ describe('EscrowService.updateTerms', () => {
     });
 
     expect(saved?.agreementText).toBeNull();
+  });
+
+  it('moves the escrow to a new version so an acceptance of the old terms is refused', async () => {
+    const harness = buildHarness();
+
+    await harness.service.updateTerms(ESCROW_ID, INITIATOR_ID, updateDto);
+
+    const [, , change] = harness.managerUpdate.mock.calls.find(
+      ([entity]) => entity === Escrow,
+    ) as [unknown, unknown, { version: () => string }];
+    expect(change.version()).toBe('version + 1');
+  });
+
+  it('locks the escrow so terms cannot change while an acceptance is recorded', async () => {
+    const harness = buildHarness();
+
+    await harness.service.updateTerms(ESCROW_ID, INITIATOR_ID, updateDto);
+
+    expect(harness.escrowsFindOne).toHaveBeenCalledWith({
+      where: { id: ESCROW_ID },
+      lock: { mode: 'pessimistic_write' },
+    });
   });
 });
 

@@ -8,6 +8,8 @@ import {
   CreateEscrowDto,
   listEscrowsQuerySchema,
   ListEscrowsQuery,
+  acceptEscrowTermsSchema,
+  AcceptEscrowTermsDto,
   updateEscrowTermsSchema,
   UpdateEscrowTermsDto,
 } from './dto/escrow.schemas';
@@ -83,8 +85,9 @@ export class EscrowController {
   async acceptTerms(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('id') id: string,
+    @Body(new ZodValidationPipe(acceptEscrowTermsSchema)) dto: AcceptEscrowTermsDto,
   ): Promise<EscrowDetailResponse> {
-    await this.escrowService.acceptTerms(id, currentUser.id);
+    await this.escrowService.acceptTerms(id, currentUser.id, dto.version);
     const detail = await this.escrowService.getDetail(id);
     return toEscrowDetailResponse(detail.escrow, detail.terms, detail.parties);
   }

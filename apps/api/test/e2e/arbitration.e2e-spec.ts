@@ -20,6 +20,7 @@ import { DisputeService } from '../../src/escrow/disputes/dispute.service';
 import { FakePrimaryLlmProvider } from '../../src/escrow/arbitration/providers/fake-primary-llm.provider';
 import { FakeFallbackLlmProvider } from '../../src/escrow/arbitration/providers/fake-fallback-llm.provider';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 interface AuthTokensBody {
   accessToken: string;
@@ -172,8 +173,8 @@ describe('Arbitration (e2e)', () => {
     const invite = inviteResponse.body as InviteBody;
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     const fundResponse = await request(server)
       .post(`/payments/escrows/${draft.id}/fund`)

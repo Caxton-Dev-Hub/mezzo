@@ -213,6 +213,19 @@ what the state machine already recorded — neither one can move an escrow.
   application code — exactly one `UPDATE` matches its `WHERE version =`
   clause, and the loser gets `StaleEscrowVersionError`.
 
+## Accepting terms names the version that was reviewed
+
+`POST /escrows/:id/accept-terms` requires the `version` the party was looking
+at. Editing terms bumps `Escrow.version`, so an acceptance of older terms fails
+with `TERMS_CHANGED`. Clearing earlier acceptances was not enough: a party
+could change the price just before the other clicked, and that click accepted
+numbers they never saw.
+
+- **Edits and acceptances lock the escrow row.** Otherwise an edit could pass
+  its state check, wait, and rewrite the terms after both parties had agreed.
+- **The version is reused rather than adding a terms version.** The state
+  machine already guards on it, so there is no second counter to keep in step.
+
 ## The platform fee is set by the server and frozen into the terms
 
 `feeBps` used to arrive in the create and update requests, so anyone calling the

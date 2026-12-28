@@ -19,6 +19,8 @@ import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.e
 import { User } from '../../src/platform/database/entities/user.entity';
 import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import type { EscrowDetailResponse } from '@mezzo/shared-types';
+import { acceptTerms } from '../support/accept-terms';
 
 interface AuthTokensBody {
   accessToken: string;
@@ -168,8 +170,8 @@ describe('Escrow (e2e)', () => {
     const invite = inviteResponse.body as InviteBody;
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     return { escrowId: draft.id, buyer, seller };
   }
@@ -269,15 +271,11 @@ describe('Escrow (e2e)', () => {
         EscrowRole.SELLER,
       );
 
-      const firstAccept = await request(server)
-        .post(`/escrows/${draft.id}/accept-terms`)
-        .set(auth(buyer.accessToken));
+      const firstAccept = await acceptTerms(server, draft.id, buyer.accessToken);
       expect((firstAccept.body as EscrowDetailBody).state).toBe(EscrowState.PENDING_COUNTERPARTY);
       expect(await eventCount(draft.id)).toBe(1);
 
-      const secondAccept = await request(server)
-        .post(`/escrows/${draft.id}/accept-terms`)
-        .set(auth(seller.accessToken));
+      const secondAccept = await acceptTerms(server, draft.id, seller.accessToken);
       expect((secondAccept.body as EscrowDetailBody).state).toBe(EscrowState.AGREED);
       expect(await eventCount(draft.id)).toBe(2);
     });
@@ -632,33 +630,96 @@ describe('Escrow (e2e)', () => {
         .set(auth(buyer.accessToken));
       const invite = inviteResponse.body as InviteBody;
       await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-      await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
+      await acceptTerms(server, draft.id, buyer.accessToken);
 
       await request(server)
         .patch(`/escrows/${draft.id}/terms`)
         .set(auth(seller.accessToken))
         .send({ ...validTerms, price: { amount: validTerms.price.amount * 3, currency: 'NGN' } })
         .expect(200);
-      const afterSellerAccepts = await request(server)
-        .post(`/escrows/${draft.id}/accept-terms`)
-        .set(auth(seller.accessToken));
+      const afterSellerAccepts = await acceptTerms(server, draft.id, seller.accessToken);
 
       expect((afterSellerAccepts.body as EscrowDetailBody).state).toBe(
         EscrowState.PENDING_COUNTERPARTY,
       );
 
-      const afterBuyerReaccepts = await request(server)
-        .post(`/escrows/${draft.id}/accept-terms`)
-        .set(auth(buyer.accessToken));
+      const afterBuyerReaccepts = await acceptTerms(server, draft.id, buyer.accessToken);
       expect((afterBuyerReaccepts.body as EscrowDetailBody).state).toBe(EscrowState.AGREED);
+    });
+
+    async function draftAwaitingSeller() {
+      const buyer = await registerAndLogin();
+      const seller = await registerAndLogin();
+      const draft = await createDraft(buyer.accessToken);
+      const inviteResponse = await request(server)
+        .post(`/escrows/${draft.id}/invite`)
+        .set(auth(buyer.accessToken));
+      const invite = inviteResponse.body as InviteBody;
+      await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
+      const changePrice = () =>
+        request(server)
+          .patch(`/escrows/${draft.id}/terms`)
+          .set(auth(buyer.accessToken))
+          .send({ ...validTerms, price: { amount: 10_000, currency: 'NGN' } });
+      const read = async () =>
+        (await request(server).get(`/escrows/${draft.id}`).set(auth(seller.accessToken)))
+          .body as EscrowDetailResponse;
+      return { escrowId: draft.id, buyer, seller, changePrice, read };
+    }
+
+    it('refuses an acceptance of terms that changed after the party read them', async () => {
+      const { escrowId, buyer, seller, changePrice, read } = await draftAwaitingSeller();
+      const reviewed = await read();
+      await changePrice().expect(200);
+      await acceptTerms(server, escrowId, buyer.accessToken);
+
+      const response = await request(server)
+        .post(`/escrows/${escrowId}/accept-terms`)
+        .set(auth(seller.accessToken))
+        .send({ version: reviewed.version });
+
+      expect(response.status).toBe(409);
+      expect((response.body as ErrorBody).code).toBe('TERMS_CHANGED');
+      expect((await read()).state).toBe(EscrowState.PENDING_COUNTERPARTY);
+    });
+
+    it('requires an acceptance to say which version was reviewed', async () => {
+      const { escrowId, seller } = await draftAwaitingSeller();
+
+      const response = await request(server)
+        .post(`/escrows/${escrowId}/accept-terms`)
+        .set(auth(seller.accessToken));
+
+      expect(response.status).toBe(400);
+    });
+
+    it('never agrees on swapped terms when an edit races the final acceptance', async () => {
+      const { escrowId, buyer, seller, changePrice, read } = await draftAwaitingSeller();
+      await acceptTerms(server, escrowId, buyer.accessToken);
+      const reviewed = await read();
+
+      const [accepted, edited] = await Promise.all([
+        request(server)
+          .post(`/escrows/${escrowId}/accept-terms`)
+          .set(auth(seller.accessToken))
+          .send({ version: reviewed.version }),
+        changePrice(),
+      ]);
+
+      expect([accepted.status, edited.status].sort()).toEqual([200, 409]);
+      const settled = await read();
+      if (accepted.status === 200) {
+        expect(settled.state).toBe(EscrowState.AGREED);
+        expect(settled.terms?.price).toEqual(reviewed.terms?.price);
+      } else {
+        expect(settled.state).toBe(EscrowState.PENDING_COUNTERPARTY);
+      }
     });
 
     it('refuses to accept terms on an escrow that is already agreed', async () => {
       const { escrowId, buyer } = await createAgreedEscrow();
 
-      const response = await request(server)
-        .post(`/escrows/${escrowId}/accept-terms`)
-        .set(auth(buyer.accessToken));
+      const response = await acceptTerms(server, escrowId, buyer.accessToken);
 
       expect(response.status).toBe(409);
       expect((response.body as ErrorBody).code).toBe('ILLEGAL_ESCROW_TRANSITION');

@@ -13,6 +13,7 @@ import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase
 import { PaymentIntent } from '../../src/platform/database/entities/payment-intent.entity';
 import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
 import { RedisService } from '../../src/platform/redis/redis.service';
+import { acceptTerms } from '../support/accept-terms';
 
 const PAYSTACK_SECRET = 'test-paystack-secret-key';
 
@@ -176,8 +177,8 @@ describe('Receipts (e2e)', () => {
     const invite = inviteResponse.body as InviteBody;
 
     await request(server).post(`/invites/${invite.token}/accept`).set(auth(seller.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(buyer.accessToken));
-    await request(server).post(`/escrows/${draft.id}/accept-terms`).set(auth(seller.accessToken));
+    await acceptTerms(server, draft.id, buyer.accessToken);
+    await acceptTerms(server, draft.id, seller.accessToken);
 
     await fundEscrow(draft.id, buyer.accessToken);
 
