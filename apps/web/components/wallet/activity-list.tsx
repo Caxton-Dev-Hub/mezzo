@@ -13,6 +13,7 @@ const ACTIVITY_LABELS: Record<WalletActivityKind, string> = {
   PAYOUT_REVERSAL: 'Payout returned to your wallet',
   WALLET_TOPUP: 'Added funds to wallet',
   ADMIN_CREDIT: 'Account credit',
+  DEVICE_CHARGING: 'Device charging',
   OTHER: 'Wallet adjustment',
 };
 

@@ -12,6 +12,7 @@ import {
   staffAdvanceRef,
   staffCashRef,
   accessoryRevenueRef,
+  deviceChargingRevenueRef,
 } from './account-refs';
 import { LedgerAccountType } from './entities/ledger-account-type.enum';
 import { EntryDirection } from './entities/entry-direction.enum';
@@ -99,6 +100,13 @@ describe('parseAccountRef', () => {
   it('resolves the accessory revenue ref to a credit-normal ACCESSORY_REVENUE account', () => {
     expect(parseAccountRef(accessoryRevenueRef('NGN'))).toEqual({
       type: LedgerAccountType.ACCESSORY_REVENUE,
+      normalBalance: EntryDirection.CREDIT,
+    });
+  });
+
+  it('resolves the device charging revenue ref to a credit-normal DEVICE_CHARGING_REVENUE account', () => {
+    expect(parseAccountRef(deviceChargingRevenueRef('NGN'))).toEqual({
+      type: LedgerAccountType.DEVICE_CHARGING_REVENUE,
       normalBalance: EntryDirection.CREDIT,
     });
   });

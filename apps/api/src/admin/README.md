@@ -37,9 +37,7 @@ executed decision always references the recommendation it was based on (or
 
 ## Revenue figures are net and cover every revenue account
 
-Revenue figures cover the whole business, so every dashboard endpoint is admin only. Staff can still set a customer's nickname, but not the nickname of another staff member or an admin.
-
-The dashboard, the monthly and daily series, and the by-type breakdown all read `RENTAL_REVENUE` and `ACCESSORY_REVENUE`, and sum credits minus debits. Counting credits alone meant a reversed replacement charge, which debits revenue, still showed up as income. Reading rental revenue alone meant counter sales of accessories never showed up at all. The `months` and `limit` query parameters are validated by shared Zod schemas, and the month window is bound as a SQL parameter through `make_interval`, never spliced into the query text.
+The dashboard, the monthly and daily series, and the by-type breakdown all read `RENTAL_REVENUE`, `ACCESSORY_REVENUE` and `DEVICE_CHARGING_REVENUE`, and sum credits minus debits. Counting credits alone meant a reversed replacement charge, which debits revenue, still showed up as income. Reading rental revenue alone meant counter sales of accessories never showed up at all. The `months` and `limit` query parameters are validated by shared Zod schemas, and the month window is bound as a SQL parameter through `make_interval`, never spliced into the query text.
 
 ## Where the first privileged account comes from
 

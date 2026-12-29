@@ -24,6 +24,7 @@ const LABELS: Record<Exclude<WalletActivityKind, 'OTHER'>, string> = {
   PAYOUT: 'Withdrawal',
   PAYOUT_REVERSAL: 'Withdrawal reversed',
   ADMIN_CREDIT: 'Account credit',
+  DEVICE_CHARGING: 'Device charging',
 };
 
 function activityLabel(kind: WalletActivityKind, credit: boolean): string {
@@ -104,7 +105,7 @@ export default function WalletPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <CardHeader title="Transactions" description="Top-ups and rental charges, newest first." />
+            <CardHeader title="Transactions" description="Top-ups, rentals and device charging, newest first." />
             {activity.isLoading ? (
               <SkeletonRows rows={5} />
             ) : activity.isError ? (
@@ -123,7 +124,7 @@ export default function WalletPage() {
               <EmptyState
                 icon={<ReceiptText className="h-6 w-6" />}
                 title="No transactions yet"
-                description="Your top-ups and rental charges will appear here."
+                description="Your top-ups and payments will appear here."
               />
             ) : (
               <ul className="stagger divide-y divide-line-soft">

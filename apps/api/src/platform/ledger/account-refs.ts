@@ -53,6 +53,10 @@ export function accessoryRevenueRef(currency: Currency): string {
   return `platform:accessory_revenue:${currency}`;
 }
 
+export function deviceChargingRevenueRef(currency: Currency): string {
+  return `platform:device_charging_revenue:${currency}`;
+}
+
 export interface ParsedAccountRef {
   type: LedgerAccountType;
   normalBalance: EntryDirection;
@@ -121,6 +125,11 @@ const REF_PATTERNS: readonly RefPattern[] = [
   {
     regex: new RegExp(`^platform:accessory_revenue:${CURRENCY_SUFFIX}$`),
     type: LedgerAccountType.ACCESSORY_REVENUE,
+    normalBalance: EntryDirection.CREDIT,
+  },
+  {
+    regex: new RegExp(`^platform:device_charging_revenue:${CURRENCY_SUFFIX}$`),
+    type: LedgerAccountType.DEVICE_CHARGING_REVENUE,
     normalBalance: EntryDirection.CREDIT,
   },
 ];

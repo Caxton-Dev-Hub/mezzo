@@ -1147,7 +1147,7 @@ describe('AdminService revenue reporting', () => {
 
     expect(qb.innerJoin).toHaveBeenCalledWith('entry.account', 'account');
     expect(qb.where).toHaveBeenCalledWith('account.type IN (:...revenueTypes)', {
-      revenueTypes: ['RENTAL_REVENUE', 'ACCESSORY_REVENUE'],
+      revenueTypes: ['RENTAL_REVENUE', 'ACCESSORY_REVENUE', 'DEVICE_CHARGING_REVENUE'],
     });
     expect(qb.setParameter).toHaveBeenCalledWith('credit', 'CREDIT');
     expect(qb.addSelect).toHaveBeenCalledWith(expect.stringContaining('ELSE -CAST(entry.amount AS BIGINT)'), 'revenueAmount');
@@ -1182,15 +1182,17 @@ describe('AdminService revenue reporting', () => {
     ]);
   });
 
-  it('splits revenue into rentals and accessories with percentages', async () => {
+  it('splits revenue by source with percentages', async () => {
     const { harness } = withQueryBuilder([
       { type: 'RENTAL_REVENUE', amount: '75000' },
-      { type: 'ACCESSORY_REVENUE', amount: '25000' },
+      { type: 'ACCESSORY_REVENUE', amount: '15000' },
+      { type: 'DEVICE_CHARGING_REVENUE', amount: '10000' },
     ]);
 
     await expect(harness.service.getRevenueByType()).resolves.toEqual([
       { type: 'Rentals', amount: 75000, currency: 'NGN', percentage: 75 },
-      { type: 'Accessories', amount: 25000, currency: 'NGN', percentage: 25 },
+      { type: 'Accessories', amount: 15000, currency: 'NGN', percentage: 15 },
+      { type: 'Device charging', amount: 10000, currency: 'NGN', percentage: 10 },
     ]);
   });
 
@@ -1200,6 +1202,7 @@ describe('AdminService revenue reporting', () => {
     await expect(harness.service.getRevenueByType()).resolves.toEqual([
       { type: 'Rentals', amount: 0, currency: 'NGN', percentage: 0 },
       { type: 'Accessories', amount: 0, currency: 'NGN', percentage: 0 },
+      { type: 'Device charging', amount: 0, currency: 'NGN', percentage: 0 },
     ]);
   });
 });

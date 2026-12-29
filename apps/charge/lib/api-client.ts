@@ -1,6 +1,7 @@
 import type {
   CashTopupDto,
   CashTopupResponse,
+  ChargeableDevice,
   CheckoutDto,
   ConfirmCashHandoverDto,
   ConfirmAvatarDto,
@@ -12,7 +13,10 @@ import type {
   LoginDto,
   DeleteShopDto,
   DeleteShopResponse,
+  DeviceChargingPaymentResponse,
+  DeviceChargingPriceResponse,
   LoginResponse,
+  PayForDeviceChargingDto,
   PowerbankDto,
   PowerbankListResponse,
   PresignAvatarDto,
@@ -34,6 +38,7 @@ import type {
   ResendVerificationDto,
   UnreturnedRental,
   UpdateAccessoryDto,
+  UpdateDeviceChargingPriceDto,
   UpdatePricingDto,
   UserResponse,
   VerifyEmailDto,
@@ -299,6 +304,29 @@ export function updateChargePricing(data: UpdatePricingDto): Promise<PricingResp
   return fetchApi('/admin/charge/pricing', { method: 'PUT', body: JSON.stringify(data) });
 }
 
+export function getDeviceChargingPrices(): Promise<DeviceChargingPriceResponse[]> {
+  return fetchApi('/device-charging/prices');
+}
+
+export function updateDeviceChargingPrice({
+  device,
+  price,
+}: UpdateDeviceChargingPriceDto & { device: ChargeableDevice }): Promise<DeviceChargingPriceResponse> {
+  return fetchApi(`/device-charging/prices/${device}`, { method: 'PUT', body: JSON.stringify({ price }) });
+}
+
+export function payForDeviceCharging(data: PayForDeviceChargingDto): Promise<DeviceChargingPaymentResponse> {
+  return post('/device-charging/payments', data);
+}
+
+export function getOwnDeviceChargingPayments(): Promise<DeviceChargingPaymentResponse[]> {
+  return fetchApi('/device-charging/payments/me');
+}
+
+export function getShopDeviceChargingPayments(): Promise<DeviceChargingPaymentResponse[]> {
+  return fetchApi('/device-charging/payments');
+}
+
 export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface VerificationResponse {
@@ -412,6 +440,7 @@ export type WalletActivityKind =
   | 'PAYOUT'
   | 'PAYOUT_REVERSAL'
   | 'ADMIN_CREDIT'
+  | 'DEVICE_CHARGING'
   | 'OTHER';
 
 interface WalletActivityResponse {

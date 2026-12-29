@@ -26,6 +26,7 @@ determine the account's `type` and `normalBalance`:
 | `staff:{staffId}:advance:{CUR}` | `STAFF_ADVANCE` | DEBIT |
 | `staff:{staffId}:admin_claim:{CUR}` | `STAFF_ADMIN_CLAIM` | CREDIT |
 | `platform:accessory_revenue:{CUR}` | `ACCESSORY_REVENUE` | CREDIT |
+| `platform:device_charging_revenue:{CUR}` | `DEVICE_CHARGING_REVENUE` | CREDIT |
 
 `SHOP_CASH` is money a shop has collected at the counter and owes the
 platform. It is debit-normal, like treasury, because it is an asset: a

@@ -99,7 +99,11 @@ import { VerificationSubmissionStatus } from '../charge/database/entities/verifi
 
 export type { AdminDisputePacketResponse };
 
-const REVENUE_ACCOUNT_TYPES = [LedgerAccountType.RENTAL_REVENUE, LedgerAccountType.ACCESSORY_REVENUE];
+const REVENUE_ACCOUNT_TYPES = [
+  LedgerAccountType.RENTAL_REVENUE,
+  LedgerAccountType.ACCESSORY_REVENUE,
+  LedgerAccountType.DEVICE_CHARGING_REVENUE,
+];
 const NET_REVENUE_SQL =
   'COALESCE(SUM(CASE WHEN entry.direction = :credit THEN CAST(entry.amount AS BIGINT) ELSE -CAST(entry.amount AS BIGINT) END), 0)';
 const SALES_COUNT_SQL = 'COUNT(*) FILTER (WHERE entry.direction = :credit)';
@@ -969,6 +973,7 @@ export class AdminService {
     const breakdown = [
       { type: 'Rentals', amount: amountFor(LedgerAccountType.RENTAL_REVENUE) },
       { type: 'Accessories', amount: amountFor(LedgerAccountType.ACCESSORY_REVENUE) },
+      { type: 'Device charging', amount: amountFor(LedgerAccountType.DEVICE_CHARGING_REVENUE) },
     ];
     const total = breakdown.reduce((sum, entry) => sum + entry.amount, 0);
 
