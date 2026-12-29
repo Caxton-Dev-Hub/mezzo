@@ -5,6 +5,7 @@ import { PayoutStatus } from './entities/payout-status.enum';
 import { Payout } from '../database/entities/payout.entity';
 import { PayoutAccount } from '../database/entities/payout-account.entity';
 import { InsufficientWalletBalanceError } from './errors/insufficient-wallet-balance.error';
+import { PayoutAlreadyRetriedError } from './errors/payout-already-retried.error';
 import { PayoutNotFailedError } from './errors/payout-not-failed.error';
 import { PayoutAccountNotConfiguredError } from './errors/payout-account-not-configured.error';
 import { PayoutAccountVerificationMismatchError } from './errors/payout-account-verification-mismatch.error';
@@ -703,6 +704,7 @@ describe('PayoutService.retryPayout', () => {
     harness.payoutsFindOne
       .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.FAILED }))
       .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.PENDING }));
 
     const result = await harness.service.retryPayout(PAYOUT_ID);
@@ -716,6 +718,21 @@ describe('PayoutService.retryPayout', () => {
       }),
     );
     expect(result.status).toBe(PayoutStatus.PENDING);
+  });
+
+  it('refuses to retry the same payout twice', async () => {
+    const harness = buildHarness();
+    harness.payoutsFindOne
+      .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.FAILED }))
+      .mockResolvedValueOnce(buildPayout({ id: 'retry-1', status: PayoutStatus.CONFIRMED }));
+
+    await expect(harness.service.retryPayout(PAYOUT_ID)).rejects.toThrow(PayoutAlreadyRetriedError);
+
+    expect(harness.payoutsFindOne).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({ idempotencyKey: `payout-retry:${PAYOUT_ID}` }) as object,
+    });
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
   });
 
   it('refuses to retry a payout that has not failed', async () => {

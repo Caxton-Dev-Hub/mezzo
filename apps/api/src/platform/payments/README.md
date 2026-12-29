@@ -311,6 +311,11 @@ a Paystack transfer.
   the requesting seller, so a key can never return another seller's
   payout, and two requests racing on one key resolve to the payout that
   committed first instead of failing on the unique index.
+- **A failed payout can be retried once.** The retry's idempotency key is
+  `payout-retry:<payoutId>`, so the unique index allows one per payout, even
+  for two admins clicking at the same moment. It used to be random, and each
+  click paid the seller again out of their own wallet. If the retry fails it
+  is a failed payout of its own, and that is the one to retry next.
 - **Same webhook endpoint as funding.** Both gateways post `charge.*` and
   `transfer.*` events to one configured URL in real life, so a provider's
   webhook endpoint stays the single entry point for both;

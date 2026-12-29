@@ -20,6 +20,7 @@ import { PayoutAccountResponse, toPayoutAccountResponse } from './dto/payout-acc
 import { VerifyPayoutAccountResponse } from '@mezzo/shared-types';
 import { PaymentWebhookEventInput } from './webhook-event';
 import { InsufficientWalletBalanceError } from './errors/insufficient-wallet-balance.error';
+import { PayoutAlreadyRetriedError } from './errors/payout-already-retried.error';
 import { PayoutNotFailedError } from './errors/payout-not-failed.error';
 import { PayoutAccountNotConfiguredError } from './errors/payout-account-not-configured.error';
 import { PayoutAccountVerificationMismatchError } from './errors/payout-account-verification-mismatch.error';
@@ -249,9 +250,14 @@ export class PayoutService {
       throw new PayoutNotFailedError();
     }
 
+    const idempotencyKey = `payout-retry:${payout.id}`;
+    if (await this.findByIdempotencyKey(payout.sellerId, idempotencyKey)) {
+      throw new PayoutAlreadyRetriedError();
+    }
+
     const retried = await this.requestPayout(payout.sellerId, {
       amount: { amount: payout.amount, currency: payout.currency },
-      idempotencyKey: randomUUID(),
+      idempotencyKey,
     });
 
     const newPayout = await this.payouts.findOne({ where: { id: retried.id } });

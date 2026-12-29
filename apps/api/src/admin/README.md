@@ -76,6 +76,10 @@ updates a `LedgerEntry` or a cached balance directly outside that method;
 "editing the ledger" as an admin action does not exist. Every adjustment is
 audited with the reason the caller supplied.
 
+An adjustment cannot credit the wallet of the admin posting it, the same rule as
+account credits. Without it an adjustment is a way around that rule. A second
+admin can post a genuine correction.
+
 ## Manual money movements are safe to submit twice
 
 `POST /admin/ledger/adjustments` and `POST /admin/users/:id/credit` both require

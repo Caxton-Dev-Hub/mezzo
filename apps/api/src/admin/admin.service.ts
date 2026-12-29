@@ -198,6 +198,10 @@ export class AdminService {
   }
 
   async postAdjustment(actorId: string, dto: PostAdjustmentDto): Promise<LedgerPostingResponse> {
+    if (dto.creditAccountRef.startsWith(`user:${actorId}:wallet:`)) {
+      throw new SelfCreditNotAllowedError();
+    }
+
     const money = Money.of(dto.amount, dto.currency);
     const lines: PostingLine[] = [
       { accountRef: dto.debitAccountRef, direction: EntryDirection.DEBIT, money },
