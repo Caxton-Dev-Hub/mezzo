@@ -242,10 +242,10 @@ export class CustomersService {
       throw new InvalidCustomerPhotoKeyError();
     }
 
-    const buffer = await this.storage.getObject(photo.key);
+    const buffer = await this.storage.readUpload(photo.key, MAX_CUSTOMER_PHOTO_BYTES);
     const detectedMime = await detectMime(buffer);
 
-    if (detectedMime !== photo.declaredMime || buffer.length > MAX_CUSTOMER_PHOTO_BYTES) {
+    if (detectedMime !== photo.declaredMime) {
       await this.storage.deleteObject(photo.key).catch(() => undefined);
       throw new CustomerPhotoRejectedError();
     }

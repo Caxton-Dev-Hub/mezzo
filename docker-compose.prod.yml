@@ -60,6 +60,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-mezzo}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-mezzo}
       REDIS_URL: redis://redis:6379
       WEB_APP_URL: ${WEB_APP_URL:?}

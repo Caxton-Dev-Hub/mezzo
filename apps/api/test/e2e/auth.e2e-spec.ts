@@ -1,10 +1,13 @@
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { configureApp } from '../../src/configure-app';
+import { GoogleTokenVerifier } from '../../src/platform/identity/auth/google-token-verifier.service';
 import { generateReferralCode } from '../../src/platform/identity/users/referral-code';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
@@ -78,7 +81,9 @@ describe('Auth (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
+    const expressApp = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(expressApp);
+    app = expressApp;
     await app.init();
     server = app.getHttpServer() as Server;
     usersRepository = app.get<Repository<User>>(getRepositoryToken(User));
@@ -474,6 +479,33 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('login limit behind a proxy', () => {
+    function failedLogin(forwardedFor: string) {
+      return request(server)
+        .post('/auth/login')
+        .set('X-Forwarded-For', forwardedFor)
+        .send({ email: 'nobody@example.com', password });
+    }
+
+    it('limits the caller the proxy reports, not everyone behind it', async () => {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        statuses.push((await failedLogin('198.51.100.1')).status);
+      }
+
+      expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+      expect((await failedLogin('203.0.113.9')).status).toBe(401);
+    });
+
+    it('ignores an address the caller made up', async () => {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await failedLogin(`10.0.0.${attempt}, 198.51.100.2`);
+      }
+
+      expect((await failedLogin('10.0.0.99, 198.51.100.2')).status).toBe(429);
+    });
+  });
+
   describe('google sign-in', () => {
     it('rejects a request with no id token', async () => {
       const response = await request(server).post('/auth/google').send({});
@@ -504,6 +536,22 @@ describe('Auth (e2e)', () => {
       expect(
         await usersRepository.findOne({ where: { email: 'attacker@example.com' } }),
       ).toBeNull();
+    });
+
+    it('locks out whoever registered an address before its real owner signed in with Google', async () => {
+      const email = uniqueEmail();
+      await registerWithoutVerifying(email);
+      const verify = jest
+        .spyOn(app.get(GoogleTokenVerifier), 'verify')
+        .mockResolvedValue({ sub: `google-${email}`, email, emailVerified: true });
+
+      const owner = await request(server).post('/auth/google').send({ idToken: 'google-token' });
+      const stranger = await request(server).post('/auth/login').send({ email, password });
+      verify.mockRestore();
+
+      expect(owner.status).toBe(200);
+      expect(stranger.status).toBe(401);
+      expect((stranger.body as ErrorBody).code).toBe('INVALID_CREDENTIALS');
     });
 
     it('refuses password login for an account that only has Google linked', async () => {

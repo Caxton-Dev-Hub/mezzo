@@ -18,7 +18,7 @@ A first-time customer does not belong to a shop yet and may return to a differen
 
 ### Why photos go through a presigned URL
 
-The browser uploads straight to storage under `customers/<userId>/`. Saving rejects keys outside that prefix, so a photo cannot be attached to the wrong customer, and checks the real file type and size. Replacing a photo deletes the old one.
+The browser uploads straight to storage under `customers/<userId>/`. Saving rejects keys outside that prefix, so a photo cannot be attached to the wrong customer, and checks the real file type. The upload URL cannot cap the size, so storage refuses and deletes anything over the limit before the API reads it into memory. Replacing a photo deletes the old one.
 
 ### Why the audit log names fields, not values
 

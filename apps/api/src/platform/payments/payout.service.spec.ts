@@ -16,6 +16,9 @@ import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { KycService } from '../identity/kyc/kyc.service';
 import { KycTier } from '../identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../identity/users/entities/user-role.enum';
+import { UsersService } from '../identity/users/users.service';
+import { StaffPayoutNotAllowedError } from './errors/staff-payout-not-allowed.error';
 import { Money } from '../common/money/money';
 import { Currency } from '../common/money/currency';
 import { callArg } from '../../../test/support/mock-calls';
@@ -102,6 +105,7 @@ function buildHarness(
     payouts?: Payout[];
     payoutAccount?: PayoutAccount | null;
     resolvedAccountName?: string;
+    role?: UserRole;
   } = {},
 ): Harness {
   const payoutsFindOne = jest.fn().mockResolvedValue(options.existing ?? null);
@@ -189,6 +193,7 @@ function buildHarness(
     dataSource,
     ledgerService,
     kycService,
+    { getById: jest.fn().mockResolvedValue({ role: options.role ?? UserRole.USER }) } as unknown as UsersService,
     paymentProvider,
   );
 
@@ -225,6 +230,14 @@ describe('PayoutService.requestPayout', () => {
     harness.requireTier.mockRejectedValue(new Error('tier too low'));
 
     await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toThrow('tier too low');
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses to pay out a staff wallet, which holds float rather than earnings', async () => {
+    const harness = buildHarness({ role: UserRole.STAFF });
+
+    await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toBeInstanceOf(StaffPayoutNotAllowedError);
     expect(harness.initiateTransfer).not.toHaveBeenCalled();
     expect(harness.postTransaction).not.toHaveBeenCalled();
   });

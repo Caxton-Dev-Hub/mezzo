@@ -399,6 +399,8 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: twentyFiveHoursAgo,
+        baseChargeAmount: BASE_RATE_KOBO.toString(),
+        baseChargeCurrency: 'NGN',
         totalChargedAmount: BASE_RATE_KOBO.toString(),
       } as Rental;
 
@@ -457,6 +459,8 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: twentyFourHoursAgo,
+        baseChargeAmount: BASE_RATE_KOBO.toString(),
+        baseChargeCurrency: 'NGN',
         totalChargedAmount: BASE_RATE_KOBO.toString(),
       } as Rental;
 
@@ -488,6 +492,14 @@ describe('RentalsService', () => {
         expect.objectContaining({
           status: PowerbankStatus.UNRETURNED,
         }),
+      );
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ accountRef: 'holding:rental:rental-id:NGN', direction: 'DEBIT' }),
+          expect.objectContaining({ accountRef: 'platform:rental_revenue:NGN', direction: 'CREDIT' }),
+        ],
+        expect.objectContaining({ idempotencyKey: 'rental-base-recognize:rental-id' }),
+        mockEntityManager,
       );
     });
 
@@ -818,6 +830,27 @@ describe('RentalsService', () => {
         ],
         expect.objectContaining({ idempotencyKey: 'rental-base-recognize:rental-id' }),
         mockEntityManager,
+      );
+    });
+
+    it.each([
+      [PowerbankStatus.UNRETURNED, true],
+      [PowerbankStatus.LOST, true],
+      [PowerbankStatus.AVAILABLE, false],
+      [PowerbankStatus.RENTED, false],
+    ])('checks in an unreturned rental whose unit is %s, putting it on charge: %s', async (status, charged) => {
+      mockEntityManager.findOne
+        .mockResolvedValueOnce({ ...activeRental(), status: RentalStatus.UNRETURNED })
+        .mockResolvedValueOnce({ id: 'pb-id', status });
+      mockEntityManager.save.mockResolvedValue({});
+
+      const result = await service.checkin('rental-id', { id: 'admin-id', role: UserRole.ADMIN });
+
+      expect(result.status).toBe(RentalStatus.RETURNED);
+      expect(result.returnedAt).toBeInstanceOf(Date);
+      const powerbankSaves = mockEntityManager.save.mock.calls.filter(([entity]) => entity === Powerbank);
+      expect(powerbankSaves.map(([, saved]) => (saved as Powerbank).status)).toEqual(
+        charged ? [PowerbankStatus.CHARGING] : [],
       );
     });
 

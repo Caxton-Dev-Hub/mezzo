@@ -289,6 +289,10 @@ a Paystack transfer.
   sees it as pending. It is not looked up straight away, because a request
   that timed out can still reach the gateway a moment later and an early
   "not found" would be wrong.
+- **Staff wallets cannot be paid out.** Money in a staff wallet is float an
+  admin advanced for cash top-ups, and the staff member still owes it. The
+  role is read from the database rather than the token, and the check sits in
+  `requestPayout()` so an admin's retry goes through it too.
 - **Stale pending payouts are settled by asking the provider.** Every 15
   minutes the `payout-settlement` queue runs `settleStalePendingPayouts()`,
   which looks up each payout still `PENDING` after 30 minutes by its

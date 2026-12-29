@@ -185,7 +185,7 @@ function buildHarness(verificationEnabled = true): {
   const storage = {
     getPresignedUploadUrl: jest.fn().mockResolvedValue('https://storage.test/upload'),
     getPresignedDownloadUrl: jest.fn().mockResolvedValue('https://storage.test/download'),
-    getObject: jest.fn().mockResolvedValue(Buffer.from('file-bytes')),
+    readUpload: jest.fn().mockResolvedValue(Buffer.from('file-bytes')),
     deleteObject: jest.fn().mockResolvedValue(undefined),
   };
 

@@ -10,6 +10,8 @@ import { providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { KycService } from '../identity/kyc/kyc.service';
 import { KycTier } from '../identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../identity/users/entities/user-role.enum';
+import { UsersService } from '../identity/users/users.service';
 import { Money } from '../common/money/money';
 import { Bank, PAYMENT_PROVIDER, PaymentProvider } from './providers/payment-provider.interface';
 import { PayoutAccountInput, RequestPayoutDto } from './dto/payout.schemas';
@@ -24,6 +26,7 @@ import { PayoutAccountVerificationMismatchError } from './errors/payout-account-
 import { UnknownBankError } from './errors/unknown-bank.error';
 import { isUniqueViolation } from '../ledger/is-unique-violation';
 import { TransferRejectedError } from './errors/transfer-rejected.error';
+import { StaffPayoutNotAllowedError } from './errors/staff-payout-not-allowed.error';
 
 function normalizeAccountName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -44,6 +47,7 @@ export class PayoutService {
     private readonly dataSource: DataSource,
     private readonly ledgerService: LedgerService,
     private readonly kycService: KycService,
+    private readonly usersService: UsersService,
     @Inject(PAYMENT_PROVIDER)
     private readonly paymentProvider: PaymentProvider,
   ) {}
@@ -89,6 +93,10 @@ export class PayoutService {
   }
 
   async requestPayout(sellerId: string, dto: RequestPayoutDto): Promise<PayoutResponse> {
+    const seller = await this.usersService.getById(sellerId);
+    if (seller.role === UserRole.STAFF) {
+      throw new StaffPayoutNotAllowedError();
+    }
     await this.kycService.requireTier(sellerId, KycTier.TIER_1);
 
     const existing = await this.findByIdempotencyKey(sellerId, dto.idempotencyKey);

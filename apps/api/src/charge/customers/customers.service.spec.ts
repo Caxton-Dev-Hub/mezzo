@@ -63,7 +63,7 @@ function buildHarness(options: { record?: CustomerRecord; waived?: boolean; shop
     delete: jest.fn(),
   };
   const recordsDelete = jest.fn();
-  const getObject = jest.fn().mockResolvedValue(PNG);
+  const readUpload = jest.fn().mockResolvedValue(PNG);
   const deleteObject = jest.fn().mockResolvedValue(undefined);
   const auditRecord = jest.fn();
   const service = new CustomersService(
@@ -88,7 +88,7 @@ function buildHarness(options: { record?: CustomerRecord; waived?: boolean; shop
     } as unknown as ShopsService,
     { record: auditRecord } as unknown as AuditService,
     {
-      getObject,
+      readUpload,
       deleteObject,
       getPresignedUploadUrl: jest.fn().mockResolvedValue('https://storage/upload'),
       getPresignedDownloadUrl: jest.fn((key: string) => Promise.resolve(`https://storage/${key}`)),
@@ -98,7 +98,7 @@ function buildHarness(options: { record?: CustomerRecord; waived?: boolean; shop
     } as unknown as DataSource,
   );
 
-  return { service, manager, recordsDelete, getObject, deleteObject, auditRecord };
+  return { service, manager, recordsDelete, readUpload, deleteObject, auditRecord };
 }
 
 describe('CustomersService', () => {
@@ -212,7 +212,7 @@ describe('CustomersService', () => {
     });
 
     it('rejects a photo uploaded for someone else', async () => {
-      const { service, getObject } = buildHarness();
+      const { service, readUpload } = buildHarness();
 
       await expect(
         service.saveRecord(staff, CUSTOMER_ID, {
@@ -220,12 +220,12 @@ describe('CustomersService', () => {
           photo: { key: 'customers/someone-else/photo', declaredMime: 'image/png' },
         }),
       ).rejects.toThrow(InvalidCustomerPhotoKeyError);
-      expect(getObject).not.toHaveBeenCalled();
+      expect(readUpload).not.toHaveBeenCalled();
     });
 
     it('rejects and removes a file that is not the declared image', async () => {
-      const { service, getObject, deleteObject } = buildHarness();
-      getObject.mockResolvedValue(Buffer.from('not an image'));
+      const { service, readUpload, deleteObject } = buildHarness();
+      readUpload.mockResolvedValue(Buffer.from('not an image'));
 
       await expect(service.saveRecord(staff, CUSTOMER_ID, dto)).rejects.toThrow(CustomerPhotoRejectedError);
       expect(deleteObject).toHaveBeenCalledWith(NEW_KEY);

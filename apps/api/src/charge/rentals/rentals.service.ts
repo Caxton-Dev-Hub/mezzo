@@ -40,6 +40,11 @@ import { ShopsService } from '../shops/shops.service';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 
 const OPEN_STATUSES: readonly RentalStatus[] = [RentalStatus.ACTIVE, RentalStatus.OVERDUE];
+const RETURNABLE_STATUSES: readonly RentalStatus[] = [...OPEN_STATUSES, RentalStatus.UNRETURNED];
+const MISSING_POWERBANK_STATUSES: readonly PowerbankStatus[] = [
+  PowerbankStatus.UNRETURNED,
+  PowerbankStatus.LOST,
+];
 
 @Injectable()
 export class RentalsService {
@@ -206,7 +211,7 @@ export class RentalsService {
 
       await this.assertShopAccess(actor, rental.shopId);
 
-      if (!OPEN_STATUSES.includes(rental.status)) {
+      if (!RETURNABLE_STATUSES.includes(rental.status)) {
         throw new RentalNotActiveError(rentalId);
       }
 
@@ -223,10 +228,16 @@ export class RentalsService {
 
       rental.status = RentalStatus.RETURNED;
       rental.returnedAt = new Date();
-      powerbank.status = PowerbankStatus.CHARGING;
-
       await manager.save(Rental, rental);
-      await manager.save(Powerbank, powerbank);
+
+      if (
+        OPEN_STATUSES.includes(previousStatus) ||
+        MISSING_POWERBANK_STATUSES.includes(powerbank.status)
+      ) {
+        powerbank.status = PowerbankStatus.CHARGING;
+        await manager.save(Powerbank, powerbank);
+      }
+
       await this.recognizeBaseCharge(rental, manager);
 
       await this.auditService.record(
@@ -631,6 +642,7 @@ export class RentalsService {
               powerbank.status = PowerbankStatus.UNRETURNED;
               await manager.save(Powerbank, powerbank);
             }
+            await this.recognizeBaseCharge(lockedRental, manager);
           }
           return;
         }
@@ -702,6 +714,7 @@ export class RentalsService {
             powerbank.status = PowerbankStatus.UNRETURNED;
             await manager.save(Powerbank, powerbank);
           }
+          await this.recognizeBaseCharge(lockedRental, manager);
         } else if (lockedRental.status === RentalStatus.ACTIVE) {
           lockedRental.status = RentalStatus.OVERDUE;
           const powerbank = await manager.findOne(Powerbank, {

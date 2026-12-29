@@ -31,6 +31,15 @@ describe('validateEnv defaults', () => {
     expect(env.JWT_ACCESS_TTL_SECONDS).toBe(300);
   });
 
+  it.each([
+    [undefined, 1],
+    ['', 1],
+    ['0', 0],
+    ['2', 2],
+  ])('reads TRUSTED_PROXY_HOPS=%p as %p hops', (value, hops) => {
+    expect(validateEnv(baseEnv({ TRUSTED_PROXY_HOPS: value })).TRUSTED_PROXY_HOPS).toBe(hops);
+  });
+
   it('drops the trailing slash from the Termii base url as the dashboard shows it', () => {
     const env = validateEnv(baseEnv({ TERMII_BASE_URL: 'https://v4.api.termii.com/' }));
 

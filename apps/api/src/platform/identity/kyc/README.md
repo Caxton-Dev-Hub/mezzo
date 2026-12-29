@@ -59,7 +59,9 @@ so no migration was needed.
    to get the byte-detected MIME type. A mismatch against the client's
    declared MIME deletes the object and throws
    `KycDocumentMimeMismatchError` rather than trusting the upload's
-   `Content-Type` header. The document is stored with `verificationId: null`
+   `Content-Type` header. The presigned URL cannot cap the file size, so
+   storage refuses and deletes anything over 25 MB before reading it: any
+   signed-in user can reach this route, and the whole file is held in memory. The document is stored with `verificationId: null`
    — a free document isn't tied to any submission yet.
 3. `POST /kyc/manual-submissions { tier, documentIds }` — creates a
    `PENDING` verification with `provider: 'manual'` and, in one

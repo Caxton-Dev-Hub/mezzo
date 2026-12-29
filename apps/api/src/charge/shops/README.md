@@ -8,7 +8,7 @@ The Shops module manages physical powerbank rental locations, staff assignments,
 
 Verification submissions are tied to staff users who work at physical shop locations. Staff members need to verify customer identity before allowing powerbank checkouts. By making verification photo-accessible to all staff members (regardless of shop assignment), we enable any staff to validate identity at the point of checkout. This design acknowledges that customers may visit different shop locations, and verification should not be tied to a single shop.
 
-The verification status (PENDING, APPROVED, REJECTED) is reviewed by admins but accessible to all staff members once approved. This allows staff to confirm that a customer's identity has been verified before completing a rental transaction.
+Only admins can list and read submissions, because each one carries a customer's name and phone number and the list covers every customer. Staff identify someone at the counter through the customer record instead (see the customers module), one person at a time.
 
 ### Why StaffScopeGuard attaches allowedShopIds
 

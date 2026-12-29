@@ -66,7 +66,7 @@ interface Harness {
   flagsFind: jest.Mock;
   presignUpload: jest.Mock;
   presignDownload: jest.Mock;
-  getObject: jest.Mock;
+  readUpload: jest.Mock;
   deleteObject: jest.Mock;
   analyze: jest.Mock;
   managerSave: jest.Mock;
@@ -105,12 +105,12 @@ function buildHarness(
 
   const presignUpload = jest.fn().mockResolvedValue('https://upload.example/put');
   const presignDownload = jest.fn().mockResolvedValue('https://cdn.example/get');
-  const getObject = jest.fn().mockResolvedValue(Buffer.from('binary'));
+  const readUpload = jest.fn().mockResolvedValue(Buffer.from('binary'));
   const deleteObject = jest.fn().mockResolvedValue(undefined);
   const storage = {
     getPresignedUploadUrl: presignUpload,
     getPresignedDownloadUrl: presignDownload,
-    getObject,
+    readUpload,
     deleteObject,
   } as unknown as StorageProvider;
 
@@ -143,7 +143,7 @@ function buildHarness(
     flagsFind,
     presignUpload,
     presignDownload,
-    getObject,
+    readUpload,
     deleteObject,
     analyze,
     managerSave,
@@ -223,7 +223,7 @@ describe('EvidenceService.confirm', () => {
     await expect(
       harness.service.confirm(ACTOR_ID, { ...confirmDto, key: 'evidence/other-escrow/abc' }),
     ).rejects.toBeInstanceOf(InvalidStorageKeyError);
-    expect(harness.getObject).not.toHaveBeenCalled();
+    expect(harness.readUpload).not.toHaveBeenCalled();
   });
 
   it('rejects and deletes an upload whose real type differs from the declared one', async () => {

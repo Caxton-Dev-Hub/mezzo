@@ -22,6 +22,7 @@ import { KycVerificationNotPendingError } from './errors/kyc-verification-not-pe
 import { InvalidKycDocumentKeyError } from './errors/invalid-kyc-document-key.error';
 import { SettingsService } from '../../settings/settings.service';
 import { STORAGE_PROVIDER, StorageProvider } from '../../storage/storage-provider.interface';
+import { MAX_DOCUMENT_BYTES } from '../../storage/upload-limits';
 import { MediaAnalysisService } from '../../../escrow/evidence/media-analysis.service';
 import { PresignKycDocumentResponse } from '@mezzo/shared-types';
 
@@ -147,7 +148,7 @@ export class KycService {
       throw new InvalidKycDocumentKeyError();
     }
 
-    const buffer = await this.storage.getObject(key);
+    const buffer = await this.storage.readUpload(key, MAX_DOCUMENT_BYTES);
     const analysis = await this.mediaAnalysis.analyze(buffer);
 
     if (!analysis.detectedMime || analysis.detectedMime !== declaredMime) {

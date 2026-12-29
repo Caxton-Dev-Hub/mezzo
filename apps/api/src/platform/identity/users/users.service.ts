@@ -80,8 +80,11 @@ export class UsersService {
     const existing = await this.usersRepository.findOne({ where: { email: normalizedEmail } });
 
     if (existing) {
+      if (!existing.emailVerifiedAt) {
+        existing.passwordHash = null;
+        existing.emailVerifiedAt = new Date();
+      }
       existing.googleSub = googleSub;
-      existing.emailVerifiedAt ??= new Date();
       return this.usersRepository.save(existing);
     }
 
