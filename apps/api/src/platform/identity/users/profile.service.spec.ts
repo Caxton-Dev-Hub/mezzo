@@ -54,7 +54,7 @@ interface Harness {
   getCount: jest.Mock;
   presignUpload: jest.Mock;
   presignDownload: jest.Mock;
-  getObject: jest.Mock;
+  readUpload: jest.Mock;
   deleteObject: jest.Mock;
   whereSpy: jest.Mock;
 }
@@ -88,12 +88,12 @@ function buildHarness(
 
   const presignUpload = jest.fn().mockResolvedValue('https://upload.example/put');
   const presignDownload = jest.fn().mockResolvedValue('https://cdn.example/avatar.png');
-  const getObject = jest.fn().mockResolvedValue(options.buffer ?? Buffer.from('png-bytes'));
+  const readUpload = jest.fn().mockResolvedValue(options.buffer ?? Buffer.from('png-bytes'));
   const deleteObject = jest.fn().mockResolvedValue(undefined);
   const storage = {
     getPresignedUploadUrl: presignUpload,
     getPresignedDownloadUrl: presignDownload,
-    getObject,
+    readUpload,
     deleteObject,
   } as unknown as StorageProvider;
 
@@ -104,7 +104,7 @@ function buildHarness(
     getCount,
     presignUpload,
     presignDownload,
-    getObject,
+    readUpload,
     deleteObject,
     whereSpy,
   };
@@ -217,7 +217,7 @@ describe('ProfileService.confirmAvatar', () => {
     await expect(
       harness.service.confirmAvatar(USER_ID, { ...dto, key: 'avatars/someone-else/new.png' }),
     ).rejects.toBeInstanceOf(InvalidAvatarKeyError);
-    expect(harness.getObject).not.toHaveBeenCalled();
+    expect(harness.readUpload).not.toHaveBeenCalled();
   });
 
   it('rejects and deletes an upload whose real type differs from the declared one', async () => {
@@ -239,13 +239,12 @@ describe('ProfileService.confirmAvatar', () => {
     );
   });
 
-  it('rejects an avatar larger than the five megabyte cap', async () => {
-    const harness = buildHarness({ buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  it('reads the avatar with a five megabyte cap', async () => {
+    const harness = buildHarness();
 
-    await expect(harness.service.confirmAvatar(USER_ID, dto)).rejects.toBeInstanceOf(
-      AvatarMimeMismatchError,
-    );
-    expect(harness.deleteObject).toHaveBeenCalledWith(dto.key);
+    await harness.service.confirmAvatar(USER_ID, dto);
+
+    expect(harness.readUpload).toHaveBeenCalledWith(dto.key, 5 * 1024 * 1024);
   });
 
   it('stores the new avatar key on the user', async () => {

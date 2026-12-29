@@ -11,6 +11,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable } from 'node:stream';
 import { StorageProvider } from './storage-provider.interface';
+import { UploadTooLargeError } from './upload-too-large.error';
 import { EvidenceObjectNotFoundError } from '../../escrow/evidence/errors/evidence-object-not-found.error';
 
 @Injectable()
@@ -66,12 +67,17 @@ export class S3StorageProvider implements StorageProvider, OnModuleInit {
     return getSignedUrl(this.presignClient, command, { expiresIn: this.presignExpirySeconds });
   }
 
-  async getObject(key: string): Promise<Buffer> {
+  async readUpload(key: string, maxBytes: number): Promise<Buffer> {
     try {
       const response = await this.client.send(
         new GetObjectCommand({ Bucket: this.bucket, Key: key }),
       );
       const stream = response.Body as Readable;
+      if (response.ContentLength === undefined || response.ContentLength > maxBytes) {
+        stream.destroy();
+        await this.deleteObject(key).catch(() => undefined);
+        throw new UploadTooLargeError(maxBytes);
+      }
       const chunks: Buffer[] = [];
       for await (const chunk of stream) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
