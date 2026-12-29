@@ -45,6 +45,12 @@ export class Rental {
   @Column({ name: 'base_charge_currency', type: 'varchar', length: 3 })
   baseChargeCurrency!: string;
 
+  @Column({ name: 'hourly_overage_amount', type: 'bigint' })
+  hourlyOverageAmount!: string;
+
+  @Column({ name: 'max_overage_amount', type: 'bigint' })
+  maxOverageAmount!: string;
+
   @Column({ name: 'total_charged_amount', type: 'bigint' })
   totalChargedAmount!: string;
 

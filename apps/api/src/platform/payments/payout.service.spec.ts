@@ -5,6 +5,7 @@ import { PayoutStatus } from './entities/payout-status.enum';
 import { Payout } from '../database/entities/payout.entity';
 import { PayoutAccount } from '../database/entities/payout-account.entity';
 import { InsufficientWalletBalanceError } from './errors/insufficient-wallet-balance.error';
+import { PayoutAlreadyRetriedError } from './errors/payout-already-retried.error';
 import { PayoutNotFailedError } from './errors/payout-not-failed.error';
 import { PayoutAccountNotConfiguredError } from './errors/payout-account-not-configured.error';
 import { PayoutAccountVerificationMismatchError } from './errors/payout-account-verification-mismatch.error';
@@ -16,6 +17,9 @@ import { EntryDirection } from '../ledger/entities/entry-direction.enum';
 import { providerClearingRef, userWalletRef } from '../ledger/account-refs';
 import { KycService } from '../identity/kyc/kyc.service';
 import { KycTier } from '../identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../identity/users/entities/user-role.enum';
+import { UsersService } from '../identity/users/users.service';
+import { StaffPayoutNotAllowedError } from './errors/staff-payout-not-allowed.error';
 import { Money } from '../common/money/money';
 import { Currency } from '../common/money/currency';
 import { callArg } from '../../../test/support/mock-calls';
@@ -102,6 +106,7 @@ function buildHarness(
     payouts?: Payout[];
     payoutAccount?: PayoutAccount | null;
     resolvedAccountName?: string;
+    role?: UserRole;
   } = {},
 ): Harness {
   const payoutsFindOne = jest.fn().mockResolvedValue(options.existing ?? null);
@@ -189,6 +194,7 @@ function buildHarness(
     dataSource,
     ledgerService,
     kycService,
+    { getById: jest.fn().mockResolvedValue({ role: options.role ?? UserRole.USER }) } as unknown as UsersService,
     paymentProvider,
   );
 
@@ -225,6 +231,14 @@ describe('PayoutService.requestPayout', () => {
     harness.requireTier.mockRejectedValue(new Error('tier too low'));
 
     await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toThrow('tier too low');
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses to pay out a staff wallet, which holds float rather than earnings', async () => {
+    const harness = buildHarness({ role: UserRole.STAFF });
+
+    await expect(harness.service.requestPayout(SELLER_ID, dto)).rejects.toBeInstanceOf(StaffPayoutNotAllowedError);
     expect(harness.initiateTransfer).not.toHaveBeenCalled();
     expect(harness.postTransaction).not.toHaveBeenCalled();
   });
@@ -690,6 +704,7 @@ describe('PayoutService.retryPayout', () => {
     harness.payoutsFindOne
       .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.FAILED }))
       .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.PENDING }));
 
     const result = await harness.service.retryPayout(PAYOUT_ID);
@@ -703,6 +718,21 @@ describe('PayoutService.retryPayout', () => {
       }),
     );
     expect(result.status).toBe(PayoutStatus.PENDING);
+  });
+
+  it('refuses to retry the same payout twice', async () => {
+    const harness = buildHarness();
+    harness.payoutsFindOne
+      .mockResolvedValueOnce(buildPayout({ status: PayoutStatus.FAILED }))
+      .mockResolvedValueOnce(buildPayout({ id: 'retry-1', status: PayoutStatus.CONFIRMED }));
+
+    await expect(harness.service.retryPayout(PAYOUT_ID)).rejects.toThrow(PayoutAlreadyRetriedError);
+
+    expect(harness.payoutsFindOne).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({ idempotencyKey: `payout-retry:${PAYOUT_ID}` }) as object,
+    });
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+    expect(harness.initiateTransfer).not.toHaveBeenCalled();
   });
 
   it('refuses to retry a payout that has not failed', async () => {

@@ -1,15 +1,21 @@
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { PHONE_VERIFICATION_MAILER } from '../../src/platform/identity/auth/mailers/phone-verification-mailer.interface';
+import { configureApp } from '../../src/configure-app';
+import { GoogleTokenVerifier } from '../../src/platform/identity/auth/google-token-verifier.service';
 import { generateReferralCode } from '../../src/platform/identity/users/referral-code';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { OneAccountPerVerifiedPhone1797700000000 } from '../../src/platform/database/migrations/1797700000000-OneAccountPerVerifiedPhone';
 import { RedisService } from '../../src/platform/redis/redis.service';
 import { FakePasswordResetMailer } from '../../src/platform/identity/auth/mailers/fake-password-reset.mailer';
+import { FakeSmsMailer } from '../../src/platform/identity/auth/mailers/fake-sms-verification.mailer';
 import { FakeEmailVerificationMailer } from '../../src/platform/identity/auth/mailers/fake-email-verification.mailer';
 
 interface UserResponseBody {
@@ -44,6 +50,7 @@ describe('Auth (e2e)', () => {
   let redis: RedisService;
   let passwordResetMailer: FakePasswordResetMailer;
   let emailVerificationMailer: FakeEmailVerificationMailer;
+  let smsMailer: FakeSmsMailer;
   let emailCounter = 0;
 
   const password = 'super-secret-password';
@@ -78,13 +85,16 @@ describe('Auth (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
+    const expressApp = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(expressApp);
+    app = expressApp;
     await app.init();
     server = app.getHttpServer() as Server;
     usersRepository = app.get<Repository<User>>(getRepositoryToken(User));
     redis = app.get(RedisService);
     passwordResetMailer = app.get(FakePasswordResetMailer);
     emailVerificationMailer = app.get(FakeEmailVerificationMailer);
+    smsMailer = app.get(PHONE_VERIFICATION_MAILER);
   });
 
   afterAll(async () => {
@@ -191,6 +201,77 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('phone verification', () => {
+    async function signIn(): Promise<AuthTokensBody> {
+      const email = uniqueEmail();
+      await register(email);
+      return login(email);
+    }
+
+    async function requestCode(session: AuthTokensBody, phone: string): Promise<string> {
+      const response = await request(server)
+        .post('/auth/phone/resend')
+        .set('Authorization', `Bearer ${session.accessToken}`)
+        .send({ phone });
+      expect(response.status).toBe(204);
+      return smsMailer.sent[smsMailer.sent.length - 1].code;
+    }
+
+    function verify(session: AuthTokensBody, phone: string, code: string) {
+      return request(server)
+        .post('/auth/phone/verify')
+        .set('Authorization', `Bearer ${session.accessToken}`)
+        .send({ phone, code });
+    }
+
+    it('lets one account verify a number, even when others type it differently', async () => {
+      const [first, second, third] = [await signIn(), await signIn(), await signIn()];
+      const firstCode = await requestCode(first, '08031112222');
+      const secondCode = await requestCode(second, '+234 803 111 2222');
+      const thirdCode = await requestCode(third, '2348031112222');
+
+      const together = await Promise.all([
+        verify(first, '08031112222', firstCode),
+        verify(second, '+234 803 111 2222', secondCode),
+      ]);
+      const late = await verify(third, '2348031112222', thirdCode);
+
+      expect(together.map((response) => response.status).sort()).toEqual([204, 409]);
+      expect(late.status).toBe(409);
+      expect((late.body as ErrorBody).code).toBe('PHONE_ALREADY_IN_USE');
+      expect(await usersRepository.countBy({ verifiedPhone: '2348031112222' })).toBe(1);
+      expect(
+        await usersRepository.findOneByOrFail({ id: third.user.id }),
+      ).toMatchObject({ phoneVerifiedAt: null });
+    });
+
+    it('gives a number that accounts already share to whoever verified it first', async () => {
+      const [newer, older] = [await signIn(), await signIn()];
+      await usersRepository.update(
+        { id: newer.user.id },
+        { phone: '+2348032223333', phoneVerifiedAt: new Date('2026-06-02') },
+      );
+      await usersRepository.update(
+        { id: older.user.id },
+        { phone: '0803 222 3333', phoneVerifiedAt: new Date('2026-06-01') },
+      );
+      const migration = new OneAccountPerVerifiedPhone1797700000000();
+      const queryRunner = app.get(DataSource).createQueryRunner();
+
+      await migration.down(queryRunner);
+      await migration.up(queryRunner);
+      await queryRunner.release();
+
+      const find = (session: AuthTokensBody) =>
+        usersRepository.findOneByOrFail({ id: session.user.id });
+      expect((await find(older)).verifiedPhone).toBe('2348032223333');
+      expect(await find(newer)).toMatchObject({
+        verifiedPhone: null,
+        phoneVerifiedAt: new Date('2026-06-02'),
+      });
+    });
+  });
+
   describe('password reset', () => {
     const newPassword = 'a-brand-new-password';
 
@@ -278,6 +359,23 @@ describe('Auth (e2e)', () => {
         .post('/auth/reset-password')
         .send({ token: secondToken, password: newPassword });
       expect(current.status).toBe(204);
+    });
+
+    it('stops an existing session at once, not when its access token expires', async () => {
+      const email = uniqueEmail();
+      await register(email);
+      const session = await login(email);
+      const me = () =>
+        request(server).get('/users/me').set('Authorization', `Bearer ${session.accessToken}`);
+      expect((await me()).status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+
+      await requestReset(email);
+      await request(server)
+        .post('/auth/reset-password')
+        .send({ token: issuedToken(), password: newPassword });
+
+      expect((await me()).status).toBe(401);
     });
 
     it('logs out existing sessions by revoking refresh tokens on reset', async () => {
@@ -474,6 +572,33 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('login limit behind a proxy', () => {
+    function failedLogin(forwardedFor: string) {
+      return request(server)
+        .post('/auth/login')
+        .set('X-Forwarded-For', forwardedFor)
+        .send({ email: 'nobody@example.com', password });
+    }
+
+    it('limits the caller the proxy reports, not everyone behind it', async () => {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        statuses.push((await failedLogin('198.51.100.1')).status);
+      }
+
+      expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+      expect((await failedLogin('203.0.113.9')).status).toBe(401);
+    });
+
+    it('ignores an address the caller made up', async () => {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await failedLogin(`10.0.0.${attempt}, 198.51.100.2`);
+      }
+
+      expect((await failedLogin('10.0.0.99, 198.51.100.2')).status).toBe(429);
+    });
+  });
+
   describe('google sign-in', () => {
     it('rejects a request with no id token', async () => {
       const response = await request(server).post('/auth/google').send({});
@@ -504,6 +629,22 @@ describe('Auth (e2e)', () => {
       expect(
         await usersRepository.findOne({ where: { email: 'attacker@example.com' } }),
       ).toBeNull();
+    });
+
+    it('locks out whoever registered an address before its real owner signed in with Google', async () => {
+      const email = uniqueEmail();
+      await registerWithoutVerifying(email);
+      const verify = jest
+        .spyOn(app.get(GoogleTokenVerifier), 'verify')
+        .mockResolvedValue({ sub: `google-${email}`, email, emailVerified: true });
+
+      const owner = await request(server).post('/auth/google').send({ idToken: 'google-token' });
+      const stranger = await request(server).post('/auth/login').send({ email, password });
+      verify.mockRestore();
+
+      expect(owner.status).toBe(200);
+      expect(stranger.status).toBe(401);
+      expect((stranger.body as ErrorBody).code).toBe('INVALID_CREDENTIALS');
     });
 
     it('refuses password login for an account that only has Google linked', async () => {

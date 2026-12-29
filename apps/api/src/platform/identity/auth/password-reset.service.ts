@@ -7,6 +7,7 @@ import { PasswordResetToken } from '../../database/entities/password-reset-token
 import { RefreshToken } from '../../database/entities/refresh-token.entity';
 import { User } from '../../database/entities/user.entity';
 import { PasswordService } from './password.service';
+import { TokenService } from './token.service';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/auth.schemas';
 import { InvalidPasswordResetTokenError } from './errors/invalid-password-reset-token.error';
 import {
@@ -24,6 +25,7 @@ export class PasswordResetService {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly passwordService: PasswordService,
+    private readonly tokenService: TokenService,
     private readonly configService: ConfigService,
     @Inject(PASSWORD_RESET_MAILER)
     private readonly mailer: PasswordResetMailer,
@@ -78,6 +80,7 @@ export class PasswordResetService {
     await this.resetTokens.save(record);
 
     await this.refreshTokens.update({ userId: user.id }, { revokedAt: new Date() });
+    await this.tokenService.cutOffAccessTokens(user.id);
   }
 
   private buildResetUrl(token: string): string {

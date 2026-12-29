@@ -106,6 +106,7 @@ function buildUser(tier: KycTier): User {
     avatarKey: null,
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
+    verifiedPhone: null,
     isPremium: false,
     referralCode: 'ABCD2345',
     referredById: null,
@@ -185,7 +186,7 @@ function buildHarness(verificationEnabled = true): {
   const storage = {
     getPresignedUploadUrl: jest.fn().mockResolvedValue('https://storage.test/upload'),
     getPresignedDownloadUrl: jest.fn().mockResolvedValue('https://storage.test/download'),
-    getObject: jest.fn().mockResolvedValue(Buffer.from('file-bytes')),
+    readUpload: jest.fn().mockResolvedValue(Buffer.from('file-bytes')),
     deleteObject: jest.fn().mockResolvedValue(undefined),
   };
 

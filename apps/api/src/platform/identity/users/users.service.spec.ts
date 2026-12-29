@@ -25,6 +25,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     avatarKey: null,
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
+    verifiedPhone: null,
     isPremium: false,
     referralCode: 'ABCD2345',
     referredById: null,
@@ -105,7 +106,9 @@ describe('UsersService.linkOrCreateGoogleUser', () => {
 
   it('links Google to an existing password account with the same email', async () => {
     const { usersService, repository } = buildUsersService();
-    repository.rows.push(buildUser({ email: 'buyer@example.com', passwordHash: 'argon2-hash' }));
+    repository.rows.push(
+      buildUser({ email: 'buyer@example.com', passwordHash: 'argon2-hash', emailVerifiedAt: new Date() }),
+    );
 
     const user = await usersService.linkOrCreateGoogleUser('google-1', 'Buyer@Example.com');
 
@@ -113,6 +116,19 @@ describe('UsersService.linkOrCreateGoogleUser', () => {
     expect(user.googleSub).toBe('google-1');
     expect(user.passwordHash).toBe('argon2-hash');
     expect(repository.rows).toHaveLength(1);
+  });
+
+  it('drops the password of an account whose email was never verified', async () => {
+    const { usersService, repository } = buildUsersService();
+    repository.rows.push(
+      buildUser({ email: 'buyer@example.com', passwordHash: 'set-by-a-stranger', emailVerifiedAt: null }),
+    );
+
+    const user = await usersService.linkOrCreateGoogleUser('google-1', 'buyer@example.com');
+
+    expect(user.googleSub).toBe('google-1');
+    expect(user.passwordHash).toBeNull();
+    expect(user.emailVerifiedAt).toBeInstanceOf(Date);
   });
 
   it('returns the same account on repeat sign-in without duplicating it', async () => {

@@ -413,6 +413,25 @@ describe('Admin (e2e)', () => {
     expect(events[0].action).toBe('LEDGER_ADJUSTMENT_POSTED');
   });
 
+  it('refuses a ledger adjustment that credits the admin posting it', async () => {
+    const admin = await registerAndLogin(UserRole.ADMIN);
+
+    const response = await request(server)
+      .post('/admin/ledger/adjustments')
+      .set(auth(admin.accessToken))
+      .send({
+        debitAccountRef: treasuryRef('NGN'),
+        creditAccountRef: userWalletRef(admin.userId, 'NGN'),
+        amount: 500,
+        currency: 'NGN',
+        reason: 'correcting my own balance',
+        idempotencyKey: randomUUID(),
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ code: 'SELF_CREDIT_NOT_ALLOWED' });
+  });
+
   it('credits a wallet once when the same submission arrives twice at the same time', async () => {
     const admin = await registerAndLogin(UserRole.ADMIN);
     const customer = await registerAndLogin();

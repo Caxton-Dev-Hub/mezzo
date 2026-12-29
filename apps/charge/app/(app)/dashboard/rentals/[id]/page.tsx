@@ -20,7 +20,7 @@ import { cn, formatDateTime, formatDuration, shortRef } from '@/lib/utils';
 export default function RentalDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const now = useNow(15_000);
-  const { isStaff } = useAuth();
+  const { isStaff } = useAuth(); 
   const { shopName, shopLocation } = useShopDirectory();
   const { data: rental, isLoading, error } = useQuery({
     queryKey: queryKeys.rental(id),
@@ -131,11 +131,7 @@ export default function RentalDetailPage({ params }: { params: Promise<{ id: str
             </CardBody>
           </Card>
 
-          <ChargeBreakdown
-            baseAmount={rental.baseChargeAmount}
-            totalAmount={rental.totalChargedAmount}
-            currency={rental.totalChargedCurrency}
-          />
+          <ChargeBreakdown rental={rental} />
         </div>
 
         <aside className="space-y-6">

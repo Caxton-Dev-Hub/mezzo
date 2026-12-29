@@ -476,6 +476,19 @@ describe('AdminService.postAdjustment', () => {
     );
   });
 
+  it.each(['NGN', 'USD'])('refuses to credit the %s wallet of the admin posting it', async (currency) => {
+    const harness = buildHarness();
+
+    await expect(
+      harness.service.postAdjustment(ADMIN_ID, {
+        ...dto,
+        creditAccountRef: `user:${ADMIN_ID}:wallet:${currency}`,
+      }),
+    ).rejects.toThrow(SelfCreditNotAllowedError);
+
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
   it('scopes the idempotency key to the actor and the exact amounts', async () => {
     const harness = buildHarness();
 
@@ -1200,7 +1213,7 @@ describe('AdminService.updateNickname', () => {
     const userId = 'user-1';
     const newNickname = 'Big Joe';
 
-    const result = await harness.service.updateNickname(ADMIN_ID, userId, newNickname);
+    const result = await harness.service.updateNickname({ id: ADMIN_ID, role: UserRole.ADMIN }, userId, newNickname);
 
     expect(harness.getById).toHaveBeenCalledWith(userId);
     expect(harness.usersSave).toHaveBeenCalled();
@@ -1222,11 +1235,29 @@ describe('AdminService.updateNickname', () => {
     expect(result).toEqual({ nickname: newNickname });
   });
 
+  it.each([
+    [UserRole.USER, true],
+    [UserRole.STAFF, false],
+    [UserRole.ADMIN, false],
+  ])('lets staff edit the nickname of a %s account: %s', async (role, allowed) => {
+    const harness = buildHarness();
+    harness.getById.mockResolvedValue({ id: 'user-1', nickname: null, role });
+
+    const edit = harness.service.updateNickname({ id: 'staff-1', role: UserRole.STAFF }, 'user-1', 'Joe');
+
+    if (allowed) {
+      await expect(edit).resolves.toEqual({ nickname: 'Joe' });
+    } else {
+      await expect(edit).rejects.toMatchObject({ code: 'STAFF_NICKNAME_EDIT_NOT_ALLOWED' });
+      expect(harness.usersSave).not.toHaveBeenCalled();
+    }
+  });
+
   it('allows setting nickname to null', async () => {
     const harness = buildHarness();
     const userId = 'user-1';
 
-    const result = await harness.service.updateNickname(ADMIN_ID, userId, null);
+    const result = await harness.service.updateNickname({ id: ADMIN_ID, role: UserRole.ADMIN }, userId, null);
 
     expect(harness.usersSave).toHaveBeenCalled();
     const saveCall = callArg<User>(harness.usersSave, 0, 0);

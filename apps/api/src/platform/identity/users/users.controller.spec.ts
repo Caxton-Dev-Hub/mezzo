@@ -8,6 +8,7 @@ import { User } from '../../database/entities/user.entity';
 describe('UsersController', () => {
   let controller: UsersController;
   let usersService: jest.Mocked<UsersService>;
+  const staff = { id: 'staff-1', role: UserRole.STAFF };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -51,7 +52,7 @@ describe('UsersController', () => {
         total: 2,
       });
 
-      const result = await controller.search('test', UserRole.USER);
+      const result = await controller.search(staff, { q: 'test', role: 'USER' });
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe('user-1');
@@ -78,7 +79,7 @@ describe('UsersController', () => {
         total: 1,
       });
 
-      const result = await controller.search('john', UserRole.USER);
+      const result = await controller.search(staff, { q: 'john', role: 'USER' });
 
       expect(result).toHaveLength(1);
       expect(result[0].email).toBe('john@example.com');
@@ -103,7 +104,7 @@ describe('UsersController', () => {
         total: 1,
       });
 
-      const result = await controller.search('test', UserRole.USER);
+      const result = await controller.search(staff, { q: 'test', role: 'USER' });
 
       expect(result).toHaveLength(0);
     });
@@ -121,7 +122,7 @@ describe('UsersController', () => {
         total: 1,
       });
 
-      const result = await controller.search('admin', UserRole.USER);
+      const result = await controller.search(staff, { q: 'admin', role: 'USER' });
 
       expect(result).toHaveLength(1);
       expect(result[0].email).toBe('admin-search@example.com');
@@ -140,7 +141,7 @@ describe('UsersController', () => {
         total: 15,
       });
 
-      await controller.search('user', UserRole.USER);
+      await controller.search(staff, { q: 'user', role: 'USER' });
 
       expect(usersService.search).toHaveBeenCalledWith({
         q: 'user',
@@ -150,7 +151,7 @@ describe('UsersController', () => {
       });
     });
 
-    it('should default to USER role when role is not specified', async () => {
+    it('should search customers only for STAFF', async () => {
       const verifiedUser: Partial<User> = {
         id: 'user-1',
         email: 'default@example.com',
@@ -163,7 +164,7 @@ describe('UsersController', () => {
         total: 1,
       });
 
-      const result = await controller.search('default');
+      const result = await controller.search(staff, { q: 'default', role: 'USER' });
 
       expect(result).toHaveLength(1);
       expect(usersService.search).toHaveBeenCalledWith({
@@ -172,6 +173,19 @@ describe('UsersController', () => {
         page: 1,
         pageSize: 10,
       });
+    });
+  });
+
+  describe('search roles', () => {
+    it.each([
+      [UserRole.STAFF, UserRole.USER],
+      [UserRole.ADMIN, UserRole.ADMIN],
+    ])('lets %s asking for admins search %s accounts', async (role, searched) => {
+      usersService.search.mockResolvedValue({ items: [], total: 0 });
+
+      await controller.search({ id: 'actor', role }, { q: 'example', role: 'ADMIN' });
+
+      expect(usersService.search).toHaveBeenCalledWith(expect.objectContaining({ role: searched }));
     });
   });
 

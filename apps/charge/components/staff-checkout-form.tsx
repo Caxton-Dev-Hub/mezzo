@@ -25,6 +25,7 @@ import { errorMessage, shortRef } from '@/lib/utils';
 const STAFF_COPY: Partial<Record<CheckoutProblem, string>> = {
   PHONE_NOT_VERIFIED: 'The customer must verify their phone number in the app before renting.',
   CUSTOMER_RECORD_REQUIRED: "Take the customer's photo and address first.",
+  LATE_RENTAL: 'The customer still has a late powerbank. Check it in before starting another rental.',
   OUTSTANDING_BALANCE: 'The customer has an unpaid balance and must top up their wallet first.',
   INSUFFICIENT_FUNDS: "The customer's wallet balance is too low for this rental.",
   UNAVAILABLE: 'That powerbank is no longer available. Choose another.',

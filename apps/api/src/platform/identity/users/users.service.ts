@@ -80,8 +80,11 @@ export class UsersService {
     const existing = await this.usersRepository.findOne({ where: { email: normalizedEmail } });
 
     if (existing) {
+      if (!existing.emailVerifiedAt) {
+        existing.passwordHash = null;
+        existing.emailVerifiedAt = new Date();
+      }
       existing.googleSub = googleSub;
-      existing.emailVerifiedAt ??= new Date();
       return this.usersRepository.save(existing);
     }
 
@@ -170,16 +173,6 @@ export class UsersService {
     }
 
     user.emailVerifiedAt = emailVerifiedAt;
-    await this.usersRepository.save(user);
-  }
-
-  async updatePhoneVerifiedAt(id: string, phoneVerifiedAt: Date): Promise<void> {
-    const user = await this.usersRepository.findOne({ where: { id } });
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    user.phoneVerifiedAt = phoneVerifiedAt;
     await this.usersRepository.save(user);
   }
 

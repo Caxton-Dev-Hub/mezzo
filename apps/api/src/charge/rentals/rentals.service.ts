@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, LessThan, Repository } from 'typeorm';
 import { RentalRequirements, UnreturnedRental } from '@mezzo/shared-types';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { RentalCharge, RentalChargeType } from '../database/entities/rental-charge.entity';
@@ -21,6 +21,7 @@ import {
   RentalNotFoundError,
   PowerbankNotAvailableError,
   CustomerRecordRequiredError,
+  LateRentalExistsError,
   OutstandingBalanceExistsError,
   ReplacementChargeNotFoundError,
   CustomerNotFoundError,
@@ -40,12 +41,22 @@ import { ShopsService } from '../shops/shops.service';
 import { AuthenticatedUser } from '../../platform/common/types/authenticated-user';
 
 const OPEN_STATUSES: readonly RentalStatus[] = [RentalStatus.ACTIVE, RentalStatus.OVERDUE];
+const LATE_STATUSES: readonly RentalStatus[] = [RentalStatus.OVERDUE, RentalStatus.UNRETURNED];
+const RETURNABLE_STATUSES: readonly RentalStatus[] = [...OPEN_STATUSES, RentalStatus.UNRETURNED];
+const MISSING_POWERBANK_STATUSES: readonly PowerbankStatus[] = [
+  PowerbankStatus.UNRETURNED,
+  PowerbankStatus.LOST,
+];
 
 @Injectable()
 export class RentalsService {
+  private readonly logger = new Logger(RentalsService.name);
+
   constructor(
     @InjectRepository(Rental)
     private readonly rentals: Repository<Rental>,
+    @InjectRepository(RentalCharge)
+    private readonly rentalCharges: Repository<RentalCharge>,
     @InjectRepository(Powerbank)
     private readonly powerbanks: Repository<Powerbank>,
     @InjectRepository(OutstandingBalance)
@@ -92,6 +103,10 @@ export class RentalsService {
 
     if (!(await this.customersService.hasRecord(customerId))) {
       throw new CustomerRecordRequiredError();
+    }
+
+    if (await this.hasLateRental(customerId)) {
+      throw new LateRentalExistsError();
     }
 
     const unclearedBalances = await this.outstandingBalances.find({
@@ -147,6 +162,8 @@ export class RentalsService {
           status: RentalStatus.ACTIVE,
           baseChargeAmount: baseRateKobo.toString(),
           baseChargeCurrency: 'NGN',
+          hourlyOverageAmount: pricing.hourlyOverageAmount,
+          maxOverageAmount: pricing.maxOverageAmount,
           totalChargedAmount: baseRateKobo.toString(),
           totalChargedCurrency: 'NGN',
         }),
@@ -206,7 +223,7 @@ export class RentalsService {
 
       await this.assertShopAccess(actor, rental.shopId);
 
-      if (!OPEN_STATUSES.includes(rental.status)) {
+      if (!RETURNABLE_STATUSES.includes(rental.status)) {
         throw new RentalNotActiveError(rentalId);
       }
 
@@ -223,10 +240,16 @@ export class RentalsService {
 
       rental.status = RentalStatus.RETURNED;
       rental.returnedAt = new Date();
-      powerbank.status = PowerbankStatus.CHARGING;
-
       await manager.save(Rental, rental);
-      await manager.save(Powerbank, powerbank);
+
+      if (
+        OPEN_STATUSES.includes(previousStatus) ||
+        MISSING_POWERBANK_STATUSES.includes(powerbank.status)
+      ) {
+        powerbank.status = PowerbankStatus.CHARGING;
+        await manager.save(Powerbank, powerbank);
+      }
+
       await this.recognizeBaseCharge(rental, manager);
 
       await this.auditService.record(
@@ -359,27 +382,27 @@ export class RentalsService {
         throw new PowerbankNotAvailableError(rental.powerbankId);
       }
 
-      rental.status = RentalStatus.UNRETURNED;
       powerbank.status = PowerbankStatus.UNRETURNED;
-
-      await manager.save(Rental, rental);
       await manager.save(Powerbank, powerbank);
-      await this.recognizeBaseCharge(rental, manager);
-
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'rental.mark_unreturned',
-          entityType: 'Rental',
-          entityId: rental.id,
-          reason,
-          after: { status: RentalStatus.UNRETURNED },
-        },
-        manager,
-      );
+      await this.closeAsUnreturned(rental, actor.id, manager, reason);
 
       return rental;
     });
+  }
+
+  async closeForMissingPowerbank(
+    powerbankId: string,
+    actorId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    const openRentals = await manager.find(Rental, {
+      where: { powerbankId, status: In(OPEN_STATUSES) },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    for (const rental of openRentals) {
+      await this.closeAsUnreturned(rental, actorId, manager);
+    }
   }
 
   async chargeReplacement(rentalId: string, actorId: string, reason?: string): Promise<void> {
@@ -573,128 +596,63 @@ export class RentalsService {
   }
 
   async runOverdueAccrual(): Promise<void> {
-    const overdueRentals = await this.rentals.find({
-      where: [{ status: RentalStatus.ACTIVE }, { status: RentalStatus.OVERDUE }],
-    });
-
+    const openRentals = await this.rentals.find({ where: { status: In(OPEN_STATUSES) } });
     const now = new Date();
-    const pricing = await this.pricingService.getActivePricing();
-    const hourlyOverageKobo = Number(pricing.hourlyOverageAmount);
-    const maxOverageKobo = Number(pricing.maxOverageAmount);
 
-    for (const rental of overdueRentals) {
+    for (const rental of openRentals) {
       if (now <= rental.dueAt) {
         continue;
       }
 
-      await this.dataSource.transaction(async (manager) => {
-        const lockedRental = await manager.findOne(Rental, {
-          where: { id: rental.id },
-          lock: { mode: 'pessimistic_write' },
-        });
+      try {
+        await this.accrueOverage(rental.id, now);
+      } catch (error) {
+        this.logger.error(`Could not charge late fees for rental ${rental.id}: ${String(error)}`);
+      }
+    }
+  }
 
-        if (!lockedRental || lockedRental.status === RentalStatus.UNRETURNED) {
-          return;
-        }
+  private async accrueOverage(rentalId: string, now: Date): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const lockedRental = await manager.findOne(Rental, {
+        where: { id: rentalId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-        const msOverdue = now.getTime() - lockedRental.dueAt.getTime();
-        const hoursOverdue = Math.min(Math.floor(msOverdue / 3600000), 24);
+      if (!lockedRental || !OPEN_STATUSES.includes(lockedRental.status)) {
+        return;
+      }
 
-        if (hoursOverdue === 0) {
-          return;
-        }
+      const msOverdue = now.getTime() - lockedRental.dueAt.getTime();
+      const hoursOverdue = Math.min(Math.floor(msOverdue / 3600000), 24);
 
-        const existingOverageCharges = await manager.find(RentalCharge, {
-          where: {
-            rentalId: lockedRental.id,
-            chargeType: RentalChargeType.OVERAGE,
-          },
-        });
+      if (hoursOverdue === 0) {
+        return;
+      }
 
-        const alreadyCharged = existingOverageCharges.reduce(
-          (sum, charge) => sum + Number(charge.amount),
-          0,
-        );
+      const existingOverageCharges = await manager.find(RentalCharge, {
+        where: {
+          rentalId: lockedRental.id,
+          chargeType: RentalChargeType.OVERAGE,
+        },
+      });
 
-        const shouldHaveCharged = Math.min(hoursOverdue * hourlyOverageKobo, maxOverageKobo);
-        const delta = shouldHaveCharged - alreadyCharged;
+      const alreadyCharged = existingOverageCharges.reduce(
+        (sum, charge) => sum + Number(charge.amount),
+        0,
+      );
 
-        if (delta <= 0) {
-          if (hoursOverdue >= 24) {
-            lockedRental.status = RentalStatus.UNRETURNED;
-            await manager.save(Rental, lockedRental);
+      const shouldHaveCharged = Math.min(
+        hoursOverdue * Number(lockedRental.hourlyOverageAmount),
+        Number(lockedRental.maxOverageAmount),
+      );
+      const delta = shouldHaveCharged - alreadyCharged;
 
-            const powerbank = await manager.findOne(Powerbank, {
-              where: { id: lockedRental.powerbankId },
-            });
-            if (powerbank) {
-              powerbank.status = PowerbankStatus.UNRETURNED;
-              await manager.save(Powerbank, powerbank);
-            }
-          }
-          return;
-        }
-
-        const chargeMoney = Money.of(delta, 'NGN');
-        const walletBalance = await this.ledgerService.getBalanceForUpdate(
-          userWalletRef(lockedRental.userId, 'NGN'),
-          'NGN',
-          manager,
-        );
-
-        let posting;
-        if (walletBalance.amount >= delta) {
-          posting = await this.ledgerService.postTransaction(
-            [
-              {
-                accountRef: userWalletRef(lockedRental.userId, 'NGN'),
-                direction: EntryDirection.DEBIT,
-                money: chargeMoney,
-              },
-              {
-                accountRef: rentalRevenueRef(),
-                direction: EntryDirection.CREDIT,
-                money: chargeMoney,
-              },
-            ],
-            {
-              idempotencyKey: `rental-overage:${lockedRental.id}:${hoursOverdue}`,
-              correlationId: lockedRental.id,
-            },
-            manager,
-          );
-        } else {
-          await manager.save(
-            OutstandingBalance,
-            manager.create(OutstandingBalance, {
-              userId: lockedRental.userId,
-              amount: delta.toString(),
-              currency: 'NGN',
-              reason: OutstandingBalanceReason.RENTAL_OVERAGE,
-              rentalId: lockedRental.id,
-              clearedAt: null,
-            }),
-          );
-        }
-
-        await manager.save(
-          RentalCharge,
-          manager.create(RentalCharge, {
-            rentalId: lockedRental.id,
-            chargeType: RentalChargeType.OVERAGE,
-            amount: delta.toString(),
-            currency: 'NGN',
-            chargedAt: now,
-            ledgerPostingId: posting?.id ?? null,
-            reason: null,
-          }),
-        );
-
-        const newTotalCharged = Number(lockedRental.totalChargedAmount) + delta;
-        lockedRental.totalChargedAmount = newTotalCharged.toString();
-
+      if (delta <= 0) {
         if (hoursOverdue >= 24) {
           lockedRental.status = RentalStatus.UNRETURNED;
+          await manager.save(Rental, lockedRental);
+
           const powerbank = await manager.findOne(Powerbank, {
             where: { id: lockedRental.powerbankId },
           });
@@ -702,20 +660,136 @@ export class RentalsService {
             powerbank.status = PowerbankStatus.UNRETURNED;
             await manager.save(Powerbank, powerbank);
           }
-        } else if (lockedRental.status === RentalStatus.ACTIVE) {
-          lockedRental.status = RentalStatus.OVERDUE;
-          const powerbank = await manager.findOne(Powerbank, {
-            where: { id: lockedRental.powerbankId },
-          });
-          if (powerbank && powerbank.status === PowerbankStatus.RENTED) {
-            powerbank.status = PowerbankStatus.OVERDUE;
-            await manager.save(Powerbank, powerbank);
-          }
+          await this.recognizeBaseCharge(lockedRental, manager);
         }
+        return;
+      }
 
-        await manager.save(Rental, lockedRental);
-      });
+      const chargeMoney = Money.of(delta, 'NGN');
+      const walletBalance = await this.ledgerService.getBalanceForUpdate(
+        userWalletRef(lockedRental.userId, 'NGN'),
+        'NGN',
+        manager,
+      );
+
+      let posting;
+      if (walletBalance.amount >= delta) {
+        posting = await this.ledgerService.postTransaction(
+          [
+            {
+              accountRef: userWalletRef(lockedRental.userId, 'NGN'),
+              direction: EntryDirection.DEBIT,
+              money: chargeMoney,
+            },
+            {
+              accountRef: rentalRevenueRef(),
+              direction: EntryDirection.CREDIT,
+              money: chargeMoney,
+            },
+          ],
+          {
+            idempotencyKey: `rental-overage:${lockedRental.id}:${hoursOverdue}`,
+            correlationId: lockedRental.id,
+          },
+          manager,
+        );
+      } else {
+        await manager.save(
+          OutstandingBalance,
+          manager.create(OutstandingBalance, {
+            userId: lockedRental.userId,
+            amount: delta.toString(),
+            currency: 'NGN',
+            reason: OutstandingBalanceReason.RENTAL_OVERAGE,
+            rentalId: lockedRental.id,
+            clearedAt: null,
+          }),
+        );
+      }
+
+      await manager.save(
+        RentalCharge,
+        manager.create(RentalCharge, {
+          rentalId: lockedRental.id,
+          chargeType: RentalChargeType.OVERAGE,
+          amount: delta.toString(),
+          currency: 'NGN',
+          chargedAt: now,
+          ledgerPostingId: posting?.id ?? null,
+          reason: null,
+        }),
+      );
+
+      const newTotalCharged = Number(lockedRental.totalChargedAmount) + delta;
+      lockedRental.totalChargedAmount = newTotalCharged.toString();
+
+      if (hoursOverdue >= 24) {
+        lockedRental.status = RentalStatus.UNRETURNED;
+        const powerbank = await manager.findOne(Powerbank, {
+          where: { id: lockedRental.powerbankId },
+        });
+        if (powerbank) {
+          powerbank.status = PowerbankStatus.UNRETURNED;
+          await manager.save(Powerbank, powerbank);
+        }
+        await this.recognizeBaseCharge(lockedRental, manager);
+      } else if (lockedRental.status === RentalStatus.ACTIVE) {
+        lockedRental.status = RentalStatus.OVERDUE;
+        const powerbank = await manager.findOne(Powerbank, {
+          where: { id: lockedRental.powerbankId },
+        });
+        if (powerbank && powerbank.status === PowerbankStatus.RENTED) {
+          powerbank.status = PowerbankStatus.OVERDUE;
+          await manager.save(Powerbank, powerbank);
+        }
+      }
+
+      await manager.save(Rental, lockedRental);
+    });
+  }
+
+  private async hasLateRental(customerId: string): Promise<boolean> {
+    const lateRentals = await this.rentals.find({
+      where: [
+        { userId: customerId, status: In(LATE_STATUSES) },
+        { userId: customerId, status: RentalStatus.ACTIVE, dueAt: LessThan(new Date()) },
+      ],
+    });
+
+    if (lateRentals.length === 0) {
+      return false;
     }
+
+    const replaced = await this.rentalCharges.countBy({
+      rentalId: In(lateRentals.map((rental) => rental.id)),
+      chargeType: RentalChargeType.REPLACEMENT,
+      reversedAt: IsNull(),
+    });
+
+    return replaced < lateRentals.length;
+  }
+
+  private async closeAsUnreturned(
+    rental: Rental,
+    actorId: string,
+    manager: EntityManager,
+    reason?: string,
+  ): Promise<void> {
+    rental.status = RentalStatus.UNRETURNED;
+    await manager.save(Rental, rental);
+    await this.recognizeBaseCharge(rental, manager);
+
+    await this.auditService.record(
+      {
+        actorId,
+        action: 'rental.mark_unreturned',
+        entityType: 'Rental',
+        entityId: rental.id,
+        reason,
+        after: { status: RentalStatus.UNRETURNED },
+      },
+      manager,
+    );
   }
 
   private async assertShopAccess(actor: AuthenticatedUser, shopId: string): Promise<void> {

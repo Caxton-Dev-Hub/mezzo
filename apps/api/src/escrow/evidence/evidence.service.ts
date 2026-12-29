@@ -10,6 +10,7 @@ import { EvidenceFlagType } from './entities/evidence-flag-type.enum';
 import { isImageMime } from './allowed-media-types';
 import { MediaAnalysisResult, MediaAnalysisService } from './media-analysis.service';
 import { STORAGE_PROVIDER, StorageProvider } from '../../platform/storage/storage-provider.interface';
+import { MAX_DOCUMENT_BYTES } from '../../platform/storage/upload-limits';
 import { EscrowService } from '../escrow/escrow.service';
 import { PresignEvidenceDto, ConfirmEvidenceDto } from './dto/evidence.schemas';
 import {
@@ -52,7 +53,7 @@ export class EvidenceService {
       throw new InvalidStorageKeyError();
     }
 
-    const buffer = await this.storage.getObject(dto.key);
+    const buffer = await this.storage.readUpload(dto.key, MAX_DOCUMENT_BYTES);
     const analysis = await this.mediaAnalysis.analyze(buffer);
 
     if (!analysis.detectedMime || analysis.detectedMime !== dto.declaredMime) {

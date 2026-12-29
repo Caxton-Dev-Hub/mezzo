@@ -67,13 +67,13 @@ export function RentalActions({ rental, compact = false }: { rental: RentalRespo
     return null;
   }
 
-  const open = rental.status === 'ACTIVE' || rental.status === 'OVERDUE';
+  const returnable = rental.status !== 'RETURNED';
   const size = compact ? 'sm' : 'md';
 
   return (
     <>
       <div className={compact ? 'flex flex-wrap justify-end gap-2' : 'flex flex-col gap-2'}>
-        {open ? (
+        {returnable ? (
           <Button size={size} onClick={() => setAction('checkin')}>
             <PackageCheck className="h-4 w-4" />
             Check in

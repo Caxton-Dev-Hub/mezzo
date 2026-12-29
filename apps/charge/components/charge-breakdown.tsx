@@ -1,21 +1,14 @@
 'use client';
 
 import { Card, CardBody, CardHeader } from './ui/card';
-import { Skeleton } from './ui/skeleton';
-import { usePricing } from '@/hooks/queries';
+import type { RentalResponse } from '@/lib/api-client';
 import { formatKobo } from '@/lib/money';
 import { formatHours } from '@/lib/utils';
 
-interface ChargeBreakdownProps {
-  baseAmount: string;
-  totalAmount: string;
-  currency: string;
-}
-
-export function ChargeBreakdown({ baseAmount, totalAmount, currency }: ChargeBreakdownProps) {
-  const { data: pricing, isLoading } = usePricing();
-  const base = Number(baseAmount);
-  const total = Number(totalAmount);
+export function ChargeBreakdown({ rental }: { rental: RentalResponse }) {
+  const currency = rental.totalChargedCurrency;
+  const base = Number(rental.baseChargeAmount);
+  const total = Number(rental.totalChargedAmount);
   const overage = Math.max(0, total - base);
 
   return (
@@ -39,17 +32,9 @@ export function ChargeBreakdown({ baseAmount, totalAmount, currency }: ChargeBre
           </div>
         </dl>
         <div className="mt-5 rounded-xl bg-surface-2 p-4 text-xs leading-relaxed text-fog">
-          {isLoading ? (
-            <Skeleton className="h-3.5 w-4/5" />
-          ) : pricing ? (
-            <>
-              The base charge covers {formatHours(pricing.rental_duration_ms)}. After that,{' '}
-              {formatKobo(pricing.hourly_overage_amount)} is added per hour, capped at{' '}
-              {formatKobo(pricing.max_overage_amount)}.
-            </>
-          ) : (
-            'Overdue charges apply once the rental period ends.'
-          )}
+          The base charge covers {formatHours(Date.parse(rental.dueAt) - Date.parse(rental.startedAt))}. After that,{' '}
+          {formatKobo(rental.hourlyOverageAmount, currency)} is added per hour, capped at{' '}
+          {formatKobo(rental.maxOverageAmount, currency)}.
         </div>
       </CardBody>
     </Card>

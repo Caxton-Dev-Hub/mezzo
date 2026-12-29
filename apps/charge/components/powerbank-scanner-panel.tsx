@@ -36,6 +36,8 @@ const ACTIONS: Array<{
   { action: 'lost', target: PowerbankStatus.LOST, label: 'Lost', icon: XOctagon, danger: true },
 ];
 
+const ON_RENTAL: readonly PowerbankStatus[] = [PowerbankStatus.RENTED, PowerbankStatus.OVERDUE];
+
 async function resolve(code: ScanCode): Promise<PowerbankDto[]> {
   if (code.kind === 'id') {
     return [await getPowerbank(code.id)];
@@ -64,7 +66,10 @@ export function PowerbankScannerPanel({ code }: { code: ScanCode | null }) {
       queryClient.setQueryData<PowerbankDto[]>(['powerbanks', 'scan', code], (current) =>
         current?.map((item) => (item.id === updated.id ? updated : item)),
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.powerbanks });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.powerbanks }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.rentals }),
+      ]);
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not update the powerbank')),
   });
@@ -203,7 +208,11 @@ export function PowerbankScannerPanel({ code }: { code: ScanCode | null }) {
           </>
         }
       >
-        <p className="text-sm text-fog">You can reverse this later from the powerbank list.</p>
+        <p className="text-sm text-fog">
+          {ON_RENTAL.includes(powerbank.status)
+            ? 'This also closes the open rental as unreturned, so late fees stop. If the powerbank turns up, check that rental in.'
+            : 'You can reverse this later from the powerbank list.'}
+        </p>
       </Modal>
     </Card>
   );

@@ -1,5 +1,8 @@
+import { Readable } from 'node:stream';
+import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { ConfigService } from '@nestjs/config';
 import { S3StorageProvider } from './s3-storage.provider';
+import { UploadTooLargeError } from './upload-too-large.error';
 
 const CONFIG: Record<string, unknown> = {
   S3_BUCKET: 'mezzo-evidence',
@@ -66,5 +69,36 @@ describe('S3StorageProvider presign endpoint', () => {
     const url = await provider.getPresignedDownloadUrl('evidence/abc');
 
     expect(url).toContain('http://localhost:9000/mezzo-evidence/evidence/abc');
+  });
+});
+
+describe('S3StorageProvider.readUpload', () => {
+  function providerHolding(bytes: number, contentLength: number | undefined) {
+    const provider = buildProvider({ S3_ENDPOINT: 'http://localhost:9000' });
+    const body = Readable.from([Buffer.alloc(bytes)]);
+    const send = jest.spyOn(S3Client.prototype, 'send') as unknown as jest.SpyInstance<
+      Promise<unknown>,
+      [unknown]
+    >;
+    send.mockImplementation((command) =>
+      Promise.resolve(command instanceof GetObjectCommand ? { Body: body, ContentLength: contentLength } : {}),
+    );
+    return { provider, body, send };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('returns an upload that is exactly at the limit', async () => {
+    const { provider } = providerHolding(10, 10);
+
+    await expect(provider.readUpload('kyc/abc', 10)).resolves.toHaveLength(10);
+  });
+
+  it.each([11, undefined])('drops an upload of %p bytes over a 10 byte limit without reading it', async (length) => {
+    const { provider, body, send } = providerHolding(11, length);
+
+    await expect(provider.readUpload('kyc/abc', 10)).rejects.toBeInstanceOf(UploadTooLargeError);
+    expect(body.destroyed).toBe(true);
+    expect(send).toHaveBeenLastCalledWith(expect.any(DeleteObjectCommand));
   });
 });

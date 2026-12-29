@@ -246,6 +246,8 @@ export interface RentalResponse {
   status: RentalStatus;
   baseChargeAmount: string;
   baseChargeCurrency: string;
+  hourlyOverageAmount: string;
+  maxOverageAmount: string;
   totalChargedAmount: string;
   totalChargedCurrency: string;
 }

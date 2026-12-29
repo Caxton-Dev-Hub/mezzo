@@ -79,10 +79,10 @@ export class ProfileService {
       throw new InvalidAvatarKeyError();
     }
 
-    const buffer = await this.storage.getObject(dto.key);
+    const buffer = await this.storage.readUpload(dto.key, MAX_AVATAR_BYTES);
     const detectedMime = await detectMime(buffer);
 
-    if (detectedMime !== dto.declaredMime || buffer.length > MAX_AVATAR_BYTES) {
+    if (detectedMime !== dto.declaredMime) {
       await this.storage.deleteObject(dto.key).catch(() => undefined);
       throw new AvatarMimeMismatchError(dto.declaredMime, detectedMime);
     }

@@ -112,13 +112,16 @@ for `loginWithGoogle()` to re-check.
 nothing matches, it falls back to matching by normalized email and, if a
 password account with that email already exists, attaches `googleSub` to
 it and sets `emailVerifiedAt` if it wasn't already set — no confirmation
-step, no extra email. Because Google's `email_verified` claim is the same
-proof Mezzo's own code-based verification is chasing (see above), this
-merge doesn't weaken anything: it lets a user who registered with a
-password but never got around to clicking the verification email unblock
-that same account just by signing in with Google once. From then on the
-account has both a `passwordHash` and a `googleSub`, and either login path
-works.
+step, no extra email. Google's `email_verified` claim is the same proof
+Mezzo's own code-based verification is chasing (see above), so a user who
+registered but never verified their email can unblock that same account by
+signing in with Google once.
+
+What happens to the password depends on whether the email was verified. On a
+verified account both login paths keep working. On an unverified account the
+password is removed, because anyone can register an address they don't own and
+wait: keeping it would let them into the account once its real owner signs in
+with Google. The owner can set a new password through the reset flow.
 
 ## Why a fresh password-reset request invalidates the previous one first
 
@@ -130,7 +133,7 @@ order precedes the `save` call's. A user who requests a second reset link
 forwarding rule) can't have two live tokens outstanding; only the most
 recently issued one can ever succeed.
 
-## Why resetting a password revokes every refresh token for the user
+## Why resetting a password ends every session at once
 
 `PasswordResetService.reset()` ends with
 `refreshTokens.update({ userId }, { revokedAt: now })` for every
@@ -139,6 +142,10 @@ reset is the one action a user takes specifically because they suspect
 their credential is compromised, so every existing session — including
 ones on devices the user didn't initiate the reset from — is logged out
 as part of the same operation, not left to expire on its own schedule.
+
+Revoking refresh tokens alone leaves access tokens working until they expire,
+so `reset()` also calls `TokenService.cutOffAccessTokens()`, which makes the
+guard refuse any access token issued before the reset.
 
 ## Why the JWKS fetch is cooldown-gated and deduplicated
 
@@ -155,6 +162,19 @@ authoritative answer at all (`GoogleAuthUnavailableError`, retry later);
 a populated set that just doesn't contain this `kid` means Google was
 reachable and this key genuinely isn't one of theirs
 (`InvalidGoogleTokenError` — a token problem, not an outage).
+
+## Why the API is told how many proxies are in front of it
+
+`AuthRateLimitGuard` counts attempts by `request.ip`. Behind a reverse proxy
+that is the proxy's own address unless Express is told to trust the forwarded
+one, and then every user shares a single limit. `configureApp()` sets
+`trust proxy` to `TRUSTED_PROXY_HOPS`, which defaults to 1 for the Traefik
+proxy in front of the production stack.
+
+It is a count rather than "trust everything" because clients can send their own
+`X-Forwarded-For`. Express takes the address the last trusted proxy added, so a
+made-up one is ignored. A count higher than the real number of proxies brings
+that hole back. Set it to 0 if the API is ever reached directly.
 
 ## Why the rate limit guard fails open when Redis is down
 
@@ -183,6 +203,7 @@ endpoint can be used to enumerate registered addresses.
 | `InvalidPasswordResetTokenError` | 400 | Reset token unknown, already used, expired, or its user no longer exists |
 | `InvalidVerificationCodeError` | 400 | Verification code wrong, expired, already used, max-attempts exhausted, or the email is unknown/already verified |
 | `EmailAlreadyRegisteredError` | 409 | `register()` with an email already in `users` (thrown from `UsersService`, not this module) |
+| `PhoneAlreadyInUseError` | 409 | Phone code is right, but another account has verified the number |
 | `RateLimitExceededError` | 429 | Too many attempts against a guarded auth endpoint from one IP within the configured window (shared with other rate-limited modules) |
 
 ## Key pieces
@@ -246,4 +267,16 @@ endpoint can be used to enumerate registered addresses.
 - **Sending and checking codes are rate limited per user.** A resend costs
   money and also resets the attempt counter, so without a limit a caller could
   run up the SMS bill or guess codes indefinitely.
+- **A number can be verified on one account.** Charge relies on a verified
+  number to reach a customer about a late powerbank, and a second account on
+  the same number was a way around a debt. `verifiedPhone` holds the number in
+  one format, so `0803…` and `+234 803…` count as the same, and a unique index
+  settles two accounts verifying it together. The check runs after the code is
+  confirmed, so nobody can use it to find out who has an account.
+- **Accounts that already shared a number were left alone.** The migration
+  gives the number to whoever verified it first. The others stay verified, with
+  no `verifiedPhone`, so no customer lost access.
+- **A code only verifies the number it was texted to.** The stored hash covers
+  the number and the code. Otherwise two resend requests racing each other
+  could verify someone else's number with a code sent to your own.
 - **Phone numbers stay out of the logs.** Log lines carry the user id instead.

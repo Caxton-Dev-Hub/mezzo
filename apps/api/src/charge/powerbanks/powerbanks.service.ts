@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, QueryFailedError } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository, QueryFailedError } from 'typeorm';
 import { Powerbank, PowerbankStatus } from '../database/entities/powerbank.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { RentalsService } from '../rentals/rentals.service';
 import { ShopsService } from '../shops/shops.service';
 import {
   PowerbankNotFoundError,
@@ -19,6 +20,9 @@ export class PowerbanksService {
     private readonly powerbanks: Repository<Powerbank>,
     private readonly shopsService: ShopsService,
     private readonly auditService: AuditService,
+    private readonly rentalsService: RentalsService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   async createPowerbank(dto: CreatePowerbankDto): Promise<Powerbank> {
@@ -110,47 +114,11 @@ export class PowerbanksService {
   }
 
   async markLost(id: string, actorId: string): Promise<Powerbank> {
-    const powerbank = await this.powerbanks.findOne({ where: { id } });
-    if (!powerbank) {
-      throw new PowerbankNotFoundError(id);
-    }
-
-    const previousStatus = powerbank.status;
-    powerbank.status = PowerbankStatus.LOST;
-    const updated = await this.powerbanks.save(powerbank);
-
-    await this.auditService.record({
-      actorId,
-      action: 'powerbank.mark_lost',
-      entityType: 'Powerbank',
-      entityId: id,
-      before: { status: previousStatus, shopId: powerbank.shopId },
-      after: { status: PowerbankStatus.LOST, shopId: powerbank.shopId },
-    });
-
-    return updated;
+    return this.markMissing(id, actorId, PowerbankStatus.LOST, 'powerbank.mark_lost');
   }
 
   async markUnreturned(id: string, actorId: string): Promise<Powerbank> {
-    const powerbank = await this.powerbanks.findOne({ where: { id } });
-    if (!powerbank) {
-      throw new PowerbankNotFoundError(id);
-    }
-
-    const previousStatus = powerbank.status;
-    powerbank.status = PowerbankStatus.UNRETURNED;
-    const updated = await this.powerbanks.save(powerbank);
-
-    await this.auditService.record({
-      actorId,
-      action: 'powerbank.mark_unreturned',
-      entityType: 'Powerbank',
-      entityId: id,
-      before: { status: previousStatus, shopId: powerbank.shopId },
-      after: { status: PowerbankStatus.UNRETURNED, shopId: powerbank.shopId },
-    });
-
-    return updated;
+    return this.markMissing(id, actorId, PowerbankStatus.UNRETURNED, 'powerbank.mark_unreturned');
   }
 
   async getPowerbank(id: string): Promise<Powerbank> {
@@ -159,6 +127,43 @@ export class PowerbanksService {
       throw new PowerbankNotFoundError(id);
     }
     return powerbank;
+  }
+
+  private async markMissing(
+    id: string,
+    actorId: string,
+    status: PowerbankStatus.LOST | PowerbankStatus.UNRETURNED,
+    action: string,
+  ): Promise<Powerbank> {
+    return this.dataSource.transaction(async (manager) => {
+      await this.rentalsService.closeForMissingPowerbank(id, actorId, manager);
+
+      const powerbank = await manager.findOne(Powerbank, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!powerbank) {
+        throw new PowerbankNotFoundError(id);
+      }
+
+      const previousStatus = powerbank.status;
+      powerbank.status = status;
+      const updated = await manager.save(Powerbank, powerbank);
+
+      await this.auditService.record(
+        {
+          actorId,
+          action,
+          entityType: 'Powerbank',
+          entityId: id,
+          before: { status: previousStatus, shopId: powerbank.shopId },
+          after: { status, shopId: powerbank.shopId },
+        },
+        manager,
+      );
+
+      return updated;
+    });
   }
 
   private assertNotOnRental(powerbank: Powerbank): void {

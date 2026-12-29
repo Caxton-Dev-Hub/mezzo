@@ -36,7 +36,11 @@ import { EntryDirection } from '../platform/ledger/entities/entry-direction.enum
 import { LedgerAccountType } from '../platform/ledger/entities/ledger-account-type.enum';
 import { Money } from '../platform/common/money/money';
 import { staffAdminClaimRef, staffAdvanceRef, userWalletRef } from '../platform/ledger/account-refs';
-import { InsufficientAdminWalletError, SelfCreditNotAllowedError } from './admin.errors';
+import {
+  InsufficientAdminWalletError,
+  SelfCreditNotAllowedError,
+  StaffNicknameEditNotAllowedError,
+} from './admin.errors';
 import { KycService } from '../platform/identity/kyc/kyc.service';
 import { KycTier } from '../platform/identity/kyc/entities/kyc-tier.enum';
 import { KycVerificationStatus } from '../platform/identity/kyc/entities/kyc-verification-status.enum';
@@ -198,6 +202,10 @@ export class AdminService {
   }
 
   async postAdjustment(actorId: string, dto: PostAdjustmentDto): Promise<LedgerPostingResponse> {
+    if (dto.creditAccountRef.startsWith(`user:${actorId}:wallet:`)) {
+      throw new SelfCreditNotAllowedError();
+    }
+
     const money = Money.of(dto.amount, dto.currency);
     const lines: PostingLine[] = [
       { accountRef: dto.debitAccountRef, direction: EntryDirection.DEBIT, money },
@@ -442,19 +450,23 @@ export class AdminService {
   }
 
   async updateNickname(
-    actorId: string,
+    actor: AuthenticatedUser,
     userId: string,
     nickname: string | null,
   ): Promise<{ nickname: string | null }> {
     const correlationId = this.requestContext.correlationId();
     const user = await this.usersService.getById(userId);
 
+    if (actor.role === UserRole.STAFF && user.role !== UserRole.USER) {
+      throw new StaffNicknameEditNotAllowedError();
+    }
+
     const beforeNickname = user.nickname;
     user.nickname = nickname;
     await this.users.save(user);
 
     await this.auditService.record({
-      actorId,
+      actorId: actor.id,
       action: 'user.update_nickname',
       entityType: 'user',
       entityId: userId,
