@@ -4,15 +4,18 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { PHONE_VERIFICATION_MAILER } from '../../src/platform/identity/auth/mailers/phone-verification-mailer.interface';
 import { configureApp } from '../../src/configure-app';
 import { GoogleTokenVerifier } from '../../src/platform/identity/auth/google-token-verifier.service';
 import { generateReferralCode } from '../../src/platform/identity/users/referral-code';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
+import { OneAccountPerVerifiedPhone1797700000000 } from '../../src/platform/database/migrations/1797700000000-OneAccountPerVerifiedPhone';
 import { RedisService } from '../../src/platform/redis/redis.service';
 import { FakePasswordResetMailer } from '../../src/platform/identity/auth/mailers/fake-password-reset.mailer';
+import { FakeSmsMailer } from '../../src/platform/identity/auth/mailers/fake-sms-verification.mailer';
 import { FakeEmailVerificationMailer } from '../../src/platform/identity/auth/mailers/fake-email-verification.mailer';
 
 interface UserResponseBody {
@@ -47,6 +50,7 @@ describe('Auth (e2e)', () => {
   let redis: RedisService;
   let passwordResetMailer: FakePasswordResetMailer;
   let emailVerificationMailer: FakeEmailVerificationMailer;
+  let smsMailer: FakeSmsMailer;
   let emailCounter = 0;
 
   const password = 'super-secret-password';
@@ -90,6 +94,7 @@ describe('Auth (e2e)', () => {
     redis = app.get(RedisService);
     passwordResetMailer = app.get(FakePasswordResetMailer);
     emailVerificationMailer = app.get(FakeEmailVerificationMailer);
+    smsMailer = app.get(PHONE_VERIFICATION_MAILER);
   });
 
   afterAll(async () => {
@@ -196,6 +201,77 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('phone verification', () => {
+    async function signIn(): Promise<AuthTokensBody> {
+      const email = uniqueEmail();
+      await register(email);
+      return login(email);
+    }
+
+    async function requestCode(session: AuthTokensBody, phone: string): Promise<string> {
+      const response = await request(server)
+        .post('/auth/phone/resend')
+        .set('Authorization', `Bearer ${session.accessToken}`)
+        .send({ phone });
+      expect(response.status).toBe(204);
+      return smsMailer.sent[smsMailer.sent.length - 1].code;
+    }
+
+    function verify(session: AuthTokensBody, phone: string, code: string) {
+      return request(server)
+        .post('/auth/phone/verify')
+        .set('Authorization', `Bearer ${session.accessToken}`)
+        .send({ phone, code });
+    }
+
+    it('lets one account verify a number, even when others type it differently', async () => {
+      const [first, second, third] = [await signIn(), await signIn(), await signIn()];
+      const firstCode = await requestCode(first, '08031112222');
+      const secondCode = await requestCode(second, '+234 803 111 2222');
+      const thirdCode = await requestCode(third, '2348031112222');
+
+      const together = await Promise.all([
+        verify(first, '08031112222', firstCode),
+        verify(second, '+234 803 111 2222', secondCode),
+      ]);
+      const late = await verify(third, '2348031112222', thirdCode);
+
+      expect(together.map((response) => response.status).sort()).toEqual([204, 409]);
+      expect(late.status).toBe(409);
+      expect((late.body as ErrorBody).code).toBe('PHONE_ALREADY_IN_USE');
+      expect(await usersRepository.countBy({ verifiedPhone: '2348031112222' })).toBe(1);
+      expect(
+        await usersRepository.findOneByOrFail({ id: third.user.id }),
+      ).toMatchObject({ phoneVerifiedAt: null });
+    });
+
+    it('gives a number that accounts already share to whoever verified it first', async () => {
+      const [newer, older] = [await signIn(), await signIn()];
+      await usersRepository.update(
+        { id: newer.user.id },
+        { phone: '+2348032223333', phoneVerifiedAt: new Date('2026-06-02') },
+      );
+      await usersRepository.update(
+        { id: older.user.id },
+        { phone: '0803 222 3333', phoneVerifiedAt: new Date('2026-06-01') },
+      );
+      const migration = new OneAccountPerVerifiedPhone1797700000000();
+      const queryRunner = app.get(DataSource).createQueryRunner();
+
+      await migration.down(queryRunner);
+      await migration.up(queryRunner);
+      await queryRunner.release();
+
+      const find = (session: AuthTokensBody) =>
+        usersRepository.findOneByOrFail({ id: session.user.id });
+      expect((await find(older)).verifiedPhone).toBe('2348032223333');
+      expect(await find(newer)).toMatchObject({
+        verifiedPhone: null,
+        phoneVerifiedAt: new Date('2026-06-02'),
+      });
+    });
+  });
+
   describe('password reset', () => {
     const newPassword = 'a-brand-new-password';
 
@@ -283,6 +359,23 @@ describe('Auth (e2e)', () => {
         .post('/auth/reset-password')
         .send({ token: secondToken, password: newPassword });
       expect(current.status).toBe(204);
+    });
+
+    it('stops an existing session at once, not when its access token expires', async () => {
+      const email = uniqueEmail();
+      await register(email);
+      const session = await login(email);
+      const me = () =>
+        request(server).get('/users/me').set('Authorization', `Bearer ${session.accessToken}`);
+      expect((await me()).status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+
+      await requestReset(email);
+      await request(server)
+        .post('/auth/reset-password')
+        .send({ token: issuedToken(), password: newPassword });
+
+      expect((await me()).status).toBe(401);
     });
 
     it('logs out existing sessions by revoking refresh tokens on reset', async () => {

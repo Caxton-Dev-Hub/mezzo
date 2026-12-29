@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { PhoneVerificationService } from './phone-verification.service';
 import { FakeSmsMailer } from './mailers/fake-sms-verification.mailer';
 import { InvalidVerificationCodeError } from './errors/invalid-verification-code.error';
+import { PhoneAlreadyInUseError } from './errors/phone-already-in-use.error';
 import { PhoneVerificationCode } from '../../database/entities/phone-verification-code.entity';
 import { User } from '../../database/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
@@ -28,6 +29,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     avatarKey: null,
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
+    verifiedPhone: null,
     isPremium: false,
     referralCode: 'ABCD2345',
     referredById: null,
@@ -88,8 +90,8 @@ function buildHarness(): Harness {
   return { service, codes, users, mailer };
 }
 
-function hashOf(code: string): string {
-  return createHash('sha256').update(code).digest('hex');
+function hashOf(code: string, phone = '2348012345678'): string {
+  return createHash('sha256').update(`${phone}:${code}`).digest('hex');
 }
 
 describe('PhoneVerificationService', () => {
@@ -179,17 +181,60 @@ describe('PhoneVerificationService', () => {
   describe('verifyForUser', () => {
     it('marks the user verified on a matching code', async () => {
       const { service, users, codes } = buildHarness();
-      const user = buildUser();
-      users.findOne.mockResolvedValue(user);
+      users.findOne.mockResolvedValueOnce(buildUser({ phone: '0801 234 5678' }));
       codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456') }));
 
       await service.verifyForUser('user-1', '123456');
 
       expect(users.save).toHaveBeenCalledWith(
-        expect.objectContaining({ phoneVerifiedAt: expect.any(Date) as Date }),
+        expect.objectContaining({
+          phoneVerifiedAt: expect.any(Date) as Date,
+          verifiedPhone: '2348012345678',
+        }),
       );
       const savedCode = codes.save.mock.calls[0][0];
       expect(savedCode.usedAt).toBeInstanceOf(Date);
+    });
+
+    it('refuses a number that another account has verified, however it was typed', async () => {
+      const { service, users, codes } = buildHarness();
+      users.findOne
+        .mockResolvedValueOnce(buildUser({ phone: '08012345678' }))
+        .mockResolvedValueOnce(buildUser({ id: 'user-2', verifiedPhone: '2348012345678' }));
+      codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456') }));
+
+      await expect(service.verifyForUser('user-1', '123456')).rejects.toBeInstanceOf(
+        PhoneAlreadyInUseError,
+      );
+
+      expect(users.findOne).toHaveBeenLastCalledWith({ where: { verifiedPhone: '2348012345678' } });
+      expect(users.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses the slower of two accounts verifying one number at the same time', async () => {
+      const { service, users, codes } = buildHarness();
+      users.findOne.mockResolvedValueOnce(buildUser());
+      codes.findOne.mockResolvedValue(buildCode({ codeHash: hashOf('123456') }));
+      users.save.mockRejectedValue(
+        new QueryFailedError('UPDATE', [], Object.assign(new Error('duplicate'), { code: '23505' })),
+      );
+
+      await expect(service.verifyForUser('user-1', '123456')).rejects.toBeInstanceOf(
+        PhoneAlreadyInUseError,
+      );
+    });
+
+    it('rejects a code that was texted to a different number', async () => {
+      const { service, users, codes } = buildHarness();
+      users.findOne.mockResolvedValueOnce(buildUser());
+      codes.findOne.mockResolvedValue(
+        buildCode({ codeHash: hashOf('123456', '2348055555555') }),
+      );
+
+      await expect(service.verifyForUser('user-1', '123456')).rejects.toBeInstanceOf(
+        InvalidVerificationCodeError,
+      );
+      expect(users.save).not.toHaveBeenCalled();
     });
 
     it('rejects a wrong code and records the attempt', async () => {

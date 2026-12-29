@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { PasswordResetService } from './password-reset.service';
 import { PasswordService } from './password.service';
+import { TokenService } from './token.service';
 import { FakePasswordResetMailer } from './mailers/fake-password-reset.mailer';
 import { InvalidPasswordResetTokenError } from './errors/invalid-password-reset-token.error';
 import { PasswordResetToken } from '../../database/entities/password-reset-token.entity';
@@ -29,6 +30,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     avatarKey: null,
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
+    verifiedPhone: null,
     isPremium: false,
     referralCode: 'ABCD2345',
     referredById: null,
@@ -68,6 +70,7 @@ interface Harness {
   refreshTokens: { update: jest.Mock };
   users: { findOne: jest.Mock; save: jest.Mock };
   passwordService: { hash: jest.Mock };
+  tokenService: { cutOffAccessTokens: jest.Mock };
   mailer: FakePasswordResetMailer;
 }
 
@@ -84,6 +87,7 @@ function buildHarness(): Harness {
     save: jest.fn((entity: User) => Promise.resolve(entity)),
   };
   const passwordService = { hash: jest.fn().mockResolvedValue('argon2-new-hash') };
+  const tokenService = { cutOffAccessTokens: jest.fn().mockResolvedValue(undefined) };
   const configService = { getOrThrow: jest.fn((key: string) => CONFIG[key]) };
   const mailer = new FakePasswordResetMailer();
 
@@ -92,11 +96,12 @@ function buildHarness(): Harness {
     refreshTokens as unknown as Repository<RefreshToken>,
     users as unknown as Repository<User>,
     passwordService as unknown as PasswordService,
+    tokenService as unknown as TokenService,
     configService as unknown as ConfigService,
     mailer,
   );
 
-  return { service, resetTokens, refreshTokens, users, passwordService, mailer };
+  return { service, resetTokens, refreshTokens, users, passwordService, tokenService, mailer };
 }
 
 function hashOf(token: string): string {
@@ -193,6 +198,16 @@ describe('PasswordResetService', () => {
         { userId: 'user-1' },
         { revokedAt: expect.any(Date) as Date },
       );
+    });
+
+    it('ends sessions that are already signed in', async () => {
+      const { service, resetTokens, users, tokenService } = buildHarness();
+      resetTokens.findOne.mockResolvedValue(buildResetToken({ tokenHash: hashOf('raw-token') }));
+      users.findOne.mockResolvedValue(buildUser());
+
+      await service.reset({ token: 'raw-token', password: 'a-brand-new-password' });
+
+      expect(tokenService.cutOffAccessTokens).toHaveBeenCalledWith('user-1');
     });
 
     it('rejects an unknown token without touching the user', async () => {

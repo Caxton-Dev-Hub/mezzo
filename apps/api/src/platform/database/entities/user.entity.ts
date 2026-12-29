@@ -59,6 +59,10 @@ export class User {
   @Column({ name: 'phone_verified_at', type: 'timestamptz', nullable: true })
   phoneVerifiedAt!: Date | null;
 
+  @Index({ unique: true })
+  @Column({ name: 'verified_phone', type: 'varchar', length: 40, nullable: true })
+  verifiedPhone!: string | null;
+
   @Column({ name: 'is_premium', type: 'boolean', default: false })
   isPremium!: boolean;
 

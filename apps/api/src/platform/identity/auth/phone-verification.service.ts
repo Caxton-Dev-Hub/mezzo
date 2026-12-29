@@ -5,7 +5,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PhoneVerificationCode } from '../../database/entities/phone-verification-code.entity';
 import { User } from '../../database/entities/user.entity';
+import { toTermiiPhoneNumber } from '../../common/termii-phone-number';
+import { isUniqueViolation } from '../../ledger/is-unique-violation';
 import { InvalidVerificationCodeError } from './errors/invalid-verification-code.error';
+import { PhoneAlreadyInUseError } from './errors/phone-already-in-use.error';
 import {
   PHONE_VERIFICATION_MAILER,
   PhoneVerificationMailer,
@@ -26,22 +29,22 @@ export class PhoneVerificationService {
   ) {}
 
   async sendCode(user: User): Promise<void> {
+    if (!user.phone) {
+      this.logger.warn(`User ${user.id} has no phone number, cannot send verification code`);
+      return;
+    }
+
     const existing = await this.codes.findOne({ where: { userId: user.id } });
     const code = this.generateCode();
     const ttlMinutes = this.configService.getOrThrow<number>('PHONE_VERIFICATION_CODE_TTL_MINUTES');
 
     await this.codes.save({
       ...(existing ?? this.codes.create({ userId: user.id })),
-      codeHash: this.hashCode(code),
+      codeHash: this.hashCode(code, user.phone),
       attempts: 0,
       expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000),
       usedAt: null,
     });
-
-    if (!user.phone) {
-      this.logger.warn(`User ${user.id} has no phone number, cannot send verification code`);
-      return;
-    }
 
     try {
       await this.mailer.send({ recipientPhone: user.phone, code });
@@ -91,11 +94,11 @@ export class PhoneVerificationService {
     const record = await this.codes.findOne({ where: { userId: user.id } });
     const maxAttempts = this.configService.getOrThrow<number>('PHONE_VERIFICATION_MAX_ATTEMPTS');
 
-    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+    if (!user.phone || !record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
       throw new InvalidVerificationCodeError();
     }
 
-    if (record.codeHash !== this.hashCode(code)) {
+    if (record.codeHash !== this.hashCode(code, user.phone)) {
       record.attempts += 1;
       if (record.attempts >= maxAttempts) {
         record.usedAt = new Date();
@@ -107,15 +110,31 @@ export class PhoneVerificationService {
     record.usedAt = new Date();
     await this.codes.save(record);
 
+    await this.claimPhone(user, toTermiiPhoneNumber(user.phone));
+  }
+
+  private async claimPhone(user: User, verifiedPhone: string): Promise<void> {
+    if (await this.users.findOne({ where: { verifiedPhone } })) {
+      throw new PhoneAlreadyInUseError();
+    }
+
     user.phoneVerifiedAt = new Date();
-    await this.users.save(user);
+    user.verifiedPhone = verifiedPhone;
+    try {
+      await this.users.save(user);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new PhoneAlreadyInUseError();
+      }
+      throw error;
+    }
   }
 
   private generateCode(): string {
     return randomInt(0, 1_000_000).toString().padStart(6, '0');
   }
 
-  private hashCode(code: string): string {
-    return createHash('sha256').update(code).digest('hex');
+  private hashCode(code: string, phone: string): string {
+    return createHash('sha256').update(`${toTermiiPhoneNumber(phone)}:${code}`).digest('hex');
   }
 }
