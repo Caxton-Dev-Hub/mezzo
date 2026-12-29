@@ -106,6 +106,7 @@ function buildUser(tier: KycTier): User {
     avatarKey: null,
     emailVerifiedAt: null,
     phoneVerifiedAt: null,
+    verifiedPhone: null,
     isPremium: false,
     referralCode: 'ABCD2345',
     referredById: null,

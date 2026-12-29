@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unnecessary-type-assertion */
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { RentalsService } from './rentals.service';
 import { Rental, RentalStatus } from '../database/entities/rental.entity';
 import { RentalCharge, RentalChargeType } from '../database/entities/rental-charge.entity';
@@ -24,6 +25,7 @@ import { UserRole } from '../../platform/identity/users/entities/user-role.enum'
 import { Money } from '../../platform/common/money/money';
 import {
   CustomerRecordRequiredError,
+  LateRentalExistsError,
   OutstandingBalanceExistsError,
   PowerbankNotAvailableError,
   CustomerNotFoundError,
@@ -53,6 +55,12 @@ describe('RentalsService', () => {
   let customersService: jest.Mocked<CustomersService>;
   let shopsService: jest.Mocked<ShopsService>;
   let powerbanksRepo: jest.Mocked<Repository<Powerbank>>;
+  let rentalChargesRepo: jest.Mocked<Repository<RentalCharge>>;
+
+  const lateFees = {
+    hourlyOverageAmount: HOURLY_OVERAGE_KOBO.toString(),
+    maxOverageAmount: MAX_OVERAGE_KOBO.toString(),
+  };
 
   const mockEntityManager = {
     findOne: jest.fn() as jest.MockedFunction<(entity: unknown, options?: unknown) => Promise<unknown>>,
@@ -69,7 +77,7 @@ describe('RentalsService', () => {
         {
           provide: getRepositoryToken(Rental),
           useValue: {
-            find: jest.fn(),
+            find: jest.fn().mockResolvedValue([]),
             findOne: jest.fn(),
             create: jest.fn(),
             save: jest.fn(),
@@ -78,10 +86,7 @@ describe('RentalsService', () => {
         {
           provide: getRepositoryToken(RentalCharge),
           useValue: {
-            find: jest.fn(),
-            findOne: jest.fn(),
-            create: jest.fn(),
-            save: jest.fn(),
+            countBy: jest.fn(),
           },
         },
         {
@@ -176,6 +181,7 @@ describe('RentalsService', () => {
     shopsService = module.get(ShopsService);
     customersService = module.get(CustomersService);
     powerbanksRepo = module.get(getRepositoryToken(Powerbank));
+    rentalChargesRepo = module.get(getRepositoryToken(RentalCharge));
 
     jest.clearAllMocks();
   });
@@ -289,6 +295,7 @@ describe('RentalsService', () => {
       const result = await service.checkout({ id: userId, role: UserRole.USER }, dto);
 
       expect(result).toEqual(rental);
+      expect(mockEntityManager.create).toHaveBeenCalledWith(Rental, expect.objectContaining(lateFees));
       expect(ledgerService.getBalanceForUpdate).toHaveBeenCalledWith(
         `user:${userId}:wallet:NGN`,
         'NGN',
@@ -309,6 +316,36 @@ describe('RentalsService', () => {
         }),
         mockEntityManager,
       );
+    });
+
+    describe('while an earlier rental is late', () => {
+      const late = [{ id: 'late-1' }, { id: 'late-2' }] as Rental[];
+
+      beforeEach(() => {
+        usersService.findByEmail.mockResolvedValue(mockCustomer);
+        outstandingBalancesRepo.find.mockResolvedValue([]);
+        rentalsRepo.find.mockResolvedValue(late);
+      });
+
+      it('refuses another powerbank, for the customer and for staff', async () => {
+        rentalChargesRepo.countBy.mockResolvedValue(1);
+        shopsService.getStaffShopIds.mockResolvedValue(['shop-id']);
+
+        await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(LateRentalExistsError);
+        await expect(service.checkout({ id: 'staff-id', role: UserRole.STAFF }, dto)).rejects.toThrow(
+          LateRentalExistsError,
+        );
+        expect(mockEntityManager.save).not.toHaveBeenCalled();
+      });
+
+      it('no longer counts powerbanks whose replacement was charged', async () => {
+        rentalChargesRepo.countBy.mockResolvedValue(2);
+        mockEntityManager.findOne.mockResolvedValue(null);
+
+        await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(
+          PowerbankNotAvailableError,
+        );
+      });
     });
 
     it('should throw PowerbankNotAvailableError if powerbank is not AVAILABLE', async () => {
@@ -334,6 +371,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.ACTIVE,
         dueAt: oneHourAgo,
+        ...lateFees,
         totalChargedAmount: BASE_RATE_KOBO.toString(),
       } as Rental;
 
@@ -364,6 +402,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: twelveHoursAgo,
+        ...lateFees,
         totalChargedAmount: BASE_RATE_KOBO.toString(),
       } as Rental;
 
@@ -399,6 +438,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: twentyFiveHoursAgo,
+        ...lateFees,
         baseChargeAmount: BASE_RATE_KOBO.toString(),
         baseChargeCurrency: 'NGN',
         totalChargedAmount: BASE_RATE_KOBO.toString(),
@@ -425,6 +465,78 @@ describe('RentalsService', () => {
       );
     });
 
+    it('uses the late fee set at checkout, not the current price', async () => {
+      const rental = {
+        id: 'rental-id',
+        userId: 'user-id',
+        powerbankId: 'pb-id',
+        status: RentalStatus.OVERDUE,
+        dueAt: new Date(Date.now() - 3 * 3600000),
+        hourlyOverageAmount: '1000',
+        maxOverageAmount: '2500',
+        totalChargedAmount: (BASE_RATE_KOBO + 2000).toString(),
+      } as Rental;
+      rentalsRepo.find.mockResolvedValue([rental]);
+      mockEntityManager.findOne.mockResolvedValue(rental);
+      mockEntityManager.find.mockResolvedValue([{ amount: '2000' } as RentalCharge]);
+      mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data);
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+
+      await service.runOverdueAccrual();
+
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        RentalCharge,
+        expect.objectContaining({ chargeType: RentalChargeType.OVERAGE, amount: '500' }),
+      );
+    });
+
+    it('carries on to the next rental when one fails', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const [broken, healthy] = ['broken', 'healthy'].map(
+        (id) =>
+          ({
+            id,
+            userId: 'user-id',
+            powerbankId: 'pb-id',
+            status: RentalStatus.OVERDUE,
+            dueAt: new Date(Date.now() - 3600000),
+            ...lateFees,
+            totalChargedAmount: BASE_RATE_KOBO.toString(),
+          }) as Rental,
+      );
+      rentalsRepo.find.mockResolvedValue([broken, healthy]);
+      mockEntityManager.findOne.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(healthy);
+      mockEntityManager.find.mockResolvedValue([]);
+      mockEntityManager.create.mockImplementation((_entity: unknown, data: unknown) => data);
+      ledgerService.getBalanceForUpdate.mockResolvedValue({ amount: 100000, currency: 'NGN' });
+
+      await service.runOverdueAccrual();
+
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ idempotencyKey: 'rental-overage:healthy:1' }),
+        mockEntityManager,
+      );
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('broken'));
+      error.mockRestore();
+    });
+
+    it('charges nothing for a rental checked in after the run started', async () => {
+      const dueAt = new Date(Date.now() - 3600000);
+      rentalsRepo.find.mockResolvedValue([{ id: 'rental-id', status: RentalStatus.OVERDUE, dueAt } as Rental]);
+      mockEntityManager.findOne.mockResolvedValue({
+        id: 'rental-id',
+        status: RentalStatus.RETURNED,
+        dueAt,
+        ...lateFees,
+      });
+
+      await service.runOverdueAccrual();
+
+      expect(mockEntityManager.save).not.toHaveBeenCalled();
+      expect(ledgerService.postTransaction).not.toHaveBeenCalled();
+    });
+
     it('should be idempotent and not post duplicate charge on re-run', async () => {
       const oneHourAgo = new Date(Date.now() - 3600000);
       const rental = {
@@ -433,6 +545,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: oneHourAgo,
+        ...lateFees,
         totalChargedAmount: (BASE_RATE_KOBO + HOURLY_OVERAGE_KOBO).toString(),
       } as Rental;
 
@@ -459,6 +572,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: twentyFourHoursAgo,
+        ...lateFees,
         baseChargeAmount: BASE_RATE_KOBO.toString(),
         baseChargeCurrency: 'NGN',
         totalChargedAmount: BASE_RATE_KOBO.toString(),
@@ -511,6 +625,7 @@ describe('RentalsService', () => {
         powerbankId: 'pb-id',
         status: RentalStatus.OVERDUE,
         dueAt: oneHourAgo,
+        ...lateFees,
         totalChargedAmount: BASE_RATE_KOBO.toString(),
       } as Rental;
 
@@ -560,6 +675,34 @@ describe('RentalsService', () => {
       ]);
 
       await expect(service.checkout({ id: userId, role: UserRole.USER }, dto)).rejects.toThrow(OutstandingBalanceExistsError);
+    });
+  });
+
+  describe('closeForMissingPowerbank', () => {
+    it('closes the open rental, recognises its base charge and records who did it', async () => {
+      const rental = {
+        id: 'rental-id',
+        status: RentalStatus.ACTIVE,
+        baseChargeAmount: BASE_RATE_KOBO.toString(),
+        baseChargeCurrency: 'NGN',
+      } as Rental;
+      mockEntityManager.find.mockResolvedValue([rental]);
+
+      await service.closeForMissingPowerbank('pb-id', 'staff-id', mockEntityManager as unknown as EntityManager);
+
+      expect(mockEntityManager.save).toHaveBeenCalledWith(
+        Rental,
+        expect.objectContaining({ id: 'rental-id', status: RentalStatus.UNRETURNED }),
+      );
+      expect(ledgerService.postTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ idempotencyKey: 'rental-base-recognize:rental-id' }),
+        mockEntityManager,
+      );
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ actorId: 'staff-id', action: 'rental.mark_unreturned' }),
+        mockEntityManager,
+      );
     });
   });
 

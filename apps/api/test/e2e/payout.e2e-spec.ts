@@ -11,6 +11,7 @@ import { User } from '../../src/platform/database/entities/user.entity';
 import { EvidenceItem } from '../../src/escrow/database/entities/evidence-item.entity';
 import { EvidencePhase } from '../../src/escrow/evidence/entities/evidence-phase.enum';
 import { KycTier } from '../../src/platform/identity/kyc/entities/kyc-tier.enum';
+import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
 import { LedgerService } from '../../src/platform/ledger/ledger.service';
 import { userWalletRef, providerClearingRef } from '../../src/platform/ledger/account-refs';
 import { PayoutStatus } from '../../src/platform/payments/entities/payout-status.enum';
@@ -87,10 +88,12 @@ describe('Payout (e2e)', () => {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function registerAndLogin(): Promise<{ userId: string; accessToken: string }> {
+  async function registerAndLogin(
+    role: UserRole = UserRole.USER,
+  ): Promise<{ userId: string; accessToken: string }> {
     const email = uniqueEmail();
     await request(server).post('/auth/register').send({ email, password });
-    await users.update({ email }, { emailVerifiedAt: new Date() });
+    await users.update({ email }, { emailVerifiedAt: new Date(), role });
     const loginResponse = await request(server).post('/auth/login').send({ email, password });
     const body = loginResponse.body as AuthTokensBody;
     return { userId: body.user.id, accessToken: body.accessToken };
@@ -365,6 +368,33 @@ describe('Payout (e2e)', () => {
 
     const clearingBalance = await ledger.getBalance(providerClearingRef('paystack', 'NGN'));
     expect(clearingBalance.currency).toBe('NGN');
+  });
+
+  it('pays a failed payout again only once, however often an admin retries it', async () => {
+    const { seller } = await createSellerWithWalletBalance(60_000);
+    const admin = await registerAndLogin(UserRole.ADMIN);
+    const response = await request(server)
+      .post('/payouts')
+      .set(auth(seller.accessToken))
+      .send({ amount: { amount: 20_000, currency: 'NGN' }, idempotencyKey: randomUUID() });
+    const payout = response.body as PayoutResponseBody;
+    await postSignedWebhook(transferPayload('transfer.failed', payout.reference, 20_000));
+
+    const retry = () =>
+      request(server)
+        .post(`/admin/payouts/${payout.id}/retry`)
+        .set(auth(admin.accessToken))
+        .send({ reason: 'The bank was down' });
+    await Promise.all([retry(), retry()]);
+    const again = await retry();
+
+    expect(again.status).toBe(409);
+    expect((again.body as ErrorBody).code).toBe('PAYOUT_ALREADY_RETRIED');
+    expect(await payouts.countBy({ sellerId: seller.userId })).toBe(2);
+    expect(await ledger.getBalance(userWalletRef(seller.userId, 'NGN'))).toEqual({
+      amount: 39_700,
+      currency: 'NGN',
+    });
   });
 
   it('rejects a payout request when no payout account has been saved', async () => {

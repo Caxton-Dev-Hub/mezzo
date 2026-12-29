@@ -34,6 +34,15 @@ export class OutstandingBalanceExistsError extends BadRequestException {
   }
 }
 
+export class LateRentalExistsError extends DomainError {
+  readonly code = 'LATE_RENTAL_EXISTS';
+  readonly statusCode = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('Return the late powerbank from the earlier rental before renting another one');
+  }
+}
+
 export class RentalNotActiveError extends BadRequestException {
   constructor(rentalId: string) {
     super(`Rental ${rentalId} is not in an active state`);

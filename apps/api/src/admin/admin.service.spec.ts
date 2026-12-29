@@ -476,6 +476,19 @@ describe('AdminService.postAdjustment', () => {
     );
   });
 
+  it.each(['NGN', 'USD'])('refuses to credit the %s wallet of the admin posting it', async (currency) => {
+    const harness = buildHarness();
+
+    await expect(
+      harness.service.postAdjustment(ADMIN_ID, {
+        ...dto,
+        creditAccountRef: `user:${ADMIN_ID}:wallet:${currency}`,
+      }),
+    ).rejects.toThrow(SelfCreditNotAllowedError);
+
+    expect(harness.postTransaction).not.toHaveBeenCalled();
+  });
+
   it('scopes the idempotency key to the actor and the exact amounts', async () => {
     const harness = buildHarness();
 

@@ -7,13 +7,16 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { CustomerRecord } from '../../src/charge/database/entities/customer-record.entity';
 import { Powerbank, PowerbankStatus } from '../../src/charge/database/entities/powerbank.entity';
+import { RentalPricing } from '../../src/charge/database/entities/rental-pricing.entity';
 import { Rental, RentalStatus } from '../../src/charge/database/entities/rental.entity';
 import { Shop } from '../../src/charge/database/entities/shop.entity';
 import { StaffAssignment } from '../../src/charge/database/entities/staff-assignment.entity';
+import { PricingService } from '../../src/charge/rentals/pricing.service';
 import { RentalsService } from '../../src/charge/rentals/rentals.service';
 import { Money } from '../../src/platform/common/money/money';
 import { User } from '../../src/platform/database/entities/user.entity';
 import { RecognizeStuckRentalBaseCharges1797500000000 } from '../../src/platform/database/migrations/1797500000000-RecognizeStuckRentalBaseCharges';
+import { KeepLateFeesOnRentals1797600000000 } from '../../src/platform/database/migrations/1797600000000-KeepLateFeesOnRentals';
 import { UserRole } from '../../src/platform/identity/users/entities/user-role.enum';
 import {
   rentalHoldingRef,
@@ -77,7 +80,7 @@ describe('Late returns (e2e)', () => {
     return (await app.get(LedgerService).getBalanceOrZero(ref, 'NGN')).amount;
   }
 
-  async function rentAndRunLate(hoursLate: number, number = '01'): Promise<Rental> {
+  async function registerCustomer(): Promise<Party> {
     const customer = await registerAndLogin();
     await db.getRepository(CustomerRecord).save({
       userId: customer.userId,
@@ -85,6 +88,10 @@ describe('Late returns (e2e)', () => {
       address: '12 Herbert Macaulay Way',
     });
     await postMoney(treasuryRef('NGN'), userWalletRef(customer.userId, 'NGN'), 500_000);
+    return customer;
+  }
+
+  async function checkOut(customer: Party, number: string) {
     const powerbank = await db.getRepository(Powerbank).save({
       shopId: shop.id,
       number,
@@ -92,17 +99,51 @@ describe('Late returns (e2e)', () => {
       replacementPriceAmount: '1500000',
       replacementPriceCurrency: 'NGN',
     });
-    const checkout = await post('/rentals/checkout', customer, {
+    return post('/rentals/checkout', customer, {
       powerbankId: powerbank.id,
       shopId: shop.id,
       customerEmail: customer.email,
     });
+  }
+
+  async function rentAndRunLate(
+    hoursLate: number,
+    number = '01',
+    customer?: Party,
+  ): Promise<Rental> {
+    const checkout = await checkOut(customer ?? (await registerCustomer()), number);
     expect(checkout.status).toBe(201);
     const { id } = (checkout.body as { rental: { id: string } }).rental;
     await db
       .getRepository(Rental)
       .update({ id }, { dueAt: new Date(Date.now() - hoursLate * 3_600_000 - 60_000) });
     return db.getRepository(Rental).findOneByOrFail({ id });
+  }
+
+  async function setLateFees(hourly: number, max: number): Promise<RentalPricing> {
+    const pricing = await db.getRepository(RentalPricing).save({
+      baseRateAmount: String(BASE_CHARGE),
+      baseRateCurrency: 'NGN',
+      hourlyOverageAmount: String(hourly),
+      maxOverageAmount: String(max),
+      rentalDurationMs: String(24 * 3_600_000),
+      effectiveFrom: new Date(),
+      createdBy: admin.userId,
+    });
+    app.get(PricingService).clearCache();
+    return pricing;
+  }
+
+  async function removeLateFees(pricing: RentalPricing): Promise<void> {
+    await db.getRepository(RentalPricing).delete({ id: pricing.id });
+    app.get(PricingService).clearCache();
+  }
+
+  async function lateFeesOf(rental: Rental): Promise<number> {
+    const { totalChargedAmount, baseChargeAmount } = await db
+      .getRepository(Rental)
+      .findOneByOrFail({ id: rental.id });
+    return Number(totalChargedAmount) - Number(baseChargeAmount);
   }
 
   async function powerbankStatus(rental: Rental): Promise<PowerbankStatus> {
@@ -184,5 +225,93 @@ describe('Late returns (e2e)', () => {
 
     expect((await post(`/rentals/${stuck.id}/checkin`, staff)).status).toBe(200);
     expect((await balanceOf(rentalRevenueRef())) - revenueBefore).toBe(BASE_CHARGE);
+  });
+
+  it('keeps the late fee a rental started with when the price goes up', async () => {
+    const before = await rentAndRunLate(3);
+    await app.get(RentalsService).runOverdueAccrual();
+    const pricing = await setLateFees(10_000, 240_000);
+    const after = await rentAndRunLate(3, '02');
+
+    await app.get(RentalsService).runOverdueAccrual();
+    await removeLateFees(pricing);
+
+    expect(await lateFeesOf(before)).toBe(7_500);
+    expect(await lateFeesOf(after)).toBe(30_000);
+  });
+
+  it('charges the other late rentals when one of them fails', async () => {
+    const first = await rentAndRunLate(3);
+    const broken = await rentAndRunLate(3, '02');
+    const last = await rentAndRunLate(3, '03');
+    const tooBigToCharge = '9223372036854775807';
+    await db
+      .getRepository(Rental)
+      .update(
+        { id: broken.id },
+        { hourlyOverageAmount: tooBigToCharge, maxOverageAmount: tooBigToCharge },
+      );
+
+    await app.get(RentalsService).runOverdueAccrual();
+
+    expect(await lateFeesOf(first)).toBe(7_500);
+    expect(await lateFeesOf(broken)).toBe(0);
+    expect(await lateFeesOf(last)).toBe(7_500);
+    await db.getRepository(Rental).delete({ id: broken.id });
+  });
+
+  it('refuses another rental until the late powerbank is back', async () => {
+    const customer = await registerCustomer();
+    const late = await rentAndRunLate(0, '01', customer);
+
+    const refused = await checkOut(customer, '02');
+
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'LATE_RENTAL_EXISTS' });
+    expect((await post(`/rentals/${late.id}/checkin`, staff)).status).toBe(200);
+    expect((await checkOut(customer, '03')).status).toBe(201);
+  });
+
+  it('closes the rental when staff mark its powerbank lost', async () => {
+    const rental = await rentAndRunLate(3);
+
+    const lost = await request(server)
+      .patch(`/powerbanks/${rental.powerbankId}/mark-lost`)
+      .set({ Authorization: `Bearer ${staff.accessToken}` });
+    await app.get(RentalsService).runOverdueAccrual();
+
+    expect(lost.status).toBe(200);
+    expect(await db.getRepository(Rental).findOneByOrFail({ id: rental.id })).toMatchObject({
+      status: RentalStatus.UNRETURNED,
+    });
+    expect(await powerbankStatus(rental)).toBe(PowerbankStatus.LOST);
+    expect(await lateFeesOf(rental)).toBe(0);
+    expect(await balanceOf(rentalHoldingRef(rental.id))).toBe(0);
+
+    expect((await post(`/rentals/${rental.id}/checkin`, staff)).status).toBe(200);
+    expect(await powerbankStatus(rental)).toBe(PowerbankStatus.CHARGING);
+  });
+
+  it('gives existing rentals the late fee that applied when they started', async () => {
+    const old = await rentAndRunLate(3);
+    const pricing = await setLateFees(10_000, 240_000);
+    const recent = await rentAndRunLate(3, '02');
+    const migration = new KeepLateFeesOnRentals1797600000000();
+    const queryRunner = db.createQueryRunner();
+
+    await migration.down(queryRunner);
+    await migration.up(queryRunner);
+    await queryRunner.release();
+    await removeLateFees(pricing);
+
+    const rentals = db.getRepository(Rental);
+    expect(await rentals.findOneByOrFail({ id: old.id })).toMatchObject({
+      hourlyOverageAmount: '2500',
+      maxOverageAmount: '60000',
+    });
+    expect(await rentals.findOneByOrFail({ id: recent.id })).toMatchObject({
+      hourlyOverageAmount: '10000',
+      maxOverageAmount: '240000',
+    });
   });
 });

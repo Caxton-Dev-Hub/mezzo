@@ -11,6 +11,8 @@ export interface RentalDetailResponse {
   status: RentalStatus;
   baseChargeAmount: string;
   baseChargeCurrency: string;
+  hourlyOverageAmount: string;
+  maxOverageAmount: string;
   totalChargedAmount: string;
   totalChargedCurrency: string;
 }
@@ -35,6 +37,8 @@ export function toRentalDetailResponse(rental: Rental): RentalDetailResponse {
     status: rental.status,
     baseChargeAmount: rental.baseChargeAmount,
     baseChargeCurrency: rental.baseChargeCurrency,
+    hourlyOverageAmount: rental.hourlyOverageAmount,
+    maxOverageAmount: rental.maxOverageAmount,
     totalChargedAmount: rental.totalChargedAmount,
     totalChargedCurrency: rental.totalChargedCurrency,
   };

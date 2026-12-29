@@ -133,7 +133,7 @@ order precedes the `save` call's. A user who requests a second reset link
 forwarding rule) can't have two live tokens outstanding; only the most
 recently issued one can ever succeed.
 
-## Why resetting a password revokes every refresh token for the user
+## Why resetting a password ends every session at once
 
 `PasswordResetService.reset()` ends with
 `refreshTokens.update({ userId }, { revokedAt: now })` for every
@@ -142,6 +142,10 @@ reset is the one action a user takes specifically because they suspect
 their credential is compromised, so every existing session — including
 ones on devices the user didn't initiate the reset from — is logged out
 as part of the same operation, not left to expire on its own schedule.
+
+Revoking refresh tokens alone leaves access tokens working until they expire,
+so `reset()` also calls `TokenService.cutOffAccessTokens()`, which makes the
+guard refuse any access token issued before the reset.
 
 ## Why the JWKS fetch is cooldown-gated and deduplicated
 
@@ -199,6 +203,7 @@ endpoint can be used to enumerate registered addresses.
 | `InvalidPasswordResetTokenError` | 400 | Reset token unknown, already used, expired, or its user no longer exists |
 | `InvalidVerificationCodeError` | 400 | Verification code wrong, expired, already used, max-attempts exhausted, or the email is unknown/already verified |
 | `EmailAlreadyRegisteredError` | 409 | `register()` with an email already in `users` (thrown from `UsersService`, not this module) |
+| `PhoneAlreadyInUseError` | 409 | Phone code is right, but another account has verified the number |
 | `RateLimitExceededError` | 429 | Too many attempts against a guarded auth endpoint from one IP within the configured window (shared with other rate-limited modules) |
 
 ## Key pieces
@@ -262,4 +267,16 @@ endpoint can be used to enumerate registered addresses.
 - **Sending and checking codes are rate limited per user.** A resend costs
   money and also resets the attempt counter, so without a limit a caller could
   run up the SMS bill or guess codes indefinitely.
+- **A number can be verified on one account.** Charge relies on a verified
+  number to reach a customer about a late powerbank, and a second account on
+  the same number was a way around a debt. `verifiedPhone` holds the number in
+  one format, so `0803…` and `+234 803…` count as the same, and a unique index
+  settles two accounts verifying it together. The check runs after the code is
+  confirmed, so nobody can use it to find out who has an account.
+- **Accounts that already shared a number were left alone.** The migration
+  gives the number to whoever verified it first. The others stay verified, with
+  no `verifiedPhone`, so no customer lost access.
+- **A code only verifies the number it was texted to.** The stored hash covers
+  the number and the code. Otherwise two resend requests racing each other
+  could verify someone else's number with a code sent to your own.
 - **Phone numbers stay out of the logs.** Log lines carry the user id instead.

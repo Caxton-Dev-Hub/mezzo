@@ -7,6 +7,7 @@ describe('classifyCheckoutError', () => {
     [new ApiError(403, 'Forbidden', 'PHONE_NOT_VERIFIED'), 'PHONE_NOT_VERIFIED'],
     [new ApiError(403, 'Your phone number must be verified before renting'), 'PHONE_NOT_VERIFIED'],
     [new ApiError(403, 'Staff must take your photo', 'CUSTOMER_RECORD_REQUIRED'), 'CUSTOMER_RECORD_REQUIRED'],
+    [new ApiError(409, 'Return the late powerbank', 'LATE_RENTAL_EXISTS'), 'LATE_RENTAL'],
     [new ApiError(400, 'Customer has an outstanding balance'), 'OUTSTANDING_BALANCE'],
     [new ApiError(400, 'Insufficient funds'), 'INSUFFICIENT_FUNDS'],
     [new ApiError(409, 'Powerbank is not available'), 'UNAVAILABLE'],
