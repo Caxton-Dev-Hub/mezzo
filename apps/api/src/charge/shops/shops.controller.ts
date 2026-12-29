@@ -107,7 +107,7 @@ export class ShopsController {
   }
 
   @Get('verifications')
-  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.ADMIN)
   async listVerificationSubmissions(
     @Query('status') status?: string,
   ): Promise<VerificationSubmissionResponse[]> {
@@ -119,7 +119,7 @@ export class ShopsController {
   }
 
   @Get('verifications/:id')
-  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.ADMIN)
   async getVerification(@Param('id') id: string): Promise<VerificationSubmissionResponse> {
     const verification = await this.shopsService.getVerification(id);
     return toVerificationSubmissionResponse(verification);

@@ -21,3 +21,12 @@ export class SelfCreditNotAllowedError extends DomainError {
     super('You cannot credit your own wallet');
   }
 }
+
+export class StaffNicknameEditNotAllowedError extends DomainError {
+  readonly code = 'STAFF_NICKNAME_EDIT_NOT_ALLOWED';
+  readonly statusCode = HttpStatus.FORBIDDEN;
+
+  constructor() {
+    super('Staff can only edit a customer’s nickname');
+  }
+}

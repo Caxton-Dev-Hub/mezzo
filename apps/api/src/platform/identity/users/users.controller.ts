@@ -1,7 +1,9 @@
 import { Controller, Get, NotFoundException, Query } from '@nestjs/common';
+import { userSearchQuerySchema, UserSearchQueryDto } from '@mezzo/shared-types';
 import { ReferralSummary, UsersService } from './users.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { UserRole } from './entities/user-role.enum';
 import { toUserResponse, UserResponse } from './dto/user-response';
@@ -43,12 +45,12 @@ export class UsersController {
   @Get('search')
   @Roles(UserRole.STAFF, UserRole.ADMIN)
   async search(
-    @Query('q') q: string,
-    @Query('role') role?: UserRole,
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Query(new ZodValidationPipe(userSearchQuerySchema)) query: UserSearchQueryDto,
   ): Promise<Array<{ id: string; email: string; emailVerified: boolean }>> {
     const { items } = await this.usersService.search({
-      q,
-      role: role || UserRole.USER,
+      q: query.q,
+      role: currentUser.role === UserRole.ADMIN ? (query.role as UserRole) : UserRole.USER,
       page: 1,
       pageSize: 10,
     });

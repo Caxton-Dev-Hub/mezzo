@@ -21,6 +21,13 @@ export const userResponseSchema = z.object({
 
 export type UserResponse = z.infer<typeof userResponseSchema>;
 
+export const userSearchQuerySchema = z.object({
+  q: z.string().trim().min(2).max(320),
+  role: userRoleSchema.default('USER'),
+});
+
+export type UserSearchQueryDto = z.infer<typeof userSearchQuerySchema>;
+
 export const referralCodeSchema = z
   .string()
   .trim()

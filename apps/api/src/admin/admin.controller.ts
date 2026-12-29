@@ -208,7 +208,7 @@ export class AdminController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updateUserNicknameSchema)) dto: UpdateUserNicknameDto,
   ): Promise<{ nickname: string | null }> {
-    return this.adminService.updateNickname(currentUser.id, id, dto.nickname);
+    return this.adminService.updateNickname(currentUser, id, dto.nickname);
   }
 
   @Patch('users/:id/verify-email')
@@ -427,7 +427,7 @@ export class AdminController {
   }
 
   @Get('dashboard/statistics')
-  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.ADMIN)
   async getDashboardStatistics() {
     return this.adminService.getDashboardStatistics();
   }

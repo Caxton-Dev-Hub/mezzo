@@ -52,7 +52,7 @@ describe('ShopsController', () => {
           useValue: {
             getPresignedUploadUrl: jest.fn(),
             getPresignedDownloadUrl: jest.fn(),
-            getObject: jest.fn(),
+            readUpload: jest.fn(),
             deleteObject: jest.fn(),
           },
         },
