@@ -14,6 +14,10 @@ const stringWithDefault = (fallback: string) =>
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
+  TRUSTED_PROXY_HOPS: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().nonnegative().default(1),
+  ),
   CORS_ORIGINS: stringWithDefault('http://localhost:3001,http://localhost:3100'),
   WEB_APP_URL: z.string().url().default('http://localhost:3001'),
   CHARGE_APP_URL: z.string().url().default('http://localhost:3002'),
