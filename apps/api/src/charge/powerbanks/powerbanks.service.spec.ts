@@ -1,9 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository, QueryFailedError } from 'typeorm';
+import { DataSource, Repository, QueryFailedError } from 'typeorm';
 import { PowerbanksService } from './powerbanks.service';
 import { Powerbank, PowerbankStatus } from '../database/entities/powerbank.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { RentalsService } from '../rentals/rentals.service';
 import { ShopsService } from '../shops/shops.service';
 import {
   PowerbankNotFoundError,
@@ -17,8 +18,14 @@ describe('PowerbanksService', () => {
   let powerbanksRepo: jest.Mocked<Repository<Powerbank>>;
   let shopsService: jest.Mocked<ShopsService>;
   let auditService: jest.Mocked<AuditService>;
+  const closeForMissingPowerbank = jest.fn();
+  const manager = {
+    findOne: jest.fn(),
+    save: jest.fn((_entity: unknown, powerbank: Powerbank) => Promise.resolve(powerbank)),
+  };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PowerbanksService,
@@ -42,6 +49,11 @@ describe('PowerbanksService', () => {
           useValue: {
             record: jest.fn(),
           },
+        },
+        { provide: RentalsService, useValue: { closeForMissingPowerbank } },
+        {
+          provide: DataSource,
+          useValue: { transaction: (work: (m: typeof manager) => Promise<unknown>) => work(manager) },
         },
       ],
     }).compile();
@@ -286,85 +298,40 @@ describe('PowerbanksService', () => {
     );
   });
 
-  describe('markLost', () => {
+  describe.each([
+    { method: 'markLost', status: PowerbankStatus.LOST, action: 'powerbank.mark_lost' },
+    { method: 'markUnreturned', status: PowerbankStatus.UNRETURNED, action: 'powerbank.mark_unreturned' },
+  ] as const)('$method', ({ method, status, action }) => {
     it('should throw PowerbankNotFoundError if powerbank does not exist', async () => {
-      powerbanksRepo.findOne.mockResolvedValue(null);
+      manager.findOne.mockResolvedValue(null);
 
-      await expect(service.markLost('pb-id', 'actor-id')).rejects.toThrow(
-        PowerbankNotFoundError,
-      );
+      await expect(service[method]('pb-id', 'actor-id')).rejects.toThrow(PowerbankNotFoundError);
     });
 
-    it('should update status to LOST and record audit', async () => {
-      const powerbank = {
+    it('closes the open rental and records the change in one transaction', async () => {
+      manager.findOne.mockResolvedValue({
         id: 'pb-id',
         number: '2',
-        status: PowerbankStatus.AVAILABLE,
-        shopId: 'shop-1',
-      } as Powerbank;
-
-      const updated = {
-        ...powerbank,
-        status: PowerbankStatus.LOST,
-      } as Powerbank;
-
-      powerbanksRepo.findOne.mockResolvedValue(powerbank);
-      powerbanksRepo.save.mockResolvedValue(updated);
-      auditService.record.mockResolvedValue({} as never);
-
-      const result = await service.markLost('pb-id', 'actor-id');
-
-      expect(result.status).toBe(PowerbankStatus.LOST);
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(auditService.record).toHaveBeenCalledWith({
-        actorId: 'actor-id',
-        action: 'powerbank.mark_lost',
-        entityType: 'Powerbank',
-        entityId: 'pb-id',
-        before: { status: PowerbankStatus.AVAILABLE, shopId: 'shop-1' },
-        after: { status: PowerbankStatus.LOST, shopId: 'shop-1' },
-      });
-    });
-  });
-
-  describe('markUnreturned', () => {
-    it('should throw PowerbankNotFoundError if powerbank does not exist', async () => {
-      powerbanksRepo.findOne.mockResolvedValue(null);
-
-      await expect(service.markUnreturned('pb-id', 'actor-id')).rejects.toThrow(
-        PowerbankNotFoundError,
-      );
-    });
-
-    it('should update status to UNRETURNED and record audit', async () => {
-      const powerbank = {
-        id: 'pb-id',
-        number: '4',
         status: PowerbankStatus.RENTED,
-        shopId: 'shop-2',
-      } as Powerbank;
-
-      const updated = {
-        ...powerbank,
-        status: PowerbankStatus.UNRETURNED,
-      } as Powerbank;
-
-      powerbanksRepo.findOne.mockResolvedValue(powerbank);
-      powerbanksRepo.save.mockResolvedValue(updated);
-      auditService.record.mockResolvedValue({} as never);
-
-      const result = await service.markUnreturned('pb-id', 'actor-id');
-
-      expect(result.status).toBe(PowerbankStatus.UNRETURNED);
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(auditService.record).toHaveBeenCalledWith({
-        actorId: 'actor-id',
-        action: 'powerbank.mark_unreturned',
-        entityType: 'Powerbank',
-        entityId: 'pb-id',
-        before: { status: PowerbankStatus.RENTED, shopId: 'shop-2' },
-        after: { status: PowerbankStatus.UNRETURNED, shopId: 'shop-2' },
+        shopId: 'shop-1',
       });
+
+      const result = await service[method]('pb-id', 'actor-id');
+
+      expect(result.status).toBe(status);
+      expect(closeForMissingPowerbank).toHaveBeenCalledWith('pb-id', 'actor-id', manager);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(auditService.record).toHaveBeenCalledWith(
+        {
+          actorId: 'actor-id',
+          action,
+          entityType: 'Powerbank',
+          entityId: 'pb-id',
+          before: { status: PowerbankStatus.RENTED, shopId: 'shop-1' },
+          after: { status, shopId: 'shop-1' },
+        },
+        manager,
+      );
     });
   });
 });

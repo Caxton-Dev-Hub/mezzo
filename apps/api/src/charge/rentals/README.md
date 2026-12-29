@@ -22,6 +22,12 @@ Nobody can rent until staff have saved their photo and address (see the customer
 
 Checkout requires users to have zero uncleared outstanding balances before renting a new powerbank. This prevents accumulation of uncollectable debt and ensures customers settle previous charges before creating new rental obligations. The alternative (allowing rentals with outstanding balances) would increase financial risk, particularly for high-volume repeat customers.
 
+### Checkout refuses a customer who already has a late powerbank
+
+A customer whose rental is past its due time, or unreturned, cannot start another one until the unit is checked in. The outstanding balance check does not cover this: late fees are taken from the wallet, so a customer with money in it has no debt and could keep collecting powerbanks. The due time is compared directly, because the overdue job only marks a rental late once an hour.
+
+A rental stops counting once its replacement has been charged, because the customer has then paid for the unit. A reversed replacement counts again. Customers can still hold several powerbanks at once as long as none is late.
+
 ### Checkout requires the base rate up front
 
 Checkout refuses to start a rental when the wallet holds less than the base rate. The base charge moves wallet funds into the rental's holding account inside the same transaction that creates the rental, and the ledger does not stop a wallet going negative on its own, so without this check a customer could rent with an empty wallet and the shortfall would never be collected.
@@ -69,11 +75,19 @@ Check-in sets the powerbank to `CHARGING` rather than `AVAILABLE`. A returned un
 
 The overdue accrual job runs every hour via BullMQ repeatable job (`0 * * * *`) rather than computing charges in real-time on every request. This balances responsiveness with database and ledger load: hourly granularity provides acceptable latency for customers (fees are transparent and capped) while avoiding the overhead of per-request accrual checks across all active rentals. Real-time accrual would require either expensive queries on every rental read or complex event-driven triggers.
 
+### A rental keeps the late fee it started with
+
+Checkout copies the hourly fee and its cap onto the rental, and accrual reads them from there. Accrual compares what should have been charged so far with what was charged, so reading the current price would bill a price rise for hours already paid, and charge customers a fee they never agreed to. The app shows a rental's own fees for the same reason.
+
+### One failing rental does not stop the others
+
+The overdue job charges each rental in its own transaction and logs a failure instead of throwing. Before this, one bad row stopped the run and every rental after it went uncharged, every hour. The next run retries the failed one, and catches up on the hours it missed.
+
 ### Accrual uses idempotency keys with hoursOverdue
 
 Each overage charge posts to the ledger with an idempotency key of `rental-overage:{rentalId}:{hoursOverdue}`. This ensures exactly-once semantics even if the accrual job runs multiple times for the same hour milestone (e.g., due to worker restart, job retry, or scheduler drift). The key includes `hoursOverdue` so that each hourly increment is a distinct transaction: hour 1 posts 2500 kobo, hour 2 posts another 2500 kobo, and so on. Without the hour component, re-running the job at hour 12 would incorrectly skip all charges after the first one.
 
-The accrual logic computes the total charge that should have been posted (`hoursOverdue * HOURLY_OVERAGE_KOBO`, capped at `MAX_OVERAGE_KOBO`) and subtracts the sum of existing overage charges to derive the delta. This ensures late or skipped job runs catch up correctly: if the job doesn't run at hour 3 but runs at hour 4, it posts 10000 kobo (4 * 2500) minus any previously posted charges.
+The accrual logic computes the total charge that should have been posted (`hoursOverdue` times the rental's hourly fee, capped at its maximum) and subtracts the sum of existing overage charges to derive the delta. This ensures late or skipped job runs catch up correctly: if the job doesn't run at hour 3 but runs at hour 4, it posts 10000 kobo (4 * 2500) minus any previously posted charges.
 
 ### Replacement charges take what the wallet holds and record the rest as debt
 
