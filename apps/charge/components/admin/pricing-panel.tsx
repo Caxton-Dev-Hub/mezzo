@@ -144,7 +144,7 @@ export function PricingPanel() {
     return (
       <Card className="animate-rise-in">
         <CardHeader
-          title="Current pricing"
+          title="Rental pricing"
           description={`In effect since ${formatDateTime(pricing.effective_from)}`}
           action={
             <Button

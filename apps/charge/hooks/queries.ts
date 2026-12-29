@@ -6,6 +6,7 @@ import { checkoutSchema } from '@mezzo/shared-types';
 import {
   getAvailablePowerbanks,
   getCustomer,
+  getDeviceChargingPrices,
   getPublicPricing,
   getRentals,
   getShopDirectory,
@@ -40,6 +41,9 @@ export const queryKeys = {
   me: ['users', 'me'] as const,
   referral: ['users', 'me', 'referral'] as const,
   dashboard: ['admin-dashboard'] as const,
+  deviceCharging: ['device-charging'] as const,
+  deviceChargingPrices: ['device-charging', 'prices'] as const,
+  deviceChargingPayments: (view: 'own' | 'shop') => ['device-charging', 'payments', view] as const,
   staffCash: ['staff-cash'] as const,
   ownStaffCash: ['staff-cash', 'me'] as const,
   staffCashDetail: (staffId: string) => ['staff-cash', staffId] as const,
@@ -47,6 +51,10 @@ export const queryKeys = {
 
 export function usePricing() {
   return useQuery({ queryKey: queryKeys.pricing, queryFn: getPublicPricing, staleTime: 5 * 60_000 });
+}
+
+export function useDeviceChargingPrices() {
+  return useQuery({ queryKey: queryKeys.deviceChargingPrices, queryFn: getDeviceChargingPrices });
 }
 
 export function useRentals(enabled = true) {
@@ -87,7 +95,7 @@ export function useShopDirectory() {
     (shopId: string): string | null => data?.find((item) => item.id === shopId)?.location ?? null,
     [data],
   );
-  return { shopName, shopLocation };
+  return { shops: data ?? [], shopName, shopLocation };
 }
 
 export function useCustomer(userId: string | null) {

@@ -108,6 +108,7 @@ export const walletActivityKindSchema = z.enum([
   'PAYOUT',
   'PAYOUT_REVERSAL',
   'ADMIN_CREDIT',
+  'DEVICE_CHARGING',
   'OTHER',
 ]);
 

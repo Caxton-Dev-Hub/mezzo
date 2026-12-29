@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BatteryCharging, History, IdCard, Phone, Plus, QrCode, Wallet } from 'lucide-react';
+import { ArrowRight, BatteryCharging, History, IdCard, Phone, Plus, QrCode, Wallet, Zap } from 'lucide-react';
 import { RentalCard } from '@/components/rental-card';
 import { WalletBalanceChip } from '@/components/wallet-balance-chip';
 import { LazyAddFundsModal } from '@/components/lazy';
@@ -163,6 +163,10 @@ export default function DashboardPage() {
               <ButtonLink href="/browse" className="w-full" size="lg">
                 <QrCode className="h-4 w-4" />
                 Rent a powerbank
+              </ButtonLink>
+              <ButtonLink href="/charging" variant="secondary" className="w-full" size="lg">
+                <Zap className="h-4 w-4" />
+                Charge a device
               </ButtonLink>
               {!isStaffMember ? (
                 <Button variant="secondary" className="w-full" size="lg" onClick={() => setFundsOpen(true)}>

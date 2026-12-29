@@ -44,7 +44,7 @@ Mezzo is a full-stack application: a NestJS API that owns every rule about money
 
 **Mezzo Escrow** — The core product described above. Located at `apps/web`.
 
-**Mezzo Charge** — A powerbank rental and phone accessories management system for physical shops. Customers rent powerbanks for ₦600/24h with transparent overage billing. Features identity verification with photo upload, wallet-based payments via Flutterwave, staff management, and admin oversight. Located at `apps/charge`. See [RUNBOOK-charge.md](./RUNBOOK-charge.md) for deployment instructions.
+**Mezzo Charge** — A powerbank rental and phone accessories management system for physical shops. Customers rent powerbanks for ₦600/24h with transparent overage billing, and pay from their wallet to charge their own devices. Features identity verification with photo upload, wallet-based payments via Flutterwave, staff management, and admin oversight. Located at `apps/charge`. See [RUNBOOK-charge.md](./RUNBOOK-charge.md) for deployment instructions.
 
 ## Transaction Flow
 
@@ -220,7 +220,7 @@ apps/
         chat/                  in-transaction messaging
         receipts/ whatsapp/ waitlist/
       charge/                  Mezzo Charge product: never imports escrow/
-        shops/ rentals/ powerbanks/ accessories/
+        shops/ rentals/ powerbanks/ accessories/ device-charging/
       admin/                   admin console for both products (split per context in a later phase)
       <context>/database/entities/   TypeORM entities, owned by their context
     test/

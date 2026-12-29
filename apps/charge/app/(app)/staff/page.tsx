@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AlarmClock, BatteryCharging, PackageCheck, ScanLine, ShoppingBag } from 'lucide-react';
 import { AccessoryForm } from '@/components/accessory-form';
+import { DeviceChargingPayments } from '@/components/device-charging-payments';
 import { RentalActions } from '@/components/rental-actions';
 import { RentalCard } from '@/components/rental-card';
 import { StaffCashPanel } from '@/components/staff-cash-panel';
@@ -21,7 +22,7 @@ import { useNow } from '@/hooks/use-now';
 import { useAuthStore } from '@/lib/auth';
 import { isOpenRental, rentalTimeline } from '@/lib/rental';
 
-type Tab = 'rentals' | 'checkout' | 'customers' | 'cash' | 'sales';
+type Tab = 'rentals' | 'checkout' | 'charging' | 'customers' | 'cash' | 'sales';
 
 export default function StaffPage() {
   const [tab, setTab] = useState<Tab>('rentals');
@@ -79,6 +80,7 @@ export default function StaffPage() {
         items={[
           { value: 'rentals', label: 'Active rentals', count: open.length },
           { value: 'checkout', label: 'New rental' },
+          { value: 'charging', label: 'Charging' },
           { value: 'customers', label: 'Customers' },
           ...(role === 'STAFF' ? [{ value: 'cash' as const, label: 'Cash top-up' }] : []),
           { value: 'sales', label: 'Accessory sale' },
@@ -123,6 +125,12 @@ export default function StaffPage() {
       {tab === 'checkout' ? (
         <div className="max-w-2xl animate-fade-in">
           <StaffCheckoutForm />
+        </div>
+      ) : null}
+
+      {tab === 'charging' ? (
+        <div className="max-w-2xl animate-fade-in">
+          <DeviceChargingPayments view="shop" />
         </div>
       ) : null}
 

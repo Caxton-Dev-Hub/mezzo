@@ -20,6 +20,7 @@ function useNavItems(): NavItem[] {
   const items: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/browse', label: 'Rent' },
+    { href: '/charging', label: 'Charge' },
     { href: '/wallet', label: 'Wallet' },
   ];
   if (isStaff) {

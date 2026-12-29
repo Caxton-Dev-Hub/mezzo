@@ -226,6 +226,16 @@ describe('WalletService.listActivity', () => {
     expect(item.kind).toBe('ADMIN_CREDIT');
   });
 
+  it('labels a device charging payment', async () => {
+    const harness = buildHarness({
+      activity: [buildActivity({ idempotencyKey: 'device-charging:payment-1' })],
+    });
+
+    const [item] = await harness.service.listActivity(USER_ID);
+
+    expect(item.kind).toBe('DEVICE_CHARGING');
+  });
+
   it('falls back to OTHER for an unrecognised posting key', async () => {
     const harness = buildHarness({
       activity: [buildActivity({ idempotencyKey: 'manual-adjustment:1' })],

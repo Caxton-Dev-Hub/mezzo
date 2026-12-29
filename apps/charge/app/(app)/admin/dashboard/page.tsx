@@ -48,6 +48,11 @@ const PricingPanel = dynamic(() => import('@/components/admin/pricing-panel').th
   loading: () => <Skeleton className="h-80 w-full rounded-2xl" />,
 });
 
+const DeviceChargingPricesPanel = dynamic(
+  () => import('@/components/admin/device-charging-prices-panel').then((mod) => mod.DeviceChargingPricesPanel),
+  { ssr: false, loading: () => <Skeleton className="h-80 w-full rounded-2xl" /> },
+);
+
 const CreditUserModal = dynamic(
   () => import('@/components/admin/credit-user-modal').then((mod) => mod.CreditUserModal),
   { ssr: false },
@@ -229,7 +234,7 @@ function FinanceContent() {
       <PageHeader
         eyebrow="Admin"
         title="Finance"
-        description="Revenue, ledger activity and rental pricing."
+        description="Revenue, ledger activity, rental pricing and charging prices."
         actions={
           <Button onClick={() => setCrediting(true)}>
             <Wallet className="h-4 w-4" />
@@ -245,7 +250,14 @@ function FinanceContent() {
           { value: 'pricing', label: 'Pricing', href: '/admin/dashboard?tab=pricing' },
         ]}
       />
-      {tab === 'pricing' ? <PricingPanel /> : <Overview />}
+      {tab === 'pricing' ? (
+        <div className="space-y-6">
+          <PricingPanel />
+          <DeviceChargingPricesPanel />
+        </div>
+      ) : (
+        <Overview />
+      )}
       {crediting ? <CreditUserModal open onClose={() => setCrediting(false)} /> : null}
     </>
   );
