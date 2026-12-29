@@ -43,7 +43,15 @@ also means each check sees postings made earlier in the same transaction.
 
 ### Revenue is recognised when a rental closes
 
-The base charge is held in `holding:rental:<id>` while a rental is open, so it can still be reversed if something goes wrong at the counter. Check-in and mark-unreturned move it to `platform:rental_revenue` under the idempotency key `rental-base-recognize:<id>`, which is what the revenue dashboard reads. Both actions only apply to `ACTIVE` or `OVERDUE` rentals, so checking in twice cannot overwrite the return time or post revenue twice.
+The base charge is held in `holding:rental:<id>` while a rental is open, so it can still be reversed if something goes wrong at the counter. Check-in, mark-unreturned and the overdue job reaching the 24-hour cap all move it to `platform:rental_revenue` under the idempotency key `rental-base-recognize:<id>`, which is what the revenue dashboard reads. The shared key means an unreturned rental that is checked in later does not post revenue twice, and a `RETURNED` rental cannot be checked in again, so its return time is never overwritten.
+
+The overdue job used to skip this step, which left the base charge of every rental that hit the cap in holding. `RecognizeStuckRentalBaseCharges` posts the missing revenue for those rentals, dated when the migration runs.
+
+### An unreturned powerbank can still come back
+
+`UNRETURNED` means late, not gone. Staff check the unit in as usual, which closes the rental and stops an admin from charging a replacement for a powerbank that is back on the shelf. A replacement charged before the return stays in place until an admin reverses it, because refunding is a decision for a person.
+
+Check-in only moves the powerbank to `CHARGING` if it is still `UNRETURNED` or `LOST`. Staff may already have put it back in circulation by hand, and it may be out with another customer.
 
 ### Staff see only their shops
 
@@ -95,7 +103,7 @@ At the 48-hour mark (24 hours rental + 24 hours overage), the rental transitions
 - `ACTIVE`: Rental created at checkout, base charge posted
 - `OVERDUE`: First overage charge posted (rental past due date, under 24 overage hours)
 - `UNRETURNED`: 24 overage hours elapsed, capped at maximum charge
-- `RETURNED`: Customer returned powerbank, checked in by staff
+- `RETURNED`: Customer returned powerbank, checked in by staff, from any of the states above
 
 Powerbank status mirrors rental status: `AVAILABLE` → `RENTED` → `OVERDUE` → `UNRETURNED` (or `RETURNED`).
 
