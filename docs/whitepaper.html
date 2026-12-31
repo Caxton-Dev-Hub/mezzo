@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mezzo white paper</title>
+    <meta
+      name="description"
+      content="How Mezzo holds money between two strangers, records evidence before payment, and settles disputes with a human arbiter advised by AI."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #16241c;
+        --soft: #4f5d50;
+        --rule: #d3dac6;
+        --mint: #0a7a52;
+        --pale: #dcefe3;
+        --blue: #2e5fc2;
+        --paleblue: #dfe7f8;
+        --pad: max(20px, calc(50vw - 380px));
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: #fff;
+        color: var(--ink);
+        font: 17px/1.6 'Hanken Grotesk', system-ui, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: 'Instrument Serif', Georgia, serif;
+        font-weight: 400;
+        line-height: 1.08;
+        margin: 0;
+        text-wrap: balance;
+      }
+      header {
+        background: var(--mint);
+        color: #fff;
+        padding: 56px var(--pad) 48px;
+      }
+      header p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(42px, 8vw, 66px);
+        margin: 18px 0 26px;
+      }
+      header .lead {
+        font-size: 20px;
+        line-height: 1.5;
+      }
+      header .lead + .lead {
+        margin-top: 14px;
+      }
+      main,
+      footer {
+        padding-inline: var(--pad);
+      }
+      h2 {
+        font-size: 36px;
+        margin: 56px 0 14px;
+        break-after: avoid;
+      }
+      h3 {
+        font-size: 25px;
+        margin: 30px 0 8px;
+        break-after: avoid;
+      }
+      p,
+      ul {
+        margin: 0 0 14px;
+        orphans: 3;
+        widows: 3;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 7px;
+      }
+      a {
+        color: inherit;
+      }
+      figure {
+        margin: 26px 0;
+        break-inside: avoid;
+      }
+      figcaption {
+        font-size: 15px;
+        line-height: 1.45;
+        color: var(--soft);
+        margin-top: 12px;
+      }
+      .steps {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      .steps li {
+        margin: 0;
+        font-size: 14.5px;
+        line-height: 1.38;
+        display: flex;
+        flex-direction: column;
+      }
+      .steps i {
+        font-style: normal;
+        font-weight: 600;
+        font-size: 14px;
+        white-space: nowrap;
+        height: 34px;
+        line-height: 34px;
+        padding-left: 10px;
+      }
+      .steps div {
+        padding: 12px 12px 0 0;
+      }
+      .steps b {
+        display: block;
+        font: 400 23px/1.1 'Instrument Serif', Georgia, serif;
+        margin-bottom: 4px;
+      }
+      .steps span {
+        display: block;
+        color: var(--soft);
+      }
+      .buyer i {
+        background: var(--paleblue);
+        color: #1f4494;
+      }
+      .held i {
+        background: var(--mint);
+        color: #fff;
+      }
+      .seller i {
+        background: var(--pale);
+        color: #075c3e;
+      }
+      .split {
+        display: grid;
+        gap: 16px;
+      }
+      .split h4 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0 0 6px;
+      }
+      .bar {
+        display: flex;
+        gap: 2px;
+        height: 34px;
+      }
+      .bar span {
+        display: block;
+      }
+      .split p {
+        margin: 6px 0 0;
+        font-size: 15px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 22px;
+        font-variant-numeric: tabular-nums;
+      }
+      .split p span::before {
+        content: '';
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        margin-right: 7px;
+        background: var(--c);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 18px 0 22px;
+        font-size: 16px;
+        line-height: 1.45;
+      }
+      tr {
+        break-inside: avoid;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 9px 18px 9px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      thead th {
+        font-weight: 600;
+        border-bottom: 2px solid var(--ink);
+      }
+      tbody th {
+        font-weight: 600;
+        width: 34%;
+      }
+      th:last-child,
+      td:last-child {
+        padding-right: 0;
+      }
+      footer {
+        margin-top: 48px;
+        padding-block: 22px 48px;
+        border-top: 1px solid var(--rule);
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--soft);
+      }
+      footer h2 {
+        font-size: 25px;
+        color: var(--ink);
+        margin: 0 0 8px;
+      }
+      footer p {
+        margin-bottom: 8px;
+      }
+      @media screen and (max-width: 640px) {
+        .steps {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .steps li {
+          display: grid;
+          grid-template-columns: 124px minmax(0, 1fr);
+        }
+        .steps i {
+          height: auto;
+        }
+        .steps div {
+          padding: 6px 0 16px 14px;
+        }
+        th,
+        td {
+          padding-right: 12px;
+        }
+        table {
+          font-size: 15px;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 17mm 0 18mm;
+        @bottom-center {
+          content: 'Mezzo white paper, draft 1     ' counter(page);
+          font: 9pt 'Hanken Grotesk', sans-serif;
+          color: #4f5d50;
+        }
+      }
+      @page :first {
+        margin-top: 0;
+      }
+      @media print {
+        :root {
+          --pad: 20mm;
+        }
+        body {
+          font-size: 10.8pt;
+          line-height: 1.5;
+        }
+        header {
+          padding-block: 20mm 13mm;
+        }
+        h1 {
+          font-size: 44pt;
+        }
+        header .lead {
+          font-size: 13pt;
+        }
+        h2 {
+          font-size: 24pt;
+          margin-top: 11mm;
+        }
+        h3 {
+          font-size: 16.5pt;
+          margin-top: 6mm;
+        }
+        table {
+          font-size: 10pt;
+        }
+        figcaption,
+        .split p {
+          font-size: 9.6pt;
+        }
+        .split h4 {
+          font-size: 10.5pt;
+        }
+        .steps li {
+          font-size: 9.3pt;
+        }
+        .steps i {
+          font-size: 9pt;
+        }
+        .steps b {
+          font-size: 15pt;
+        }
+        footer {
+          font-size: 9.4pt;
+          margin-top: 9mm;
+          padding-bottom: 0;
+          break-inside: avoid;
+        }
+        footer h2 {
+          font-size: 15pt;
+          margin-top: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p>Mezzo white paper. Draft 1, 31 December 2026</p>
+      <h1>Escrow that starts with the evidence</h1>
+      <p class="lead">
+        Two strangers who trade at a distance each carry one risk. The buyer may pay and receive the
+        wrong item, or nothing. The seller may ship and never be paid. Mezzo holds the money between
+        them, and it will not let a deal begin until there is a photo of the item on record.
+      </p>
+      <p class="lead">
+        If the deal goes wrong, a human arbiter decides who gets the money. An AI model can advise the
+        arbiter, but it has no way to move money itself. Mezzo is built and is not yet open to the
+        public. This paper explains how it works, what you still have to trust, and what must be
+        finished before launch.
+      </p>
+    </header>
+    <main>
+      <h2>The hard part is proof, not payment</h2>
+      <p>
+        When two people who have never met agree a sale, someone has to go first. If the buyer pays
+        first, the seller can disappear. If the seller ships first, the buyer can refuse to pay. Escrow
+        fixes the order: a third party takes the money and passes it on when the goods arrive.
+      </p>
+      <p>
+        That works until the two sides disagree. Suppose a buyer says a phone arrived with a cracked
+        screen, and the seller says it left in perfect condition. Whoever holds the money now has to
+        choose between two statements. The one thing that would help, a photo of the phone before it was
+        sent, may not exist. If it does, it was probably produced after the argument began, by the
+        person it helps.
+      </p>
+      <p>
+        Mezzo collects that evidence at the start, when nobody yet has a reason to shape it. The rest of
+        the design follows from this choice.
+      </p>
+
+      <h2>How a deal works</h2>
+      <figure>
+        <ol class="steps">
+          <li class="buyer">
+            <i>Buyer has the money</i>
+            <div><b>Document</b><span>One party writes the terms and adds at least one photo.</span></div>
+          </li>
+          <li class="buyer">
+            <i></i>
+            <div><b>Agree</b><span>The other party reviews both. Each accepts the same terms.</span></div>
+          </li>
+          <li class="held">
+            <i>Mezzo holds the money</i>
+            <div><b>Fund</b><span>The buyer pays. The payment provider confirms it.</span></div>
+          </li>
+          <li class="held">
+            <i></i>
+            <div><b>Ship</b><span>The seller sends the item and marks it shipped.</span></div>
+          </li>
+          <li class="held">
+            <i></i>
+            <div><b>Inspect</b><span>The buyer confirms delivery, which starts the clock.</span></div>
+          </li>
+          <li class="seller">
+            <i>Seller is paid</i>
+            <div><b>Release</b><span>The buyer accepts, or the inspection window closes.</span></div>
+          </li>
+        </ol>
+        <figcaption>
+          Where the money is at each step of a deal with no dispute. The buyer can open a dispute at any
+          point while Mezzo holds the money.
+        </figcaption>
+      </figure>
+      <p>
+        Either the buyer or the seller can open an escrow. The other party joins through a single-use
+        link that expires after 72 hours, and can see the terms and photos before creating an account.
+      </p>
+      <p>
+        Both parties must accept the same version of the terms. If either one edits the price or the
+        description, earlier acceptances are cleared, so nobody can be held to numbers they never saw.
+        Once both have accepted, the terms are frozen, including Mezzo’s fee.
+      </p>
+      <p>
+        An escrow is always in exactly one state, and a fixed table lists the moves allowed from each.
+        Every move is recorded with its time and who or what caused it, and any other move is refused.
+        If two requests arrive together, such as a dispute at the instant the inspection window closes,
+        only one takes effect.
+      </p>
+
+      <h2>Evidence comes before money</h2>
+      <p>
+        An escrow cannot be offered to the other party until it has at least one photo. Whoever opens
+        the escrow supplies it. When a file arrives, Mezzo’s server does four things:
+      </p>
+      <ul>
+        <li>It computes a SHA-256 fingerprint, a short code that changes if the file changes at all.</li>
+        <li>It checks the real file type and refuses a file that is not what it claims to be.</li>
+        <li>It records the capture time, device and location, if the file carries them.</li>
+        <li>It looks for the warning signs below and attaches a flag for each one it finds.</li>
+      </ul>
+      <table>
+        <thead>
+          <tr>
+            <th>Flag</th>
+            <th>What triggers it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Duplicate content</th>
+            <td>The same file has already been used, in this escrow or any other.</td>
+          </tr>
+          <tr>
+            <th>Missing metadata</th>
+            <td>A photo carries no capture details, as with a screenshot or a re-saved image.</td>
+          </tr>
+          <tr>
+            <th>Timestamp mismatch</th>
+            <td>The capture time is more than 30 days away from the upload time.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        A flag does not block the upload. It stays with the photo, where the other party and the arbiter
+        can see it. Neither party can edit or delete evidence. A better photo is added beside the old
+        one, not in place of it.
+      </p>
+      <p>
+        This has limits. A fingerprint shows that a file has not changed since Mezzo received it. It
+        does not show that the photo is honest, or that the item in it is the one that was shipped. What
+        Mezzo adds is timing: the record exists before the complaint does.
+      </p>
+
+      <h2>How the money is tracked</h2>
+      <p>
+        Mezzo keeps a double-entry ledger, the method accountants use, in which every movement is
+        written twice: once where the money leaves and once where it arrives. The two sides must match or
+        nothing is saved. Amounts are whole numbers of kobo or cents, never decimals, so nothing is lost
+        to rounding. Entries are never edited. A correction is a new entry that reverses the old one.
+      </p>
+      <p>
+        A payment counts only when the payment provider sends a signed notice for the exact amount
+        expected. A “payment successful” screen on the buyer’s phone proves nothing to Mezzo. If the
+        amount is wrong, the payment is set aside for review and the escrow stays unfunded.
+      </p>
+      <figure>
+        <div class="split">
+          <div>
+            <h4>Released to the seller</h4>
+            <div class="bar">
+              <span style="flex: 447750; background: #0a7a52"></span
+              ><span style="flex: 2250; background: #16241c"></span>
+            </div>
+            <p>
+              <span style="--c: #0a7a52">Seller ₦447,750</span><span style="--c: #16241c">Mezzo ₦2,250</span>
+            </p>
+          </div>
+          <div>
+            <h4>Split 60/40 by an arbiter</h4>
+            <div class="bar">
+              <span style="flex: 268650; background: #0a7a52"></span
+              ><span style="flex: 1350; background: #16241c"></span
+              ><span style="flex: 180000; background: #2e5fc2"></span>
+            </div>
+            <p>
+              <span style="--c: #0a7a52">Seller ₦268,650</span><span style="--c: #16241c">Mezzo ₦1,350</span
+              ><span style="--c: #2e5fc2">Buyer ₦180,000</span>
+            </p>
+          </div>
+          <div>
+            <h4>Refunded to the buyer</h4>
+            <div class="bar"><span style="flex: 1; background: #2e5fc2"></span></div>
+            <p><span style="--c: #2e5fc2">Buyer ₦450,000</span></p>
+          </div>
+        </div>
+        <figcaption>
+          Three ways a ₦450,000 escrow can end. Each one adds up to exactly ₦450,000. Mezzo’s 0.5% fee
+          applies only to the part released to the seller.
+        </figcaption>
+      </figure>
+      <h3>Nobody is paid twice</h3>
+      <p>
+        The costly mistakes in a system like this happen when two things occur at once. The ledger entry
+        and the change of state are saved together or not at all, and each payment carries a key that can
+        be used only once. Automated tests cover the dangerous cases: a dispute racing an automatic
+        release, two release requests at the same moment, and a late request on a finished escrow.
+      </p>
+      <p>
+        Withdrawals follow the same principle. The money leaves the seller’s wallet when they ask for
+        it, so it cannot be spent twice. If the provider refuses the transfer, the money goes back. If
+        the provider does not answer, Mezzo does not guess. It keeps the payout pending and later asks
+        the provider what happened.
+      </p>
+
+      <h2>When the two sides disagree</h2>
+      <p>
+        The buyer opens a dispute and gives a reason: not received, not as described, damaged, wrong
+        item, or incomplete. After delivery is confirmed, the buyer must also add at least one photo of
+        what arrived. The money is frozen at once and stays frozen until an arbiter decides.
+      </p>
+      <p>
+        Both sides then have 72 hours to add evidence. Mezzo assembles a case file: the frozen terms, the
+        full timeline, the evidence records from each side, and the chat between them. If one side
+        submits nothing, the file says so. An arbiter reads it and chooses a release, a refund or a split.
+      </p>
+      <h3>The AI advises and the arbiter decides</h3>
+      <p>
+        The arbiter can ask an AI model for a recommendation. The model returns an outcome, its reasons,
+        the evidence it relied on, and how confident it is. That answer must pass every check below
+        before it is shown as a recommendation.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>The case is marked “needs a person” when</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Readable</th>
+            <td>The answer does not follow the required format, or no model responds.</td>
+          </tr>
+          <tr>
+            <th>Cites evidence</th>
+            <td>It points to no specific item of evidence.</td>
+          </tr>
+          <tr>
+            <th>Clean evidence</th>
+            <td>Any photo in the case carries a flag. Mezzo checks this itself, not the model.</td>
+          </tr>
+          <tr>
+            <th>No open questions</th>
+            <td>The model reports a contradiction or missing evidence.</td>
+          </tr>
+          <tr>
+            <th>Confident</th>
+            <td>The model rates its own confidence below 0.75.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Passing does not move any money. The arbiter still makes the decision and can ignore the advice.
+        The part of the system that runs the AI has no connection to the ledger or to the controls that
+        change an escrow’s state, and an automated test fails if anyone adds one. Buyers and sellers do
+        not see the AI’s reasoning.
+      </p>
+      <p>
+        <strong>The model does not look at the photos.</strong> It reads text: the terms, the buyer’s
+        statement, the timeline, the chat, and each photo’s record (fingerprint, time, device, location
+        and flags). It can notice that a photo was reused or that a story does not fit the timeline. It
+        cannot see a cracked screen. That text is sent to an outside AI provider, Anthropic, with OpenAI
+        as a backup.
+      </p>
+
+      <h2>Identity checks and limits</h2>
+      <p>
+        How much a buyer can pay into one escrow depends on how far their identity has been verified. A
+        person reviews each application; nothing is approved automatically.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Level</th>
+            <th>Most a buyer can fund per naira escrow</th>
+            <th>Can withdraw</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Not verified</th>
+            <td>Under ₦100,000, if the terms do not require verification</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <th>Tier 1</th>
+            <td>₦500,000</td>
+            <td>Yes</td>
+          </tr>
+          <tr>
+            <th>Tier 2</th>
+            <td>₦5,000,000</td>
+            <td>Yes</td>
+          </tr>
+          <tr>
+            <th>Tier 3</th>
+            <td>No limit</td>
+            <td>Yes</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>What it costs</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Fee</th>
+            <th>Who pays</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Mezzo’s fee</th>
+            <td>Seller, when money is released</td>
+            <td>0.5%, up to ₦7,500</td>
+          </tr>
+          <tr>
+            <th>Payment processing</th>
+            <td>Buyer, on top of the price</td>
+            <td>The provider’s charge, shown before paying</td>
+          </tr>
+          <tr>
+            <th>Withdrawal to a bank</th>
+            <td>Nobody</td>
+            <td>Free</td>
+          </tr>
+          <tr>
+            <th>Refund</th>
+            <td>Nobody</td>
+            <td>No Mezzo fee. The processing charge is not returned</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        The fee reaches its ₦7,500 cap at a price of ₦1,500,000. Escrows priced in dollars pay 0.5% with
+        no cap.
+      </p>
+
+      <h2>Two optional channels</h2>
+      <p>
+        <strong>Dollars on Stellar.</strong> A dollar-priced escrow can be funded in USDC, a digital
+        dollar, on the Stellar network. Mezzo checks each deposit against the network itself: the
+        destination, reference, asset, issuer and amount must all match. The money sits in one account
+        that Mezzo controls, not in a smart contract. The ledger, disputes and release rules are the same
+        as for naira.
+      </p>
+      <p>
+        <strong>WhatsApp.</strong> People can check an escrow, confirm delivery or release money by
+        message. Linking a number takes a signed-in account and a code sent to that number. Anything that
+        moves money also needs a PIN, and three wrong attempts lock it for 15 minutes.
+      </p>
+      <p>Both are built, and both are switched off by default.</p>
+
+      <h2>What you still have to trust</h2>
+      <p>Mezzo reduces how much two strangers must trust each other. It does not remove trust altogether.</p>
+      <ul>
+        <li>
+          <strong>Mezzo holds the money.</strong> The ledger makes every movement traceable, but Mezzo
+          controls the accounts, for naira and for USDC.
+        </li>
+        <li>
+          <strong>Administrators have real power.</strong> They can release a delivered escrow without the
+          buyer, change someone’s verification tier, and turn identity checks off for the whole platform.
+          Each of these actions is written to an audit log.
+        </li>
+        <li>
+          <strong>Arbiters use judgement.</strong> A decision is final in the software. There is no built-in
+          appeal.
+        </li>
+        <li>
+          <strong>Delivery happens outside Mezzo.</strong> It records what the parties report. It does not
+          track parcels or inspect goods.
+        </li>
+      </ul>
+
+      <h2>What must be finished before launch</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Open item</th>
+            <th>Why it matters</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Permission to hold customer money</th>
+            <td>
+              In December 2020 the Central Bank of Nigeria said only licensed mobile money operators may
+              hold customer funds [1]. Mezzo needs a licence, a licensed partner, or legal advice that
+              neither is required. This paper does not claim that any is in place.
+            </td>
+          </tr>
+          <tr>
+            <th>Photos in the arbiter’s console</th>
+            <td>
+              Arbiters currently see each photo’s record but not the image. They need the image to judge
+              the condition of an item.
+            </td>
+          </tr>
+          <tr>
+            <th>A buyer who goes silent</th>
+            <td>
+              Only the buyer can confirm delivery or open a dispute. If a buyer never responds after
+              shipping, the money stays held with no deadline. Sellers need a way forward.
+            </td>
+          </tr>
+          <tr>
+            <th>Details on in-app photos</th>
+            <td>
+              Photos taken with Mezzo’s own camera screen carry no capture details, so they are flagged as
+              missing metadata. Honest sellers are flagged for using the safest route.
+            </td>
+          </tr>
+          <tr>
+            <th>Automatic checks of the books</th>
+            <td>
+              The check that the ledger balances runs when an administrator asks for it. It should run on a
+              schedule and raise an alert.
+            </td>
+          </tr>
+          <tr>
+            <th>Testing the AI on real models</th>
+            <td>
+              Five labelled cases test the rules above using prepared answers. They do not measure how good
+              a live model’s advice is, so this paper gives no accuracy figure.
+            </td>
+          </tr>
+          <tr>
+            <th>Independent security review</th>
+            <td>The project has no record of one. A system that holds other people’s money should have one.</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+    <footer>
+      <h2>Sources and basis</h2>
+      <p>
+        [1] Nairametrics,
+        <a href="https://nairametrics.com/2020/12/11/cbn-approves-new-license-categorizations-for-payment-systems/"
+          >“CBN approves new license categorizations for payment systems”</a
+        >, 11 December 2020. The rules may have changed since.
+      </p>
+      <p>
+        Everything about how Mezzo works comes from its source code at commit 7375c2c. Limits, fees and time
+        windows are the default settings and may change. Naira examples are illustrations, not real
+        transactions. This paper describes software. It is not legal, financial or investment advice.
+      </p>
+    </footer>
+  </body>
+</html>
