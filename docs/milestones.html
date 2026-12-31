@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mezzo milestones</title>
+<meta name="description" content="Dependency map of the 21 Mezzo milestones in prompts.md, grouped into five phases.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#faf8f1,#0f1813);--ink:light-dark(#16241c,#eef2e8);--soft:light-dark(#4f5d50,#a9b7aa);--rule:light-dark(#d3dac6,#2b3a30);
+--mint:#0a7a52;--blue:#2e5fc2;--pale:light-dark(#dcefe3,#1b3a2b);--paleink:light-dark(#075c3e,#a7e8c9);
+--lm:light-dark(#0a7a52,#3fb585);--lb:light-dark(#2e5fc2,#82a5f2);--sheet:light-dark(#ffffff,#18241d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,b.c{font-family:"Instrument Serif",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+p{margin:0}
+header,main,footer{padding-inline:max(16px,calc(50vw - 600px))}
+header{background:var(--mint);color:#fff;padding-block:26px 24px;display:flex;flex-wrap:wrap;gap:8px 40px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(36px,6vw,52px)}
+header p{max-width:46ch;font-size:17px;line-height:1.4}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 56px;align-items:start;padding-block:20px 48px}
+#map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:clamp(22px,7vw,72px);row-gap:26px;padding-inline:26px 18px}
+#map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.lane{font-size:14px;color:var(--soft);text-align:center;line-height:1.25;align-self:end}
+.ph{grid-column:1/-1;border-top:1px solid var(--rule);padding:12px 0 2px calc(50% + 16px)}
+.ph h2{font-size:27px}
+.ph p{font-size:14px;line-height:1.35;color:var(--soft);max-width:34ch}
+button{font:inherit;color:inherit;cursor:pointer;border:0}
+.n{position:relative;z-index:1;min-height:78px;padding:9px 13px 11px;border-radius:12px;text-align:start;display:flex;flex-direction:column;justify-content:space-between;gap:5px;transition:opacity .15s}
+.n span{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:13px;white-space:nowrap}
+.n b.c{font-size:25px;line-height:1}
+.n strong{font-weight:600;font-size:16px;line-height:1.15}
+.core{background:var(--mint);color:#fff}.side{background:var(--pale);color:var(--paleink)}.web{background:var(--blue);color:#fff}
+.opt{outline:2px dashed var(--lm);outline-offset:-2px}
+.n:hover{filter:brightness(1.08)}
+.n:focus-visible,#x:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.n[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+.tr .n:not(.on){opacity:.22}
+.tr path.e:not(.on){opacity:.14}
+.lab{font-size:13px;line-height:1.15;color:var(--soft);height:50%;display:flex;align-items:flex-end;padding-bottom:6px}
+.lab.r{padding-left:calc(50% + 8px);white-space:nowrap}
+.lab.l{padding-right:calc(50% + 6px)}
+aside{position:sticky;top:20px;padding-top:8px}
+aside h2{font-size:34px;margin-bottom:8px}
+aside h3{font:600 15px/1.3 "Hanken Grotesk",system-ui,sans-serif;margin:18px 0 4px}
+aside p+p{margin-top:10px}
+aside ul{list-style:none;margin:0;padding:0}
+aside li{display:grid;grid-template-columns:44px minmax(0,1fr);padding:4px 0;border-top:1px solid var(--rule)}
+aside li b{font-weight:600}
+#x{display:none;margin-top:18px;min-height:44px;padding:0 18px;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:600}
+.sel #x{display:block}
+#notes{grid-column:1/-1;margin-top:44px;border-top:1px solid var(--rule);padding-top:26px}
+#notes>h2{font-size:34px;margin-bottom:20px}
+#notes div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 32px}
+#notes h3{font-size:23px;margin-bottom:6px}
+footer{border-top:1px solid var(--rule);padding-block:18px 36px;color:var(--soft);font-size:14px}
+footer p{max-width:90ch}
+@media(max-width:1000px){
+main{grid-template-columns:minmax(0,1fr)}
+aside{position:static;margin-top:36px}
+aside.sel{position:fixed;z-index:5;inset:auto 0 0;margin:0;max-height:48vh;overflow:auto;background:var(--sheet);padding:18px max(16px,5vw) 20px;border-radius:18px 18px 0 0;box-shadow:0 -10px 40px #0005}
+main:has(.sel){padding-bottom:50vh}
+#notes div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){
+#map{column-gap:17px;padding-inline:25px 15px}.n{padding:8px 6px 9px;min-height:92px;border-radius:10px}.n strong{font-size:14px}.n b.c{font-size:20px}.n span{letter-spacing:-.02em}
+.ph h2{font-size:24px}#notes div{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>Mezzo milestones</h1>
+<p>All 21 milestones have code on main. The longest chain is ten steps, from project setup to the arbiter console.</p>
+</header>
+<main>
+<section id="map" aria-label="Milestone dependency map"></section>
+<aside id="info" aria-live="polite"><div id="body"></div><button id="x" type="button">Show the whole map</button></aside>
+<section id="notes">
+<h2>Where the docs and the code disagree</h2>
+<div>
+<article><h3>The README shows nothing built</h3><p>Its roadmap leaves M0 to M13 unticked, though each one has code and tests on main.</p></article>
+<article><h3>M13 has two meanings</h3><p>The README calls it a React Native client. In prompts.md and in the code, it is the WhatsApp bot.</p></article>
+<article><h3>M12 changed shape</h3><p>The plan was a Soroban escrow contract. The repo has none: USDC goes to one custody account and a memo identifies the escrow.</p></article>
+<article><h3>The suggested order has a gap</h3><p>prompts.md puts F2 before M4, which F2 depends on. Its fast demo slice also skips M2 and M4, which M6 relies on.</p></article>
+</div>
+</section>
+</main>
+<footer><p>Drawn from prompts.md and main at commit 7375c2c. prompts.md lists dependencies for M13 and F1 to F7; the links between M0 and M12 are read from what each milestone’s text calls on. Dates are each milestone’s first commit in 2026. The test suites were not run for this page, so it shows what exists, not what passes. Mezzo Charge has no milestones in prompts.md and is not shown.</p></footer>
+<script>
+{
+const $=s=>document.querySelector(s);
+const phases=[
+['Foundations','People can register, sign in and verify who they are.',2],
+['Agreement','Two parties agree fixed terms, backed by photo evidence.',2],
+['Money','Funds are held, released, refunded and paid out.',3],
+['Disputes','The AI recommends. A human arbiter decides.',4],
+['Reach','The same escrow, run from a chat app.',1]];
+const N={
+M0:[0,2,'Project setup','21 Jul','Conventions file, Docker Postgres and Redis, validated config, the Money value object and a health check.',{},'The app refuses to boot when a required env var is missing.'],
+M1:[1,2,'Auth and roles','21 Jul','Email and password login, rotating refresh tokens, and user, arbiter and admin roles.',{M0:'scaffold and conventions'},'Reusing an old refresh token revokes the whole token family.'],
+M2:[1,1,'KYC tiers','21 Jul','Four verification tiers that cap how much a person can transact.',{M1:'accounts to verify'},'Replaying a provider callback never grants a tier twice.'],
+F1:[1,3,'Sign-in screens','29 Jul','Web app scaffold, shared schemas, and the register and login screens.',{M1:'auth API'},'The access token never appears in localStorage.'],
+M3:[2,2,'Escrow state machine','21 Jul','The escrow record, its table of legal transitions, invites and frozen terms.',{M1:'buyer and seller accounts'},'When two transitions run at once, exactly one wins.'],
+F3:[2,3,'Escrow detail','29 Jul','Status timeline, terms, invite acceptance and role-aware actions.',{M3:'escrow API'},'Only actions legal for that role and state are shown.'],
+M4:[3,1,'Evidence layer','21 Jul','Photos and video uploaded straight to storage, then hashed, with capture metadata and integrity flags.',{M3:'an escrow to attach to'},'No endpoint can delete or change an evidence record.'],
+F2:[3,3,'Creation wizard','29 Jul','A three-step wizard with camera capture that ends in an invite link.',{M3:'draft and invite API',M4:'evidence uploads'},'The invite step cannot be reached with no photos.'],
+M5:[4,2,'Ledger and wallet','21 Jul','Immutable double-entry postings. Balances are always derived from entries.',{M3:'per-escrow holding accounts'},'Debits equal credits after any random sequence of postings.'],
+M6:[5,2,'Funding','21 Jul','Paystack charges that fund an escrow only on a verified webhook.',{M2:'tier caps',M3:'agreed terms',M4:'evidence to review first',M5:'postings'},'A replayed webhook never funds an escrow twice.'],
+M7:[6,2,'Settlement and payouts','21 Jul','Shipping, delivery, the inspection window, release, refund and seller payouts.',{M3:'state transitions',M5:'balanced postings',M6:'a funded escrow'},'A dispute racing auto-release has exactly one winner, correct to the kobo.'],
+F4:[6,3,'Funding and wallet','29 Jul','Paystack checkout, a wallet with three separate balances, and payout requests.',{M5:'balances',M6:'charges',M7:'payouts'},'Checkout success alone never shows an escrow as funded.'],
+M12:[6,1,'Stellar rail','11 Sep','Optional. Fund and settle an escrow in USDC on Stellar. Planned as a Soroban contract, built on a custody account.',{M5:'the system of record',M7:'release and refund'},'Any divergence between Stellar and the ledger is flagged.'],
+M10:[7,1,'Chat and alerts','22 Jul','In-escrow chat, realtime status, and queued email and SMS notifications.',{M3:'transitions to announce',M4:'hashed attachments'},'Each person gets one notification per channel, even if a transition fires again.'],
+F5:[7,3,'Live chat','30 Jul','Escrow chat, live status, the inspection countdown and a notification center.',{M10:'chat and realtime API'},'A message reaches the other party in realtime.'],
+M8:[8,2,'Dispute lifecycle','22 Jul','Reason codes, evidence windows, and release, refund or split outcomes.',{M4:'both evidence bundles',M7:'release and refund postings'},'A split pays out exactly the held amount.',{M10:'chat transcript, added later'}],
+F6:[8,3,'Dispute center','30 Jul','Raise a dispute, rebut it and follow it to the outcome.',{M8:'dispute API',F2:'evidence capture component'},'The AI’s reasoning is never shown to buyer or seller.'],
+M9:[9,2,'AI arbitration','22 Jul','A structured AI recommendation that cites its evidence, plus an eval harness.',{M8:'the dispute packet'},'No code path lets the AI post to the ledger or resolve an escrow.'],
+M11:[10,2,'Admin and audit','22 Jul','Arbiter decisions, a read-only ledger explorer, audit events, metrics and tracing.',{M2:'KYC review queue',M5:'ledger to explore',M8:'disputes to resolve',M9:'the arbitration record'},'Resolving a dispute moves money once and links to its audit event.'],
+F7:[10,3,'Arbiter console','30 Jul','Dispute queue, case viewer, AI recommendation and the final decision.',{M9:'recommendations',M11:'resolution API'},'A low-confidence case never pre-selects an outcome.'],
+M13:[11,1,'WhatsApp bot','14 Aug','Account linking, escrow status, delivery approval and PIN-protected release over WhatsApp.',{M1:'account linking',M3:'escrow commands',M7:'release',M8:'dispute replies',M10:'notifications'},'Repeated wrong PINs lock the release flow.',{M11:'audit events, if built'}]};
+const ids=Object.keys(N),map=$('#map');
+
+let rows=['<div class="lane">Supporting backend</div><div class="lane">Core backend</div><div class="lane">Web client</div>'],g=2,row=0;
+const at={};
+for(const[t,d,k]of phases){
+rows.push(`<div class="ph" style="grid-row:${g++}"><h2>${t}</h2><p>${d}</p></div>`);
+for(let i=0;i<k;i++)at[row++]=g++;
+}
+for(const id of ids){
+const[r,c,name,date]=N[id],k=id[0]=='F'?'web':c==2?'core':'side';
+rows.push(`<button type="button" class="n ${k}${id=='M12'?' opt':''}" id="${id}" aria-pressed="false" style="grid-area:${at[r]}/${c}"><span><b class="c">${id}</b>${date}</span><strong>${name}</strong></button>`);
+}
+rows.push(`<div class="lab l" style="grid-area:${at[5]}/1">KYC caps</div><div class="lab r" style="grid-area:${at[5]}/1">evidence</div><div class="lab r" style="grid-area:${at[8]}/1">chat log</div>`);
+map.innerHTML='<svg aria-hidden="true"></svg>'+rows.join('');
+
+const V=(a,b)=>[[a.x,a.b],[b.x,b.t]],H=(a,b)=>a.x<b.x?[[a.r,a.y],[b.l,a.y]]:[[a.l,a.y],[b.r,a.y]];
+const E=[
+['M0','M1',V,'s'],['M1','M3',V,'s'],['M3','M5',V,'s'],['M5','M6',V,'s'],['M6','M7',V,'s'],['M7','M8',V,'s'],['M8','M9',V,'s'],['M9','M11',V,'s'],
+['M1','M2',H],['M1','F1',H],['M3','F3',H],['M7','F4',H],['M8','F6',H],['M11','F7',H,'s'],['M7','M12',H,'d'],
+['M3','M4',(a,b)=>[[a.l,a.y],[b.x,a.y],[b.x,b.t]]],
+['M4','M10',(a,b,m)=>[[a.l,a.y],[a.l-11,a.y],[a.l-11,b.y],[b.l,b.y]]],
+['M10','M13',V],
+['M10','M8',(a,b)=>[[a.x,a.b],[a.x,b.y],[b.l,b.y]],'d'],
+['M8','M13',(a,b)=>{const x=(a.l+b.r)/2,y=a.y+18;return[[a.l,y],[x,y],[x,b.y],[b.r,b.y]]}],
+['M11','M13',(a,b)=>[[a.x,a.b],[a.x,b.y],[b.r,b.y]],'d'],
+['F2','F6',(a,b)=>[[a.r,a.y],[a.r+13,a.y],[a.r+13,b.y],[b.r,b.y]]],
+['M4','F2',H,'',R=>[R.M3.x,R.M4.y]],
+['M10','F5',H,'',R=>[R.M3.x,R.M10.y]],
+['M2','M6',(a,b)=>[[a.l,a.y],[a.l-21,a.y],[a.l-21,b.y],[b.l,b.y]],'',R=>[R.M4.l-11,R.M6.y]],
+['M4','M6',(a,b)=>[[a.x,a.b],[a.x,b.y],[b.l,b.y]]]];
+
+const line=p=>{
+let d=`M${p[0]}`;
+for(let i=1;i<p.length;i++){
+const[x,y]=p[i],q=p[i+1];
+if(!q){d+=`L${x} ${y}`;break}
+const[u,v]=p[i-1],s=(a,b)=>Math.sign(a-b),r=Math.min(10,Math.hypot(x-u,y-v)/2,Math.hypot(q[0]-x,q[1]-y)/2);
+d+=`L${x-s(x,u)*r} ${y-s(y,v)*r}Q${x} ${y} ${x+s(q[0],x)*r} ${y+s(q[1],y)*r}`;
+}
+return d};
+const tip=p=>{
+const[x,y]=p.at(-1),[u,v]=p.at(-2),h=Math.abs(x-u)>Math.abs(y-v),s=h?Math.sign(x-u):Math.sign(y-v);
+return h?`M${x} ${y}l${-8*s} -5v10z`:`M${x} ${y}l-5 ${-8*s}h10z`};
+
+const closure=(id,next)=>{const out=new Set,go=k=>next(k).forEach(j=>{if(!out.has(j)){out.add(j);go(j)}});go(id);return out};
+const needs=id=>Object.keys(N[id][5]),feeds=id=>ids.filter(k=>id in N[k][5]);
+let sel=null;
+
+const draw=()=>{
+const R={};
+for(const id of ids){const e=document.getElementById(id),l=e.offsetLeft,t=e.offsetTop,w=e.offsetWidth,h=e.offsetHeight;R[id]={l,t,r:l+w,b:t+h,x:l+w/2,y:t+h/2}}
+const up=sel&&closure(sel,needs).add(sel),dn=sel&&closure(sel,feeds).add(sel);
+$('#map svg').innerHTML=E.map(([a,b,f,k='',over])=>{
+const p=f(R[a],R[b]),soft=N[b][7]&&a in N[b][7],c=b[0]=='F'?'var(--lb)':'var(--lm)',o=over&&over(R);
+const on=sel&&(soft?a==sel||b==sel:up.has(a)&&up.has(b)||dn.has(a)&&dn.has(b))?' on':'';
+return(o?`<path d="M${o[0]-6} ${o[1]}h12" stroke="var(--bg)" stroke-width="12"/>`:'')+
+`<path class="e${on}" d="${line(p)}" fill="none" stroke="${c}" stroke-width="${k=='s'?5:2.5}"${k=='d'?' stroke-dasharray="6 5"':''}/><path class="e${on}" d="${tip(p)}" fill="${c}" stroke="${c}" stroke-width="${k=='s'?3:1}" stroke-linejoin="round"/>`}).join('');
+};
+
+const list=(t,o)=>o.length?`<h3>${t}</h3><ul>${o.map(([k,w])=>`<li><b>${k}</b>${w}</li>`).join('')}</ul>`:'';
+const show=id=>{
+sel=id;
+map.classList.toggle('tr',!!id);
+$('#info').classList.toggle('sel',!!id);
+const rel=id?new Set([id,...closure(id,needs),...closure(id,feeds),...Object.keys(N[id][7]||{}),...ids.filter(k=>N[k][7]&&id in N[k][7])]):new Set;
+for(const k of ids){const e=document.getElementById(k);e.classList.toggle('on',rel.has(k));e.setAttribute('aria-pressed',k==id)}
+if(id){
+const[,,name,date,what,need,gate,soft={}]=N[id];
+$('#body').innerHTML=`<h2>${id} ${name}</h2><p>${what}</p><h3>Must prove</h3><p>${gate}</p>`+
+list('Needs',[...Object.entries(need),...Object.entries(soft)])+
+list('Directly unlocks',feeds(id).map(k=>[k,N[k][2]]))+`<h3>First commit</h3><p>${date} 2026</p>`;
+}else $('#body').innerHTML=`<h2>Reading the map</h2><p>Each line runs from a milestone to one that builds on it. Select any milestone to trace everything it needs and everything it unlocks.</p><p>The thick line is the longest chain. M4 can stand in for M5 on it, because funding needs both.</p><p>Dashed lines are links that prompts.md marks as optional or added later.</p><p>To keep it readable, only the nearest links are drawn. A milestone’s full list appears when you select it. The five phase names are added here and are not in prompts.md.</p>`;
+draw();
+};
+map.addEventListener('click',e=>{const b=e.target.closest('.n');if(b)show(b.id==sel?null:b.id)});
+$('#x').addEventListener('click',()=>{const b=sel;show(null);document.getElementById(b)?.focus({preventScroll:true})});
+addEventListener('keydown',e=>{if(e.key=='Escape'&&sel)show(null)});
+show(null);
+const ro=new ResizeObserver(draw);ro.observe(map);
+document.fonts?.ready.then(draw);
+}
+</script>
+</body>
+</html>
